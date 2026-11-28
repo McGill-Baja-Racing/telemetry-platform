@@ -103,13 +103,13 @@ function pick(run: Run) {
   else router.push(`/runs/${run.id}`);
 }
 
-/** Up and down move from run to run, and the preview follows. */
+/** Up and down move from run to run, past closed days, and the preview follows. */
 function step(event: KeyboardEvent) {
   const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   const from = event.target as HTMLElement;
   if (!by || !from.matches("[data-run]")) return;
   event.preventDefault();
-  const links = [...document.querySelectorAll<HTMLElement>("[data-run]")];
+  const links = [...document.querySelectorAll<HTMLElement>("tr:not([inert]) [data-run]")];
   links[links.indexOf(from) + by]?.focus();
 }
 
@@ -214,7 +214,10 @@ function importFiles(input: HTMLInputElement) {
           <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
           <template #cell-sampleCount="{ row }">{{ row.sampleCount.toLocaleString() }}</template>
         </UiTable>
-        <RunPreview v-if="hasPreview && previewed" :run="previewed" class="sticky top-4 w-75 flex-none" />
+        <!-- Its place is kept with every day closed, so that the table keeps its width. -->
+        <div v-if="hasPreview" class="sticky top-4 w-75 flex-none">
+          <RunPreview v-if="previewed" :run="previewed" />
+        </div>
       </div>
     </UiPage>
 

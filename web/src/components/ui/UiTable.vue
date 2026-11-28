@@ -11,7 +11,8 @@ import type { Column, Sort } from "./types.ts";
  *
  * Clicking a `sortable` column sorts the rows by `row[column.key]` into `v-model:sort`. `group`
  * names the group of each row: neighbours with the same name share a heading. With
- * `v-model:collapsed`, a heading opens and closes its group, and the model lists the closed ones.
+ * `v-model:collapsed`, a heading opens and closes its group, and the model lists the closed ones;
+ * their rows stay in the page, `inert` and at no height, so the columns keep their widths.
  * `active` marks the row shown elsewhere, such as in a preview, and makes rows emit `pick` when
  * clicked.
  */
@@ -109,9 +110,11 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
             <template v-else>{{ part.name }}</template>
           </th>
         </tr>
+        <!-- A closed group keeps its rows at no height, so that the columns do not move. -->
         <tr
-          v-for="row in part.open ? part.rows : []"
+          v-for="row in part.rows"
           :key="rowKey(row)"
+          :inert="!part.open"
           :class="{ 'group cursor-pointer': active }"
           :aria-current="active?.(row) || undefined"
           @click="active && emit('pick', row)"
@@ -119,10 +122,11 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
           <td
             v-for="column in columns"
             :key="column.key"
-            class="border-t border-line py-2.5 first:rounded-l-md last:rounded-r-md"
+            class="first:rounded-l-md last:rounded-r-md"
             :class="[
               padding,
               {
+                'border-t border-line py-2.5': part.open,
                 'num text-right': column.align === 'right',
                 'hidden sm:table-cell': column.optional,
                 'border-transparent bg-selected': active?.(row),
@@ -130,7 +134,9 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
               },
             ]"
           >
-            <slot :name="`cell-${column.key}`" :row>{{ cellOf(row, column.key) ?? "" }}</slot>
+            <div :class="{ 'h-0 overflow-hidden': !part.open }">
+              <slot :name="`cell-${column.key}`" :row>{{ cellOf(row, column.key) ?? "" }}</slot>
+            </div>
           </td>
         </tr>
       </tbody>
