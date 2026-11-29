@@ -10,21 +10,20 @@ import { indexAt, type Lap, lapAt, type Samples } from "./run.ts";
 /** The time under the cursor, its lap, and the value of each shown signal there. */
 const { cursor, samples, signals, laps } = defineProps<{
   /** Seconds from the start of the run. */
-  cursor: number | null;
+  cursor: number;
   samples?: Samples;
   signals: Signal[];
   laps: Lap[];
 }>();
 
 const lap = computed(() => {
-  if (cursor === null) return "";
   const index = lapAt(laps, cursor);
   return index < 0 ? "" : `Lap ${index + 1}, ${formatClock(cursor - laps[index].start)}`;
 });
 
 /** A signal without a sample at the cursor shows its last one before it, as its line does. */
 const values = computed(() => {
-  if (!samples || cursor === null) return [];
+  if (!samples) return [];
   const index = indexAt(samples.time, cursor);
   return signals
     .filter((signal) => signal.name in samples.values)
@@ -41,7 +40,7 @@ const values = computed(() => {
       <h3>At the cursor</h3>
       <span class="num text-sm text-faint">{{ lap }}</span>
     </div>
-    <UiValue :value="cursor === null ? '–' : formatClock(cursor)" class="text-3xl" />
+    <UiValue :value="formatClock(cursor)" class="text-3xl" />
     <UiKeyValues :items="values" />
   </div>
 </template>

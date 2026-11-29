@@ -9,6 +9,7 @@ import RunCharts from "../../components/run/RunCharts.vue";
 import RunCursor from "../../components/run/RunCursor.vue";
 import RunHighlight from "../../components/run/RunHighlight.vue";
 import RunLaps from "../../components/run/RunLaps.vue";
+import RunName from "../../components/run/RunName.vue";
 import RunRangeBar from "../../components/run/RunRangeBar.vue";
 import {
   bestLap,
@@ -64,15 +65,19 @@ const range = computed<[number, number] | null>({
 const { copy, copied } = useClipboard({ copiedDuring: 2000 });
 /** The address has the range in it, so the link shows what is shown here. */
 const copyLink = () => copy(location.href);
-/** Seconds from the start of the run under the cursor. */
-const cursor = ref<number | null>(null);
+/**
+ * Seconds from the start of the run under the cursor: the start of what is shown until a chart is
+ * hovered, so the values there show at once.
+ */
+const hovered = ref<number | null>(null);
+const cursor = computed(() => hovered.value ?? range.value?.[0] ?? 0);
 const tab = ref<"charts" | "laps">("charts");
 watch(param, () => {
-  cursor.value = null;
+  hovered.value = null;
 });
 watch(range, (shown) => {
-  const at = cursor.value;
-  if (shown && at !== null && (at < shown[0] || at > shown[1])) cursor.value = null;
+  const at = hovered.value;
+  if (shown && at !== null && (at < shown[0] || at > shown[1])) hovered.value = null;
 });
 
 const charts = useTemplateRef("charts");
@@ -116,7 +121,6 @@ function distanceAt(seconds: number) {
 
 const where = computed(() => {
   const at = cursor.value;
-  if (at === null) return "";
   const index = lapAt(laps.value, at);
   if (index < 0) return `${(distanceAt(at) / 1000).toFixed(2)} km into the run`;
   return `${Math.round(distanceAt(at) - distanceAt(laps.value[index].start))} m into lap ${index + 1}`;
@@ -134,19 +138,19 @@ function showLap(lap: Lap) {
 
 function onCursor(index: number | null) {
   const time = index === null ? undefined : samples.value?.time[index];
-  if (time !== undefined) cursor.value = time;
+  if (time !== undefined) hovered.value = time;
 }
 </script>
 
 <template>
   <UiPage
     v-if="run"
-    :title="run.name"
     :parents="[
       { label: 'Runs', to: '/runs' },
       { label: run.gpsTime ? testDay(run.startedAt) : 'No GPS time', to: '/runs' },
     ]"
   >
+    <template #title><RunName :run tag="h1" /></template>
     <template #actions>
       <UiButton @click="copyLink"><Link />{{ copied ? "Copied" : "Copy link" }}</UiButton>
     </template>

@@ -190,3 +190,20 @@ test("counts laps from a start line on the track", async () => {
 
   expect(await laps({ lat: CENTRE.lat, lon: CENTRE.lon })).toEqual({ gate: null, laps: [] });
 });
+
+test("renames a recording, with the names the logger accepts", async () => {
+  const rename = (name: string, id = recordingId) =>
+    client.api.recordings[":id"].$patch({ param: { id: String(id) }, json: { name } });
+
+  const renamed = await rename("endurance_stint-2.bin");
+  expect(await renamed.json()).toMatchObject({ id: recordingId, name: "endurance_stint-2.bin" });
+
+  for (const name of ["second stint.bin", "stint2", ".bin", `${"a".repeat(41)}.bin`]) {
+    expect((await rename(name)).status).toBe(400);
+  }
+  expect((await rename("stint.bin", 0)).status).toBe(404);
+
+  const [{ name }] = await sql`select name from recordings where id = ${recordingId}`;
+  expect(name).toBe("endurance_stint-2.bin");
+  await rename("test.bin");
+});

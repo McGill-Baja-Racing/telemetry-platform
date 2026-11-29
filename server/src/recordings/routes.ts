@@ -43,6 +43,9 @@ const lapsQuery = z.object({
   lon: z.coerce.number().min(-180).max(180),
 });
 
+/** The logger's own rule for a log's file name, so a run keeps a name the car could give it. */
+const renameBody = z.object({ name: z.string().regex(/^[A-Za-z0-9_-]{1,40}\.bin$/) });
+
 const listed = {
   id: recordings.id,
   name: recordings.name,
@@ -110,6 +113,25 @@ export const recordingRoutes = new Hono()
       })),
     });
   })
+  /**
+   * Renames the run here only, not its file on the car. The collector knows the car's files by
+   * `master_logs` and their content by `sha256`, so a renamed run is not collected again.
+   */
+  .patch(
+    "/:id",
+    idParam,
+    zValidator("json", renameBody, (result, c) => {
+      if (!result.success) return c.json({ error: "Use 1 to 40 letters, digits, _ or -." }, 400);
+    }),
+    async (c) => {
+      const [recording] = await db
+        .update(recordings)
+        .set(c.req.valid("json"))
+        .where(eq(recordings.id, c.req.valid("param").id))
+        .returning(listed);
+      return recording ? c.json(recording) : c.json(notFound, 404);
+    },
+  )
   .get("/:id/samples", idParam, zValidator("query", samplesQuery), async (c) => {
     const { id } = c.req.valid("param");
     const { signals: names, from, to, points } = c.req.valid("query");
