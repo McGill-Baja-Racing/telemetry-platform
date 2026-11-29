@@ -14,4 +14,10 @@ const router = createRouter({
 });
 if (import.meta.hot) handleHotUpdate(router);
 
-createApp(App).use(router).use(VueQueryPlugin).mount("#app");
+// A recording never changes once imported, so what was loaded is not read again.
+const queries = { staleTime: Number.POSITIVE_INFINITY };
+
+createApp(App)
+  .use(router)
+  .use(VueQueryPlugin, { queryClientConfig: { defaultOptions: { queries } } })
+  .mount("#app");

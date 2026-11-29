@@ -9,7 +9,13 @@ type Series = {
    * sample.
    */
   values: Record<string, (number | null)[]>;
+  /** Seconds each lowest and highest value covers, or null for the samples as recorded. */
+  bucket: number | null;
 };
+
+/** A range comes as recorded while it has at most this many samples per time asked for. */
+const RAW_PER_POINT = 20;
+const RAW_MOST = 50_000;
 
 type Query = {
   recordingId: number;
@@ -22,9 +28,9 @@ type Query = {
 };
 
 /**
- * The samples between `fromMs` and `toMs`, in at most `points` times. When there are more, each
- * bucket of time keeps its lowest and highest value per signal, in the order they happened: a
- * one-sample peak such as a hard landing still shows.
+ * The samples between `fromMs` and `toMs`. When there are too many to send, `points` times instead:
+ * each bucket of time keeps its lowest and highest value per signal, in the order they happened, so
+ * a one-sample peak such as a hard landing still shows.
  */
 export async function readSeries(query: Query): Promise<Series> {
   const { recordingId, startMs, signals, points } = query;
@@ -37,6 +43,7 @@ export async function readSeries(query: Query): Promise<Series> {
   const series: Series = {
     time: [],
     values: Object.fromEntries([...signals.values()].map((name) => [name, []])),
+    bucket: null,
   };
   const valuesOf = (canId: number) => series.values[signals.get(canId) as string];
   const addTime = (time: number) => {
@@ -44,12 +51,13 @@ export async function readSeries(query: Query): Promise<Series> {
     for (const values of Object.values(series.values)) values.push(null);
   };
 
+  const most = Math.min(points * RAW_PER_POINT, RAW_MOST);
   const raw = await sql<{ ms: number; can_id: number; value: number }[]>`
     select (extract(epoch from time) * 1000)::float8 as ms, can_id, value
     from samples where ${where}
-    limit ${points + 1}
+    limit ${most + 1}
   `;
-  if (raw.length <= points) {
+  if (raw.length <= most) {
     for (const sample of raw.sort((a, b) => a.ms - b.ms)) {
       const time = (sample.ms - startMs) / 1000;
       const values = valuesOf(sample.can_id);
@@ -62,6 +70,7 @@ export async function readSeries(query: Query): Promise<Series> {
 
   // Whole milliseconds, rounded up so that a sample at `toMs` still falls in the last bucket.
   const bucketMs = Math.floor((query.toMs - query.fromMs) / Math.floor(points / 2)) + 1;
+  series.bucket = bucketMs / 1000;
   const buckets = await sql<
     { ms: number; can_id: number; min: number; max: number; min_first: boolean }[]
   >`

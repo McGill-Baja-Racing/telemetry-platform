@@ -1,15 +1,5 @@
 import { expect, test } from "vitest";
-import { bestLap, indexAt, lapAt, lapOf, momentsOf, runFacts } from "./run.ts";
-
-test("finds the last time at or before a moment", () => {
-  const times = [0, 0.5, 1, 1, 2];
-  expect(indexAt(times, 1)).toBe(3);
-  expect(indexAt(times, 1.9)).toBe(3);
-  expect(indexAt(times, 2)).toBe(4);
-  expect(indexAt(times, 9)).toBe(4);
-  expect(indexAt(times, -1)).toBe(0);
-  expect(indexAt([], 1)).toBe(0);
-});
+import { bestLap, lapAt, lapOf, momentsOf, runFacts } from "./run.ts";
 
 test("finds the lap of a moment and the fastest lap", () => {
   const laps = [

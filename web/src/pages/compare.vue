@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { Check, Link } from "@lucide/vue";
-import { useQuery } from "@tanstack/vue-query";
 import { useClipboard, useElementSize, useLocalStorage } from "@vueuse/core";
-import { parseResponse } from "hono/client";
-import { computed, reactive, ref, useTemplateRef } from "vue";
+import { computed, reactive, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { client } from "../api.ts";
-import { type Aligned, type Axis, align } from "../components/compare/align.ts";
+import { provideChartView } from "../components/chart/useChartView.ts";
+import type { Range } from "../components/chart/view.ts";
+import { type Aligned, type Axis, align, axisEnd } from "../components/compare/align.ts";
 import CompareCharts from "../components/compare/CompareCharts.vue";
 import CompareResults from "../components/compare/CompareResults.vue";
 import CompareRun from "../components/compare/CompareRun.vue";
 import { useLap } from "../components/compare/useLap.ts";
-import { pointsFor } from "../components/run/queries.ts";
+import { pointsFor, useRecordings } from "../components/run/queries.ts";
 import UiButton from "../components/ui/UiButton.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
@@ -66,10 +65,7 @@ function change(side: number, run: string | undefined, lap?: number) {
   router.replace({ query });
 }
 
-const { data: recordings } = useQuery({
-  queryKey: ["recordings"],
-  queryFn: () => parseResponse(client.api.recordings.$get()),
-});
+const { data: recordings } = useRecordings();
 const started = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 /** Only runs with GPS time can have laps. */
 const runOptions = computed(() =>
@@ -104,11 +100,23 @@ const title = computed(() => {
 });
 
 const comparable = computed(() => sides.every((side) => side.id && !side.problem));
+const laps = computed(() => {
+  const [a, b] = sides.map((side) => side.data);
+  return a && b ? ([a, b] as const) : undefined;
+});
+/** Metres or seconds into the lap that the charts show, until other laps are picked. */
+const zoomed = ref<Range | null>(null);
+const chartView = provideChartView(
+  zoomed,
+  () => (laps.value ? [0, axisEnd(axis.value, [...laps.value])] : [0, 0]),
+  0.02,
+);
+watch([axis, () => laps.value?.map((side) => side.lap)], () => chartView.show(null));
 /** The last laps shown stay on screen while the next ones load. */
 const aligned = computed<Aligned | undefined>((previous) => {
   if (!comparable.value) return undefined;
-  const [a, b] = sides.map((side) => side.data);
-  return a && b ? align(axis.value, [a, b], points.value) : previous;
+  if (!laps.value) return previous;
+  return align(axis.value, [...laps.value], points.value, chartView.shown.value);
 });
 
 const { copy, copied } = useClipboard();

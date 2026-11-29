@@ -1,4 +1,5 @@
-import { indexAt, type Lap, type Samples } from "../run/run.ts";
+import { indexAt, type Range } from "../chart/view.ts";
+import type { Lap, Samples } from "../run/run.ts";
 
 export type Axis = "distance" | "time";
 
@@ -41,17 +42,17 @@ function fixesOf({ lap, track }: LapData, length: number) {
 }
 
 /**
- * The values at `positions` in `cells` equal cells from 0 to `end`, two per cell: the lowest and
- * the highest in the order they happened, so a one-sample peak still shows. Null where a cell is
- * empty.
+ * The values at `positions` in `cells` equal cells across `range`, two per cell: the lowest and the
+ * highest in the order they happened, so a one-sample peak still shows. Null where a cell is empty.
  */
-function resample(positions: number[], values: (number | null)[], cells: number, end: number) {
+function resample(positions: number[], values: (number | null)[], cells: number, range: Range) {
+  const [start, end] = range;
   const low = new Array<number>(cells).fill(-1);
   const high = new Array<number>(cells).fill(-1);
   positions.forEach((position, i) => {
     const value = values[i];
-    if (value === null) return;
-    const cell = Math.min(Math.max(Math.floor((position / end) * cells), 0), cells - 1);
+    const cell = Math.min(Math.floor(((position - start) / (end - start)) * cells), cells - 1);
+    if (value === null || cell < 0 || position > end) return;
     if (low[cell] < 0 || value < (values[low[cell]] as number)) low[cell] = i;
     if (high[cell] < 0 || value > (values[high[cell]] as number)) high[cell] = i;
   });
@@ -64,18 +65,32 @@ function resample(positions: number[], values: (number | null)[], cells: number,
   });
 }
 
+/** Where the axis ends: the first lap's length, or the longer lap's time. */
+export function axisEnd(axis: Axis, [first, second]: [LapData, LapData]) {
+  if (axis === "distance") return first.lap.distance;
+  return Math.max(first.lap.end - first.lap.start, second.lap.end - second.lap.start);
+}
+
 /**
- * Puts two laps on one axis of about `points` positions, from 0 to the first lap's length or the
- * longer lap's time. By distance, the second lap is stretched to the first one's length.
+ * Puts two laps on one axis of about `points` positions across `range`, all of it by default. By
+ * distance, the second lap is stretched to the first one's length.
  */
-export function align(axis: Axis, laps: [LapData, LapData], points: number): Aligned {
+export function align(
+  axis: Axis,
+  laps: [LapData, LapData],
+  points: number,
+  range: Range = [0, axisEnd(axis, laps)],
+): Aligned {
   const length = laps[0].lap.distance;
   const [a, b] = laps.map((lap) => fixesOf(lap, length));
   const durations = laps.map(({ lap }) => lap.end - lap.start);
-  const end = axis === "distance" ? length : Math.max(...durations);
   const cells = Math.max(Math.floor(points / 2), 1);
-  // Evenly from 0 to `end`, so the delta ends on the difference in lap time.
-  const x = Array.from({ length: cells * 2 }, (_, i) => (i * end) / (cells * 2 - 1));
+  const [start, end] = range;
+  // Evenly across, both ends included, so the delta ends on the difference in lap time.
+  const x = Array.from(
+    { length: cells * 2 },
+    (_, i) => start + (i * (end - start)) / (cells * 2 - 1),
+  );
 
   const [first, second] = laps.map(({ lap, samples }, side) => {
     const fixes = side === 0 ? a : b;
@@ -86,7 +101,7 @@ export function align(axis: Axis, laps: [LapData, LapData], points: number): Ali
         : into;
     const entries = Object.entries(samples.values);
     return Object.fromEntries(
-      entries.map(([name, list]) => [name, resample(positions, list, cells, end)]),
+      entries.map(([name, list]) => [name, resample(positions, list, cells, range)]),
     );
   });
 

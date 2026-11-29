@@ -32,7 +32,7 @@ export const rangeQuery = inOrder(z.object(range));
 const samplesQuery = inOrder(
   z.object({
     ...range,
-    /** The most times the chart can draw, about its width in pixels. */
+    /** The times wanted when the range has too many samples to send: about the chart's width. */
     points: z.coerce.number().int().min(2).max(10_000),
   }),
 );

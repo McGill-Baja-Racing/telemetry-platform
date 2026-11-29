@@ -100,8 +100,9 @@ function series(query: Parameters<typeof get>[0]) {
 }
 
 test("reduces a long range to the lowest and highest value of each bucket, in time order", async () => {
-  const { time, values } = await series({ signals: "engine_rpm,gps_speed", points: "200" });
+  const { time, values, bucket } = await series({ signals: "engine_rpm,gps_speed", points: "200" });
 
+  expect(bucket).toBeCloseTo(1.001);
   expect(time.length).toBeLessThanOrEqual(200);
   expect(time).toEqual(time.toSorted((a, b) => a - b));
   expect(time[0]).toBe(0);
@@ -131,6 +132,7 @@ test("returns the raw samples of a short range, null where a signal has none", a
       gps_speed: [20, null, null, null, null, null],
       engine_rpm: [3000, 3000, 3000, 3000, 3000, 3000],
     },
+    bucket: null,
   });
 });
 

@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { GitCompare, Search, Upload, X } from "@lucide/vue";
-import { useQuery } from "@tanstack/vue-query";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { parseResponse } from "hono/client";
 import { computed, ref, useTemplateRef } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { client } from "../../api.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
+import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
 import RunPreview from "../../components/run/RunPreview.vue";
 import { durationOf, formatStarted } from "../../components/run/run.ts";
@@ -21,14 +19,7 @@ import UiTable from "../../components/ui/UiTable.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
 import { formatClock, formatDays, isDay, localDay, testDay } from "../../format.ts";
 
-const {
-  data: recordings,
-  error,
-  refetch,
-} = useQuery({
-  queryKey: ["recordings"],
-  queryFn: () => parseResponse(client.api.recordings.$get()),
-});
+const { data: recordings, error, refetch } = useRecordings();
 
 const route = useRoute("/runs/");
 const router = useRouter();

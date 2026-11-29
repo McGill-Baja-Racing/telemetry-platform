@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
-import { indexAt } from "./run.ts";
+import { indexAt } from "../chart/view.ts";
 
 type Point = { lat: number; lon: number };
 
