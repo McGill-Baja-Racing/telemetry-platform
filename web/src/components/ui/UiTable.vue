@@ -7,7 +7,7 @@ import type { Column, Sort } from "./types.ts";
 /**
  * Rows of runs, nodes, laps or events. A cell shows `row[column.key]` unless a slot named
  * `cell-<key>` renders it: `<template #cell-name="{ row }">…</template>`. An `optional` column is
- * left out on a phone; the table scrolls sideways if the rest is still too wide.
+ * left out on a phone, and a `fill` column shrinks before the table has to scroll sideways.
  *
  * Clicking a `sortable` column sorts the rows by `row[column.key]` into `v-model:sort`. `group`
  * names the group of each row: neighbours with the same name share a heading. With
@@ -64,7 +64,8 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
 </script>
 
 <template>
-  <div class="overflow-x-auto" :class="{ '-mx-2.5': active }">
+  <!-- Sideways only: a checkbox's touch area passes the last row by a pixel, which must not scroll. -->
+  <div class="overflow-x-auto overflow-y-hidden" :class="{ '-mx-2.5': active }">
     <table class="w-full text-left whitespace-nowrap">
       <thead>
         <tr>
@@ -74,7 +75,14 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
             scope="col"
             :aria-sort="ariaSort(column.key)"
             class="py-2 text-sm font-medium text-faint"
-            :class="[padding, { 'text-right': column.align === 'right', 'hidden sm:table-cell': column.optional }]"
+            :class="[
+              padding,
+              {
+                'text-right': column.align === 'right',
+                'hidden sm:table-cell': column.optional,
+                'w-full max-w-0': column.fill,
+              },
+            ]"
           >
             <button
               v-if="column.sortable"
@@ -129,12 +137,14 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
                 'border-t border-line py-2.5': part.open,
                 'num text-right': column.align === 'right',
                 'hidden sm:table-cell': column.optional,
+                'w-full max-w-0': column.fill,
                 'border-transparent bg-selected': active?.(row),
                 'group-hover:bg-hover': active && !active(row),
               },
             ]"
           >
-            <div :class="{ 'h-0 overflow-hidden': !part.open }">
+            <!-- Cut text keeps room around it for the focus outline of a link. -->
+            <div :class="part.open ? { '-m-1 truncate p-1': column.fill } : 'h-0 overflow-hidden'">
               <slot :name="`cell-${column.key}`" :row>{{ cellOf(row, column.key) ?? "" }}</slot>
             </div>
           </td>

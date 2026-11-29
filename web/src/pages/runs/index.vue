@@ -83,7 +83,7 @@ const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.val
 
 const columns: Column[] = [
   { key: "select", label: "", optional: true },
-  { key: "name", label: "Run", sortable: true },
+  { key: "name", label: "Run", sortable: true, fill: true },
   { key: "started", label: "Started", optional: true, sortable: true },
   { key: "duration", label: "Duration", align: "right", sortable: true },
   { key: "sampleCount", label: "Samples", align: "right", optional: true, sortable: true },
@@ -204,7 +204,7 @@ function importFiles(input: HTMLInputElement) {
             />
           </template>
           <template #cell-name="{ row }">
-            <RouterLink :to="`/runs/${row.id}`" data-run class="font-mono text-xs hover:underline" @focus="picked = row.id">
+            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" @focus="picked = row.id">
               {{ row.name }}
             </RouterLink>
           </template>
