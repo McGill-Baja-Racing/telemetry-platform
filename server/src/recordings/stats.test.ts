@@ -4,6 +4,7 @@ import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
+import { deleteRecordings } from "./test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
@@ -58,8 +59,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await sql`delete from samples where recording_id = ${recordingId}`;
-  await sql`delete from recordings where id = ${recordingId}`;
+  await deleteRecordings([recordingId]);
   await sql.end();
 });
 

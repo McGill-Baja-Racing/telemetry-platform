@@ -15,6 +15,20 @@
       "when": 1794148673348,
       "tag": "0001_samples_hypertable",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795922734034,
+      "tag": "0002_sample_seconds",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795922734329,
+      "tag": "0003_sample_seconds_hypertable",
+      "breakpoints": true
     }
   ]
 }

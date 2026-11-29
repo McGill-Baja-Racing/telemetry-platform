@@ -4,6 +4,8 @@ import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
+import { writeSeconds } from "./import.ts";
+import { deleteRecordings } from "./test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
@@ -78,11 +80,11 @@ beforeAll(async () => {
       })),
     )}
   `;
+  await sql.begin((tx) => writeSeconds(tx, recordingId));
 });
 
 afterAll(async () => {
-  await sql`delete from samples where recording_id = ${recordingId}`;
-  await sql`delete from recordings where id = ${recordingId}`;
+  await deleteRecordings([recordingId]);
   await sql.end();
 });
 
@@ -102,7 +104,7 @@ function series(query: Parameters<typeof get>[0]) {
 test("reduces a long range to the lowest and highest value of each bucket, in time order", async () => {
   const { time, values, bucket } = await series({ signals: "engine_rpm,gps_speed", points: "200" });
 
-  expect(bucket).toBeCloseTo(1.001);
+  expect(bucket).toBe(2);
   expect(time.length).toBeLessThanOrEqual(200);
   expect(time).toEqual(time.toSorted((a, b) => a - b));
   expect(time[0]).toBe(0);

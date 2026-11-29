@@ -26,7 +26,7 @@ const lap = computed(() => {
 const detail = computed(() => {
   const bucket = samples?.bucket;
   if (!bucket) return "Every sample, as recorded";
-  return `Highs and lows of each ${bucket < 1 ? `${Math.round(bucket * 1000)} ms` : `${bucket.toFixed(1)} s`}`;
+  return `Highs and lows of each ${bucket < 1 ? `${Math.round(bucket * 1000)} ms` : `${bucket} s`}`;
 });
 
 /** A signal without a sample at the cursor shows its last one before it, as its line does. */
