@@ -4,8 +4,15 @@ import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
 /** Seconds from the start of the run, and metres driven. */
 export type Lap = { start: number; end: number; distance: number };
 
-/** Values in physical units, aligned with `time` in seconds from the start of the run. */
-export type Samples = { time: number[]; values: Record<string, (number | null)[]> };
+/**
+ * Values in physical units, aligned with `time` in seconds from the start of the run. `bucket` is
+ * the seconds each lowest and highest value covers, null for the samples as recorded.
+ */
+export type Samples = {
+  time: number[];
+  values: Record<string, (number | null)[]>;
+  bucket?: number | null;
+};
 
 /** The moments when a signal is above or below a value. */
 export type Highlight = { signal: string; above: boolean; value: number };
@@ -29,23 +36,6 @@ export function momentsOf({ time, values }: Samples, { signal, above, value }: H
     }
   });
   return moments;
-}
-
-/** The index of the last of the sorted `times` at or before `seconds`, or 0. */
-export function indexAt(times: number[], seconds: number) {
-  let found = 0;
-  let low = 0;
-  let high = times.length - 1;
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2);
-    if (times[middle] <= seconds) {
-      found = middle;
-      low = middle + 1;
-    } else {
-      high = middle - 1;
-    }
-  }
-  return found;
 }
 
 /** The index of the lap that `seconds` falls in, or -1. */

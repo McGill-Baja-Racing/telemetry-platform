@@ -19,11 +19,7 @@ const { groups, samples, highlight } = defineProps<{
 const view = defineModel<string>("view", { required: true });
 const shown = defineModel<string[]>("shown", { required: true });
 const settings = defineModel<Record<string, ChartSettings>>("settings", { required: true });
-const emit = defineEmits<{
-  zoom: [from: number, to: number];
-  /** The index in `samples.time` under the cursor. */
-  cursor: [index: number | null];
-}>();
+const emit = defineEmits<{ cursor: [index: number | null] }>();
 
 /** Shaded from the samples shown, as precise as the lines, in the highlighted signal's colour. */
 const marks = computed(() => {
@@ -75,7 +71,6 @@ const charts = computed(() => {
         :settings="settings[chart.title] ?? {}"
         @update:settings="settings = { ...settings, [chart.title]: $event }"
         @remove="shown = shown.filter((name) => !chart.names.includes(name))"
-        @zoom="(from, to) => emit('zoom', from, to)"
         @cursor="emit('cursor', $event)"
       />
       <p v-if="charts.length === 0" class="text-faint">Pick signals to chart.</p>

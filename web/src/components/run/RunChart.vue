@@ -20,7 +20,6 @@ const { title, unit, digits, time, series, marks, reference } = defineProps<{
 const settings = defineModel<ChartSettings>("settings", { required: true });
 const emit = defineEmits<{
   remove: [];
-  zoom: [from: number, to: number];
   cursor: [index: number | null];
 }>();
 
@@ -85,7 +84,6 @@ watch([min, max], ([low, high]) => {
     :marks
     :reference
     sync="run"
-    @zoom="(from, to) => emit('zoom', from, to)"
     @cursor="emit('cursor', $event)"
   >
     <div v-if="settings.y" class="flex flex-wrap items-center gap-2 pb-2 pl-11">

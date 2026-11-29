@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { asc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { db, sql } from "../db/index.ts";
-import { recordings, samples, signals } from "../db/schema.ts";
+import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
 import { record } from "../master/test-logs.ts";
 import { importRecording } from "./import.ts";
+import { deleteRecordings } from "./test-recordings.ts";
 
 const BRAKE = 0x0b1;
 const UNNAMED = 0x123;
@@ -28,8 +29,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await sql`delete from samples where recording_id in ${sql(imported)}`;
-  await sql`delete from recordings where id in ${sql(imported)}`;
+  await deleteRecordings(imported);
   await sql`delete from signals where can_id = ${BRAKE}`;
   await sql.end();
   await rm(folder, { recursive: true });
@@ -110,4 +110,5 @@ test("skips records without a master time, which old firmware logged", async () 
     sampleCount: 2,
   });
   expect(await db.$count(samples, eq(samples.recordingId, id))).toBe(2);
+  expect(await db.$count(sampleSeconds, eq(sampleSeconds.recordingId, id))).toBe(2);
 });

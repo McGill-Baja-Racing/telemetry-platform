@@ -1,54 +1,62 @@
 <script setup lang="ts">
+import { ZoomIn, ZoomOut } from "@lucide/vue";
 import { computed } from "vue";
 import { formatClock } from "../../format.ts";
+import { usePageChartView } from "../chart/useChartView.ts";
 import UiButton from "../ui/UiButton.vue";
+import UiIconButton from "../ui/UiIconButton.vue";
+import UiKbd from "../ui/UiKbd.vue";
 import RunOverview from "./RunOverview.vue";
 import { type Lap, lapOf } from "./run.ts";
 
-/** What the charts show, a way back to the whole lap or run, and the whole run to pick from. */
-const { range, laps, duration, overview } = defineProps<{
-  /** Seconds from the start of the run; the whole run when null. */
-  range: [number, number] | null;
+/** What the charts show, ways to zoom and back to the whole lap or run, and the whole run strip. */
+const { laps, duration, overview } = defineProps<{
   laps: Lap[];
   duration: number;
   overview?: { time: number[]; values: (number | null)[] };
 }>();
-const emit = defineEmits<{ zoom: [from: number, to: number]; whole: [] }>();
 
-const inLap = computed(() => (range ? lapOf(laps, range) : undefined));
+const view = usePageChartView();
+const range = view.view;
+const inLap = computed(() => (range.value ? lapOf(laps, range.value) : undefined));
+const narrowest = computed(() => {
+  const [from, to] = view.shown.value;
+  return to - from <= view.minSpan * 1.01;
+});
+const modifier = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
 
 const label = computed(() => {
-  if (!range) return "Whole run";
+  if (!range.value) return "Whole run";
   const name = inLap.value ? `Lap ${inLap.value.index + 1} of ${laps.length}, ` : "";
-  return `${name}${formatClock(range[0])} to ${formatClock(range[1])}`;
+  return `${name}${formatClock(range.value[0])} to ${formatClock(range.value[1])}`;
 });
 </script>
 
 <template>
   <div class="grid gap-4">
-    <div class="flex items-baseline justify-between gap-4">
-      <span class="num font-medium">{{ label }}</span>
+    <div class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 pointer-coarse:min-h-10">
+      <span class="num mr-2 font-medium">{{ label }}</span>
       <UiButton
         v-if="inLap && !inLap.whole"
         variant="quiet"
         size="sm"
-        class="-my-1.5 -mr-2.5"
-        @click="emit('zoom', inLap.lap.start, inLap.lap.end)"
+        @click="view.show([inLap.lap.start, inLap.lap.end])"
       >
         Show whole lap
       </UiButton>
-      <UiButton v-else-if="range" variant="quiet" size="sm" class="-my-1.5 -mr-2.5" @click="emit('whole')">
-        Show whole run
-      </UiButton>
+      <UiButton v-else-if="range" variant="quiet" size="sm" @click="view.show(null)">Show whole run</UiButton>
+      <div class="-mr-1.5 ml-auto flex items-center max-sm:hidden">
+        <span class="mr-2 text-sm text-faint max-lg:hidden pointer-coarse:hidden">
+          <UiKbd>{{ modifier }}</UiKbd> + scroll or pinch to zoom, <UiKbd>Shift</UiKbd> + scroll to pan
+        </span>
+        <UiIconButton label="Zoom out (−)" size="sm" :disabled="!range" @click="view.zoom(2)">
+          <ZoomOut />
+        </UiIconButton>
+        <UiIconButton label="Zoom in (+)" size="sm" :disabled="narrowest" @click="view.zoom(0.5)">
+          <ZoomIn />
+        </UiIconButton>
+      </div>
     </div>
-    <RunOverview
-      v-if="overview"
-      :time="overview.time"
-      :values="overview.values"
-      :duration
-      :range
-      :laps
-      @zoom="(from, to) => emit('zoom', from, to)"
-    />
+    <RunOverview v-if="overview" :time="overview.time" :values="overview.values" :duration :laps />
   </div>
 </template>

@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { TransactionSql } from "postgres";
 import { sql } from "../db/index.ts";
 import type { SignalInfo } from "../master/client.ts";
 import {
@@ -63,9 +64,21 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
 
     const copy = await tx`copy samples (time, recording_id, can_id, value) from stdin`.writable();
     await pipeline(Readable.from(copyRows(samples(), id, offsetMs)), copy);
+    await writeSeconds(tx, id);
 
     return { id, isNew: true };
   });
+}
+
+/** Fills `sample_seconds` from a recording's samples. */
+export function writeSeconds(tx: TransactionSql, recordingId: number) {
+  return tx`
+    insert into sample_seconds (time, recording_id, can_id, min, max, min_first)
+    select time_bucket('1 second', time), recording_id, can_id, min(value), max(value),
+      first(time, value) <= last(time, value)
+    from samples where recording_id = ${recordingId}
+    group by 1, 2, 3
+  `;
 }
 
 /** Sends rows in batches: one write per row made `COPY` 4× slower. */

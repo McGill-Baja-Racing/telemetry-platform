@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { computed, ref, watchEffect } from "vue";
 import { formatClock } from "../../format.ts";
 import type { Signal } from "../../signals.ts";
+import { usePageChartView } from "../chart/useChartView.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
@@ -15,14 +16,9 @@ import { type Highlight, momentsOf } from "./run.ts";
  * Picks a signal and a value to highlight the moments it is above or below, counts them over the
  * whole run, and steps from one to the next.
  */
-const { runId, signals, range } = defineProps<{
-  runId: string;
-  signals: Signal[];
-  /** Seconds from the start of the run that the charts show; the whole run when null. */
-  range: [number, number] | null;
-}>();
+const { runId, signals } = defineProps<{ runId: string; signals: Signal[] }>();
 const highlight = defineModel<Highlight | null>({ required: true });
-const emit = defineEmits<{ zoom: [from: number, to: number] }>();
+const view = usePageChartView();
 
 const name = ref<string>();
 const direction = ref<"above" | "below">("above");
@@ -50,7 +46,10 @@ const moments = computed(() =>
 
 /** Moments are found by the middle of the range, to the millisecond the address keeps. */
 const MS = 0.001;
-const middle = computed(() => (range ? (range[0] + range[1]) / 2 : undefined));
+const middle = computed(() => {
+  const range = view.view.value;
+  return range ? (range[0] + range[1]) / 2 : undefined;
+});
 const current = computed(() => {
   const at = middle.value;
   if (at === undefined) return -1;
@@ -78,7 +77,7 @@ const summary = computed(() => {
 function show(moment: [number, number] | undefined) {
   if (!moment) return;
   const around = Math.max(2, (moment[1] - moment[0]) / 2);
-  emit("zoom", moment[0] - around, moment[1] + around);
+  view.show([moment[0] - around, moment[1] + around]);
 }
 
 function clear() {

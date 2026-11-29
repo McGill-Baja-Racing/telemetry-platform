@@ -1,12 +1,22 @@
-import { useQuery } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { StorageSerializers, useLocalStorage } from "@vueuse/core";
 import { parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { client } from "../../api.ts";
+import { loadedRange, type Range } from "../chart/view.ts";
 
 const runApi = client.api.recordings[":id"];
 
 type Param = { id: string };
+
+/** Every run, newest first, read again on coming back: another computer may have added some. */
+export function useRecordings() {
+  return useQuery({
+    queryKey: ["recordings"],
+    queryFn: () => parseResponse(client.api.recordings.$get()),
+    staleTime: 0,
+  });
+}
 
 /** A run, its GPS track and its laps from the start line. Nothing loads while `id` is undefined. */
 export function useRun(id: MaybeRefOrGetter<string | undefined>) {
@@ -47,19 +57,60 @@ export function pointsFor(width: number) {
   return Math.min(Math.max(Math.round(width / 200) * 200, 200), 4000);
 }
 
-/** Seconds from the start of the run; the whole run when null. */
-type Range = [number, number] | null;
-
-function span(range: Range) {
-  return range ? { from: String(range[0]), to: String(range[1]) } : {};
+/** Seconds to the millisecond, as the address and the API take them. */
+export function secondsParam(seconds: number) {
+  return String(Math.round(seconds * 1000) / 1000);
 }
 
-export function readSamples(param: Param, names: string[], points: number, range: Range) {
+/** Seconds from the start of the run; the whole run when null. */
+function span(range: Range | null) {
+  return range ? { from: secondsParam(range[0]), to: secondsParam(range[1]) } : {};
+}
+
+export function readSamples(param: Param, names: string[], points: number, range: Range | null) {
   const query = { signals: names.join(","), points: String(points), ...span(range) };
   return parseResponse(runApi.samples.$get({ param, query }));
 }
 
-export function readStats(param: Param, names: string[], range: Range) {
+type Load = { id: string; perView: number; range: Range; points: number };
+
+/**
+ * The samples of `names` for charts `width` px wide that show `range` of the run, or all of it when
+ * null. Loads around it (see `loadedRange`), with the same detail per pixel.
+ */
+export function useSamples(options: {
+  param: MaybeRefOrGetter<Param>;
+  names: MaybeRefOrGetter<string[]>;
+  range: MaybeRefOrGetter<Range | null>;
+  width: MaybeRefOrGetter<number>;
+  duration: MaybeRefOrGetter<number>;
+}) {
+  const param = computed(() => toValue(options.param));
+  const names = computed(() => toValue(options.names));
+  const load = computed<Load | undefined>((previous) => {
+    const { id } = param.value;
+    const [duration, width] = [toValue(options.duration), toValue(options.width)];
+    if (duration <= 0 || width <= 0) return undefined;
+    const view = toValue(options.range) ?? [0, duration];
+    const perView = pointsFor(width);
+    const kept = previous?.id === id && previous.perView === perView ? previous.range : undefined;
+    const range = loadedRange(view, kept, [0, duration]);
+    if (previous && range === kept) return previous;
+    const share = (range[1] - range[0]) / (view[1] - view[0]);
+    return { id, perView, range, points: Math.min(Math.round(perView * share), 10_000) };
+  });
+  return useQuery({
+    queryKey: ["samples", param, names, load],
+    queryFn: () => {
+      const { points, range } = load.value as Load;
+      return readSamples(param.value, names.value, points, range);
+    },
+    enabled: computed(() => names.value.length > 0 && load.value !== undefined),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function readStats(param: Param, names: string[], range: Range | null) {
   const query = { signals: names.join(","), ...span(range) };
   return parseResponse(runApi.stats.$get({ param, query }));
 }
