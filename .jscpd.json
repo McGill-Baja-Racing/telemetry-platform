@@ -1,0 +1,8 @@
+{
+  "path": ["web/src", "server/src"],
+  "ignore": ["**/*.test.ts", "**/migrations/**", "**/typed-router.d.ts"],
+  "minTokens": 30,
+  "minLines": 3,
+  "exitCode": 1,
+  "reporters": ["console"]
+}

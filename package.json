@@ -10,13 +10,16 @@
     "dev": "pnpm db && pnpm -r --parallel dev",
     "build": "pnpm --filter web build",
     "start": "pnpm --filter server start",
-    "check": "biome check && pnpm -r typecheck",
+    "check": "biome check && knip && pnpm -r run typecheck",
+    "dupes": "jscpd",
     "fix": "biome check --write",
     "test": "pnpm -r test",
     "db": "docker compose up -d --wait db"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
+    "jscpd": "^5.4.3",
+    "knip": "^6.49.0",
     "typescript": "^6.0.3"
   }
 }
