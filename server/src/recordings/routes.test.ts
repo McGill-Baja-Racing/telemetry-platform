@@ -4,6 +4,8 @@ import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
+import { writeSeconds } from "./import.ts";
+import { deleteRecordings } from "./test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
@@ -78,11 +80,11 @@ beforeAll(async () => {
       })),
     )}
   `;
+  await sql.begin((tx) => writeSeconds(tx, recordingId));
 });
 
 afterAll(async () => {
-  await sql`delete from samples where recording_id = ${recordingId}`;
-  await sql`delete from recordings where id = ${recordingId}`;
+  await deleteRecordings([recordingId]);
   await sql.end();
 });
 
@@ -100,8 +102,9 @@ function series(query: Parameters<typeof get>[0]) {
 }
 
 test("reduces a long range to the lowest and highest value of each bucket, in time order", async () => {
-  const { time, values } = await series({ signals: "engine_rpm,gps_speed", points: "200" });
+  const { time, values, bucket } = await series({ signals: "engine_rpm,gps_speed", points: "200" });
 
+  expect(bucket).toBe(2);
   expect(time.length).toBeLessThanOrEqual(200);
   expect(time).toEqual(time.toSorted((a, b) => a - b));
   expect(time[0]).toBe(0);
@@ -131,6 +134,7 @@ test("returns the raw samples of a short range, null where a signal has none", a
       gps_speed: [20, null, null, null, null, null],
       engine_rpm: [3000, 3000, 3000, 3000, 3000, 3000],
     },
+    bucket: null,
   });
 });
 
@@ -189,4 +193,21 @@ test("counts laps from a start line on the track", async () => {
   ]);
 
   expect(await laps({ lat: CENTRE.lat, lon: CENTRE.lon })).toEqual({ gate: null, laps: [] });
+});
+
+test("renames a recording, with the names the logger accepts", async () => {
+  const rename = (name: string, id = recordingId) =>
+    client.api.recordings[":id"].$patch({ param: { id: String(id) }, json: { name } });
+
+  const renamed = await rename("endurance_stint-2.bin");
+  expect(await renamed.json()).toMatchObject({ id: recordingId, name: "endurance_stint-2.bin" });
+
+  for (const name of ["second stint.bin", "stint2", ".bin", `${"a".repeat(41)}.bin`]) {
+    expect((await rename(name)).status).toBe(400);
+  }
+  expect((await rename("stint.bin", 0)).status).toBe(404);
+
+  const [{ name }] = await sql`select name from recordings where id = ${recordingId}`;
+  expect(name).toBe("endurance_stint-2.bin");
+  await rename("test.bin");
 });

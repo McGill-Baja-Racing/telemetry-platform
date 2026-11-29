@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { GitCompare, Search, Upload, X } from "@lucide/vue";
-import { useQuery } from "@tanstack/vue-query";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { parseResponse } from "hono/client";
 import { computed, ref, useTemplateRef } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { client } from "../../api.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
+import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
 import RunPreview from "../../components/run/RunPreview.vue";
 import { durationOf, formatStarted } from "../../components/run/run.ts";
@@ -21,14 +19,7 @@ import UiTable from "../../components/ui/UiTable.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
 import { formatClock, formatDays, isDay, localDay, testDay } from "../../format.ts";
 
-const {
-  data: recordings,
-  error,
-  refetch,
-} = useQuery({
-  queryKey: ["recordings"],
-  queryFn: () => parseResponse(client.api.recordings.$get()),
-});
+const { data: recordings, error, refetch } = useRecordings();
 
 const route = useRoute("/runs/");
 const router = useRouter();
@@ -83,7 +74,7 @@ const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.val
 
 const columns: Column[] = [
   { key: "select", label: "", optional: true },
-  { key: "name", label: "Run", sortable: true },
+  { key: "name", label: "Run", sortable: true, fill: true },
   { key: "started", label: "Started", optional: true, sortable: true },
   { key: "duration", label: "Duration", align: "right", sortable: true },
   { key: "sampleCount", label: "Samples", align: "right", optional: true, sortable: true },
@@ -103,13 +94,13 @@ function pick(run: Run) {
   else router.push(`/runs/${run.id}`);
 }
 
-/** Up and down move from run to run, and the preview follows. */
+/** Up and down move from run to run, past closed days, and the preview follows. */
 function step(event: KeyboardEvent) {
   const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   const from = event.target as HTMLElement;
   if (!by || !from.matches("[data-run]")) return;
   event.preventDefault();
-  const links = [...document.querySelectorAll<HTMLElement>("[data-run]")];
+  const links = [...document.querySelectorAll<HTMLElement>("tr:not([inert]) [data-run]")];
   links[links.indexOf(from) + by]?.focus();
 }
 
@@ -204,7 +195,7 @@ function importFiles(input: HTMLInputElement) {
             />
           </template>
           <template #cell-name="{ row }">
-            <RouterLink :to="`/runs/${row.id}`" data-run class="font-mono text-xs hover:underline" @focus="picked = row.id">
+            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" @focus="picked = row.id">
               {{ row.name }}
             </RouterLink>
           </template>
@@ -214,7 +205,10 @@ function importFiles(input: HTMLInputElement) {
           <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
           <template #cell-sampleCount="{ row }">{{ row.sampleCount.toLocaleString() }}</template>
         </UiTable>
-        <RunPreview v-if="hasPreview && previewed" :run="previewed" class="sticky top-4 w-75 flex-none" />
+        <!-- Its place is kept with every day closed, so that the table keeps its width. -->
+        <div v-if="hasPreview" class="sticky top-4 w-75 flex-none">
+          <RunPreview v-if="previewed" :run="previewed" />
+        </div>
       </div>
     </UiPage>
 

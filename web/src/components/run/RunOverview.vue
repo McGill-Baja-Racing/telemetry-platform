@@ -1,27 +1,46 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, onMounted, ref, useTemplateRef } from "vue";
 import { formatClock } from "../../format.ts";
+import { bindWheel } from "../chart/gestures.ts";
+import { usePageChartView } from "../chart/useChartView.ts";
+import { panBy, type Range } from "../chart/view.ts";
 import { type Lap, lapAt, lapOf } from "./run.ts";
 
 /**
- * The whole run as a strip, with its laps and the range the charts show. Clicking a lap shows it,
- * dragging across the strip shows that range.
+ * The whole run as a strip, with its laps and the range the charts show. Dragging that range moves
+ * it, dragging one of its edges resizes it, and dragging elsewhere shows a new range. Clicking a lap
+ * shows it.
  */
-const { time, values, duration, range, laps } = defineProps<{
+const { time, values, duration, laps } = defineProps<{
   time: number[];
   values: (number | null)[];
   duration: number;
-  range: [number, number] | null;
   laps: Lap[];
 }>();
-const emit = defineEmits<{ zoom: [from: number, to: number] }>();
 
+const view = usePageChartView();
 const strip = useTemplateRef("strip");
 const { width } = useElementSize(strip);
-const dragged = ref<[number, number] | null>(null);
+
+type Grab = "move" | "start" | "end" | "select";
+/** How near an edge a press resizes the range, wider for a finger. */
+const EDGE_PX = { mouse: 6, pen: 6, touch: 16 };
+const grabbed = ref<{ grab: Grab; from: number; to: number; shown: Range; moved: boolean }>();
+const hovered = ref<Grab>("select");
+const cursors: Record<Grab, string> = {
+  move: "cursor-grab",
+  start: "cursor-ew-resize",
+  end: "cursor-ew-resize",
+  select: "cursor-crosshair",
+};
+
+const cursor = computed(() =>
+  grabbed.value?.grab === "move" ? "cursor-grabbing" : cursors[grabbed.value?.grab ?? hovered.value],
+);
+
 const picked = computed(() => {
-  const found = range ? lapOf(laps, range) : undefined;
+  const found = view.view.value ? lapOf(laps, view.view.value) : undefined;
   return found?.whole ? found.index : -1;
 });
 
@@ -44,8 +63,10 @@ const area = computed(() => {
   return `M${xs[0].toFixed(1)} ${HEIGHT}L${line}L${xs.at(-1)?.toFixed(1)} ${HEIGHT}Z`;
 });
 
-const shown = computed(() => {
-  const [from, to] = dragged.value ?? range ?? [0, 0];
+const marked = computed(() => {
+  const drag = grabbed.value;
+  const [from, to] =
+    drag?.grab === "select" ? [drag.from, drag.to].sort((a, b) => a - b) : (view.view.value ?? [0, 0]);
   return to > from ? { left: percent(from), width: percent(to - from) } : null;
 });
 
@@ -59,24 +80,49 @@ function secondsAt(event: PointerEvent) {
   return Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1) * duration;
 }
 
-function start(event: PointerEvent) {
+/** What a press at the pointer takes: the shown range, one of its edges, or a new range. */
+function grabAt(event: PointerEvent): Grab {
+  const shown = view.view.value;
+  const box = strip.value?.getBoundingClientRect();
+  if (!shown || !box) return "select";
+  const [left, right] = shown.map((seconds) => box.left + (seconds / duration) * box.width);
+  const x = event.clientX;
+  const edge = EDGE_PX[event.pointerType as keyof typeof EDGE_PX] ?? EDGE_PX.mouse;
+  if (right - left < 3 * edge) return x >= left - edge && x <= right + edge ? "move" : "select";
+  if (Math.abs(x - left) <= edge) return "start";
+  if (Math.abs(x - right) <= edge) return "end";
+  return x > left && x < right ? "move" : "select";
+}
+
+function press(event: PointerEvent) {
   (event.currentTarget as Element).setPointerCapture(event.pointerId);
   const at = secondsAt(event);
-  dragged.value = [at, at];
+  grabbed.value = { grab: grabAt(event), from: at, to: at, shown: view.shown.value, moved: false };
 }
 
 function move(event: PointerEvent) {
-  if (dragged.value) dragged.value = [dragged.value[0], secondsAt(event)];
+  const drag = grabbed.value;
+  if (!drag) {
+    hovered.value = grabAt(event);
+    return;
+  }
+  const at = secondsAt(event);
+  drag.to = at;
+  drag.moved ||= Math.abs(at - drag.from) > duration / 500;
+  const [from, to] = drag.shown;
+  if (drag.grab === "move") view.show(panBy(drag.shown, at - drag.from, [0, duration]));
+  if (drag.grab === "start") view.show([Math.min(at, to - view.minSpan), to]);
+  if (drag.grab === "end") view.show([from, Math.max(at, from + view.minSpan)]);
 }
 
-/** A click is a drag too short to zoom: it picks the lap under it. */
-function end() {
-  if (!dragged.value) return;
-  const [from, to] = dragged.value.toSorted((a, b) => a - b);
-  dragged.value = null;
-  const lap = laps[lapAt(laps, from)];
-  if (to - from > duration / 500) emit("zoom", from, to);
-  else if (lap) emit("zoom", lap.start, lap.end);
+/** A press that does not move is a click: it shows the lap under it. */
+function release() {
+  const drag = grabbed.value;
+  grabbed.value = undefined;
+  if (!drag) return;
+  const lap = laps[lapAt(laps, drag.from)];
+  if (drag.moved && drag.grab === "select") view.show([drag.from, drag.to].sort((a, b) => a - b) as Range);
+  else if (!drag.moved && lap) view.show([lap.start, lap.end]);
 }
 
 /** A lap's number and time, where they fit. */
@@ -84,16 +130,21 @@ function lapLabel(lap: Lap, index: number) {
   const fits = ((lap.end - lap.start) / duration) * width.value > 56;
   return fits ? `${index + 1}  ${formatClock(lap.end - lap.start, false)}` : "";
 }
+
+onMounted(() => {
+  if (strip.value) bindWheel(strip.value, view, () => [0, duration]);
+});
 </script>
 
 <template>
   <div
     ref="strip"
-    class="relative h-10 cursor-ew-resize touch-none overflow-hidden rounded-md bg-sunk select-none"
-    @pointerdown="start"
+    class="relative h-10 touch-none overflow-hidden rounded-md bg-sunk select-none"
+    :class="cursor"
+    @pointerdown="press"
     @pointermove="move"
-    @pointerup="end"
-    @pointercancel="dragged = null"
+    @pointerup="release"
+    @pointercancel="grabbed = undefined"
   >
     <svg :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" preserveAspectRatio="none" class="absolute inset-0 size-full" aria-hidden="true">
       <path :d="area" class="fill-faint/15 stroke-faint" stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -102,18 +153,21 @@ function lapLabel(lap: Lap, index: number) {
       v-for="(lap, index) in laps"
       :key="lap.start"
       type="button"
-      class="num absolute inset-y-0 cursor-pointer overflow-hidden border-l border-line-strong px-1.5 pt-1 text-left text-2xs leading-none font-medium whitespace-pre transition-colors hover:bg-hover"
-      :class="index === picked ? 'text-fg' : 'text-faint'"
+      class="num absolute inset-y-0 overflow-hidden border-l border-line-strong px-1.5 pt-1 text-left text-2xs leading-none font-medium whitespace-pre transition-colors hover:bg-hover"
+      :class="[cursor, index === picked ? 'text-fg' : 'text-faint']"
       :style="{ left: percent(lap.start), width: percent(lap.end - lap.start) }"
       :title="`Lap ${index + 1}, ${formatClock(lap.end - lap.start)}`"
-      @click="emit('zoom', lap.start, lap.end)"
+      @click="view.show([lap.start, lap.end])"
     >
       {{ lapLabel(lap, index) }}
     </button>
     <span
-      v-if="shown"
+      v-if="marked"
       class="pointer-events-none absolute inset-y-0 rounded-sm bg-selected inset-ring inset-ring-fg/40"
-      :style="shown"
-    />
+      :style="marked"
+    >
+      <i class="absolute inset-y-3 left-0.75 w-0.5 rounded-full bg-fg/40" />
+      <i class="absolute inset-y-3 right-0.75 w-0.5 rounded-full bg-fg/40" />
+    </span>
   </div>
 </template>

@@ -4,6 +4,7 @@ import {
   doublePrecision,
   index,
   integer,
+  type PgColumnBuilderBase,
   pgTable,
   primaryKey,
   smallint,
@@ -24,17 +25,38 @@ export const recordings = pgTable("recordings", {
   importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
-/** A TimescaleDB hypertable. No foreign key on `recordingId`: checking it slowed imports 3×. */
-export const samples = pgTable(
-  "samples",
-  {
-    time: timestamp({ withTimezone: true }).notNull(),
-    recordingId: integer().notNull(),
-    canId: smallint().notNull(),
-    value: doublePrecision().notNull(),
-  },
-  (table) => [index().on(table.recordingId, table.canId, table.time)],
-);
+/**
+ * A TimescaleDB hypertable of values by time, recording and signal. No foreign key on
+ * `recordingId`: checking it slowed imports 3×.
+ */
+function signalTable<Name extends string, Columns extends Record<string, PgColumnBuilderBase>>(
+  name: Name,
+  columns: Columns,
+) {
+  return pgTable(
+    name,
+    {
+      time: timestamp({ withTimezone: true }).notNull(),
+      recordingId: integer().notNull(),
+      canId: smallint().notNull(),
+      ...columns,
+    },
+    (table) => [index().on(table.recordingId, table.canId, table.time)],
+  );
+}
+
+export const samples = signalTable("samples", { value: doublePrecision().notNull() });
+
+/**
+ * The lowest and highest value of each signal in each second of a recording, written at import:
+ * charts of long ranges read these rather than every sample.
+ */
+export const sampleSeconds = signalTable("sample_seconds", {
+  min: doublePrecision().notNull(),
+  max: doublePrecision().notNull(),
+  /** Whether the lowest value came before the highest. */
+  minFirst: boolean().notNull(),
+});
 
 export const signals = pgTable("signals", {
   canId: smallint().primaryKey(),

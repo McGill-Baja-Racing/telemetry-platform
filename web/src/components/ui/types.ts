@@ -17,6 +17,8 @@ export type Column = {
   align?: "left" | "right";
   optional?: boolean;
   sortable?: boolean;
+  /** Takes the room left, and cuts its text with an ellipsis rather than widen the table. */
+  fill?: boolean;
 };
 
 /** The first and last of the days picked, as local days such as "2026-11-08". */

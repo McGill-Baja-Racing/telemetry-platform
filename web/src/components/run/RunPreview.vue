@@ -3,6 +3,7 @@ import { computed } from "vue";
 import UiButton from "../ui/UiButton.vue";
 import UiKeyValues from "../ui/UiKeyValues.vue";
 import { useRun } from "./queries.ts";
+import RunName from "./RunName.vue";
 import { type Lap, runFacts } from "./run.ts";
 import TrackMap from "./TrackMap.vue";
 
@@ -29,7 +30,7 @@ const trackState = computed(() => {
     <div v-else class="grid aspect-video place-items-center rounded-lg bg-sunk text-sm text-faint">
       {{ trackState }}
     </div>
-    <h2 class="truncate">{{ run.name }}</h2>
+    <RunName :run tag="h2" />
     <UiKeyValues :items="facts" />
     <p v-if="hasTrack && !gate" class="text-sm text-faint">Click the track to set the start line.</p>
     <UiButton variant="primary" :to="`/runs/${run.id}`" class="justify-center">Open run</UiButton>

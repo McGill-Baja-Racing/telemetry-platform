@@ -10,15 +10,19 @@ import type { MenuItem } from "../ui/types.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiMenu from "../ui/UiMenu.vue";
 import { lastValue, MAX_SPAN_SECONDS, withGaps } from "./gaps.ts";
+import { bindTouch, bindWheel } from "./gestures.ts";
 import { type ChartMarks, markHooks, yScale } from "./marks.ts";
 import { smooth } from "./smooth.ts";
 import type { ChartSeries } from "./types.ts";
+import { useChartView } from "./useChartView.ts";
+import { indexAt, zoomAround } from "./view.ts";
 
 /**
  * A time series chart, drawn with uPlot. One unit per chart: two measures go in two charts with
  * the same `sync` key, which then share one cursor. The legend shows the values at the cursor, or
- * the latest values when the cursor is elsewhere. Dragging across the chart asks for that range with
- * `zoom`: the page loads it in more detail. The default slot goes under the title.
+ * the last values shown when the cursor is elsewhere. On a page with a chart view, every chart shows
+ * its range and moves it: drag across to zoom in, double-click to zoom out, and the gestures of
+ * `bindWheel` and `bindTouch`. The default slot goes under the title.
  */
 const {
   title,
@@ -56,7 +60,6 @@ const {
 }>();
 
 const emit = defineEmits<{
-  zoom: [from: number, to: number];
   /** The index in `time` under the cursor, or null when the cursor leaves. */
   cursor: [index: number | null];
 }>();
@@ -64,10 +67,13 @@ const emit = defineEmits<{
 const frame = useTemplateRef("frame");
 const plot = useTemplateRef("plot");
 const theme = useTheme();
+const view = useChartView();
 const cursor = ref<{ index: number; left: number; top: number } | null>(null);
 let chart: uPlot | null = null;
 
-const legendIndex = computed(() => cursor.value?.index ?? time.length - 1);
+const legendIndex = computed(
+  () => cursor.value?.index ?? (view ? indexAt(time, view.shown.value[1]) : time.length - 1),
+);
 const lines = computed(() =>
   series.map((line) => (smoothing ? smooth(time, line.values, smoothing) : line.values)),
 );
@@ -89,8 +95,18 @@ function data(): uPlot.AlignedData {
 
 function onSelect(self: uPlot) {
   const { left, width } = self.select;
-  if (width > 2) emit("zoom", self.posToVal(left, "x"), self.posToVal(left + width, "x"));
+  if (width > 2) view?.show([self.posToVal(left, "x"), self.posToVal(left + width, "x")]);
   self.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+}
+
+function bindGestures(over: HTMLElement) {
+  if (!view) return;
+  bindWheel(over, view, () => view.shown.value);
+  bindTouch(over, view);
+  over.addEventListener("dblclick", (event) => {
+    const at = chart?.posToVal(event.offsetX, "x") ?? 0;
+    view.show(zoomAround(view.shown.value, at, 2, view.bounds(), view.minSpan));
+  });
 }
 
 function onCursor(self: uPlot) {
@@ -127,10 +143,13 @@ function draw() {
       height,
       legend: { show: false },
       padding: [8, 4, 0, 0],
-      scales: { x: { time: false }, y: yScale(yRange, reference) },
+      scales: {
+        x: { time: false, range: (_, min, max) => view?.shown.value ?? [min, max] },
+        y: yScale(yRange, reference),
+      },
       cursor: {
         y: false,
-        drag: { x: true, y: false, setScale: false },
+        drag: { x: view !== null, y: false, setScale: false },
         sync: sync ? { key: sync } : undefined,
         points: { size: 9, width: 2, stroke: token("screen"), fill: (_, index) => strokes[index - 1] ?? "" },
       },
@@ -148,6 +167,7 @@ function draw() {
     data(),
     plot.value,
   );
+  bindGestures(chart.over);
 }
 
 onMounted(draw);
@@ -158,6 +178,12 @@ watch([() => yRange, () => reference], draw);
 watch(
   () => marks,
   () => chart?.redraw(false),
+);
+watch(
+  () => view?.shown.value,
+  (shown) => {
+    if (shown) chart?.setScale("x", { min: shown[0], max: shown[1] });
+  },
 );
 watch(
   lines,

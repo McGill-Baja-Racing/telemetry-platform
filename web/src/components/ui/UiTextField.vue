@@ -17,7 +17,7 @@ const id = inject(fieldId, undefined);
 
 <template>
   <div
-    class="flex h-8 min-w-0 items-center gap-2 rounded-md bg-hover px-2.75 text-faint has-focus-visible:outline-2 has-focus-visible:outline-info pointer-coarse:h-11"
+    class="flex h-8 min-w-0 items-center gap-2 rounded-md bg-hover px-2.75 text-faint transition has-focus-visible:bg-selected has-focus-visible:inset-ring has-focus-visible:inset-ring-line-strong pointer-coarse:h-11"
   >
     <slot />
     <input

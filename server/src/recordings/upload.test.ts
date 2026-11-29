@@ -5,13 +5,13 @@ import { app } from "../app.ts";
 import { db, sql } from "../db/index.ts";
 import { recordings } from "../db/schema.ts";
 import { record, utc } from "../master/test-logs.ts";
+import { deleteRecordings } from "./test-recordings.ts";
 
 const FIX_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const imported: number[] = [];
 
 afterAll(async () => {
-  await sql`delete from samples where recording_id in ${sql(imported)}`;
-  await sql`delete from recordings where id in ${sql(imported)}`;
+  await deleteRecordings(imported);
   await sql.end();
 });
 

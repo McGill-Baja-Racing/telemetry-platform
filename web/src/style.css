@@ -213,6 +213,11 @@
     font-weight: var(--font-weight-semibold);
   }
 
+  /* Selected text is tinted with ink, not with the computer's accent colour. */
+  ::selection {
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-info);
     outline-offset: 1px;
