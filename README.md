@@ -33,7 +33,8 @@ Join the car's Wi-Fi (`BajaDAQ`) and run `pnpm dev`. The server asks the master 
 | ---------------------------------- | -------------------------------------------------------------------------- |
 | `pnpm dev`                         | database, then frontend and backend, which reload on save                  |
 | `pnpm db`                          | database only, for migrations or Drizzle Studio                            |
-| `pnpm check`                       | lint, format check and type-check (what CI runs)                           |
+| `pnpm check`                       | lint, format check, unused code (knip) and type-check (what CI runs)       |
+| `pnpm dupes`                       | copied blocks of code (jscpd), not yet part of `pnpm check`                |
 | `pnpm fix`                         | format and fix what Biome can                                              |
 | `pnpm test`                        | tests, in their own `telemetry_test` database (needs `pnpm db`)            |
 | `pnpm build`, then `pnpm start`    | production: one process serves the API and the built frontend on port 3000 |
@@ -57,6 +58,7 @@ web/src/navigation.ts   the sidebar; an entry appears once its page exists
 web/src/style.css       the design's colours, type sizes, radii and shadows
 web/src/components/     the building blocks (ui/), the chart (chart/), the sidebar and car bar (shell/)
 web/src/api.ts          typed client for the API
+.claude/rules/          the code standard (reuse, comments) that Claude Code reads
 ```
 
 Group code by feature, not by layer: everything about recordings is in `server/src/recordings/`.
