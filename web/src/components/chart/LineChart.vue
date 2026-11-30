@@ -202,28 +202,32 @@ useResizeObserver(plot, ([entry]) => {
 
 <template>
   <figure ref="frame" class="relative m-0 min-w-0">
-    <figcaption class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 pb-2 pl-11">
-      <h3>{{ title }}</h3>
-      <span v-if="unit" class="text-sm text-faint">{{ unit }}</span>
-      <span class="ml-auto flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-        <span v-for="(line, index) in series" :key="line.label" class="inline-flex items-center gap-1.5">
-          <i class="h-0.75 w-3 rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
-          {{ line.label }}
-          <b class="num min-w-8 text-right font-semibold text-fg">{{ valueAt(lines[index]) }}</b>
+    <!-- The menu stays at the end of the title's line, centred on it, when the legend wraps. -->
+    <figcaption class="flex items-start gap-2.5 pb-2 pl-11">
+      <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
+        <h3>{{ title }}</h3>
+        <span v-if="unit" class="text-sm text-faint">{{ unit }}</span>
+        <span class="ml-auto flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+          <span v-for="(line, index) in series" :key="line.label" class="inline-flex items-center gap-1.5">
+            <i class="h-0.75 w-3 rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
+            {{ line.label }}
+            <b class="num min-w-8 text-right font-semibold text-fg">{{ valueAt(lines[index]) }}</b>
+          </span>
         </span>
-      </span>
+      </div>
       <UiMenu v-if="menu.length" :items="menu">
-        <UiIconButton label="Chart options" size="sm" class="-my-1">
+        <UiIconButton label="Chart options" size="sm" class="-my-0.75 pointer-coarse:-my-2.5">
           <Ellipsis />
         </UiIconButton>
       </UiMenu>
     </figcaption>
     <slot />
     <div ref="plot" class="chart-plot" />
+    <!-- Kept inside the chart: at an edge, half of it would stick out and scroll a phone sideways. -->
     <span
       v-if="cursor"
       class="num pointer-events-none absolute -translate-x-1/2 rounded-sm bg-live px-1.5 py-1 text-2xs leading-none font-semibold whitespace-nowrap text-on-live"
-      :style="{ left: `${cursor.left}px`, top: `${cursor.top + 3}px` }"
+      :style="{ left: `clamp(2rem, ${cursor.left}px, 100% - 2rem)`, top: `${cursor.top + 3}px` }"
     >
       {{ formatX(time[cursor.index] ?? 0) }}
     </span>

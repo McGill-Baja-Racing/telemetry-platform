@@ -34,8 +34,9 @@ const label = computed(() => {
 
 <template>
   <div class="grid gap-4">
-    <div class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 pointer-coarse:min-h-10">
-      <span class="num mr-2 font-medium">{{ label }}</span>
+    <!-- One line that never wraps, so zooming never moves the charts: the hint shows where it fits. -->
+    <div class="flex min-h-7 items-center gap-2 pointer-coarse:min-h-10">
+      <span class="num mr-2 min-w-0 truncate font-medium">{{ label }}</span>
       <UiButton
         v-if="inLap && !inLap.whole"
         variant="quiet"
@@ -45,8 +46,8 @@ const label = computed(() => {
         Show whole lap
       </UiButton>
       <UiButton v-else-if="range" variant="quiet" size="sm" @click="view.show(null)">Show whole run</UiButton>
-      <div class="-mr-1.5 ml-auto flex items-center max-sm:hidden">
-        <span class="mr-2 text-sm text-faint max-lg:hidden pointer-coarse:hidden">
+      <div class="-mr-1.5 ml-auto flex flex-none items-center max-sm:hidden">
+        <span class="mr-2 hidden text-sm text-faint @3xl:pointer-fine:inline">
           <UiKbd>{{ modifier }}</UiKbd> + scroll or pinch to zoom, <UiKbd>Shift</UiKbd> + scroll to pan
         </span>
         <UiIconButton label="Zoom out (−)" size="sm" :disabled="!range" @click="view.zoom(2)">

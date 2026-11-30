@@ -80,8 +80,8 @@ const columns: Column[] = [
   { key: "sampleCount", label: "Samples", align: "right", optional: true, sortable: true },
 ];
 
-/** On a phone there is no room for the preview: a row opens its run. */
-const hasPreview = useMediaQuery("(min-width: 64rem)");
+/** Below 80rem the preview would leave the run names a few letters: a row opens its run. */
+const hasPreview = useMediaQuery("(min-width: 80rem)");
 const picked = ref<number>();
 /** The preview follows the list: it never shows a run of a closed day. */
 const listed = computed(() =>
