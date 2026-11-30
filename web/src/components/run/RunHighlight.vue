@@ -87,8 +87,12 @@ function clear() {
 </script>
 
 <template>
+  <!--
+    Every control has a fixed width, and the moments wrap as one block by their minimum width, so
+    picking a signal or stepping through moments never moves anything else.
+  -->
   <div class="flex flex-wrap items-center gap-2">
-    <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options />
+    <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options class="w-full sm:w-60" />
     <UiSegmented
       v-model="direction"
       label="Above or below"
@@ -97,19 +101,21 @@ function clear() {
         { label: 'Below', value: 'below' },
       ]"
     />
-    <UiTextField v-model="value" type="number" label="Value" placeholder="Value" class="w-28" />
-    <span v-if="picked" class="text-sm text-faint">{{ picked.unit }}</span>
-    <template v-if="highlight">
-      <span class="num ml-auto text-sm text-muted">{{ summary }}</span>
+    <div class="flex items-center gap-2">
+      <UiTextField v-model="value" type="number" label="Value" placeholder="Value" class="w-28" />
+      <span v-if="picked" class="text-sm text-faint">{{ picked.unit }}</span>
+      <UiIconButton v-if="name" label="Clear the highlight" size="sm" @click="clear">
+        <X />
+      </UiIconButton>
+    </div>
+    <div v-if="highlight" class="flex min-w-64 flex-1 items-center justify-end gap-2">
+      <span class="num min-w-0 truncate text-sm text-muted">{{ summary }}</span>
       <UiIconButton label="Previous moment" size="sm" :disabled="!previous" @click="show(previous)">
         <ChevronLeft />
       </UiIconButton>
       <UiIconButton label="Next moment" size="sm" :disabled="!next" @click="show(next)">
         <ChevronRight />
       </UiIconButton>
-    </template>
-    <UiIconButton v-if="name" label="Clear the highlight" size="sm" @click="clear">
-      <X />
-    </UiIconButton>
+    </div>
   </div>
 </template>

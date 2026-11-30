@@ -140,11 +140,11 @@ const { location } = window;
       </UiButton>
     </template>
 
-    <section class="grid grid-cols-1 border-y border-line sm:grid-cols-2">
+    <section class="grid grid-cols-1 border-y border-line @4xl:grid-cols-2">
       <CompareRun
         v-for="(side, index) in sides"
         :key="index"
-        :class="index === 0 ? 'sm:pr-6' : 'border-line max-sm:border-t sm:border-l sm:pl-6'"
+        :class="index === 0 ? '@4xl:pr-6' : 'border-line @max-4xl:border-t @4xl:border-l @4xl:pl-6'"
         :color="index === 0 ? 'fg' : 'muted'"
         :runs="runOptions"
         :run="side.run"
@@ -157,12 +157,12 @@ const { location } = window;
       />
     </section>
 
-    <section v-if="comparable" class="grid grid-cols-1 gap-12 lg:grid-cols-5 lg:items-start">
-      <div ref="charts" class="min-w-0 lg:col-span-3">
+    <section v-if="comparable" class="grid grid-cols-1 gap-12 @5xl:grid-cols-5 @5xl:items-start">
+      <div ref="charts" class="min-w-0 @5xl:col-span-3">
         <CompareCharts v-if="aligned" :aligned :signals="shown" :labels :axis />
         <p v-else class="text-faint">Loading the laps…</p>
       </div>
-      <div class="grid grid-cols-1 gap-10 lg:col-span-2">
+      <div class="@container grid grid-cols-1 gap-10 @5xl:col-span-2">
         <UiSection title="Results">
           <CompareResults
             v-if="first.lap && second.lap"
@@ -173,7 +173,7 @@ const { location } = window;
           />
         </UiSection>
         <UiSection title="Signals">
-          <div class="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-0.5 @md:grid-cols-2">
             <template v-for="[node, list] in groups" :key="node">
               <UiSignalToggle
                 v-for="signal in list"

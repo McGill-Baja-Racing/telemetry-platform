@@ -53,7 +53,7 @@ function pickLap(value: string | undefined) {
       <i class="h-1 w-4.5 flex-none rounded-xs" :style="{ background: `var(--color-${color})` }" />
       <div class="grid min-w-0 flex-1 gap-px">
         <b class="truncate font-semibold">{{ run?.name ?? "Pick a run" }}</b>
-        <span v-if="detail" class="text-sm text-faint">{{ detail }}</span>
+        <span v-if="detail" class="truncate text-sm text-faint">{{ detail }}</span>
       </div>
       <UiValue v-if="lap" :value="formatClock(lap.end - lap.start)" class="text-3xl" />
       <UiButton v-if="run" variant="quiet" size="sm" class="-mr-2.5" @click="changing = !changing">
