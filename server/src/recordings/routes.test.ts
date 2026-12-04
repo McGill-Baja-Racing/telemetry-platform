@@ -50,15 +50,6 @@ beforeAll(async () => {
     );
   }
 
-  await sql`
-    insert into signals ${sql([
-      { can_id: ENGINE_RPM, name: "engine_rpm", node: "engine_node_5", units: "rpm" },
-      { can_id: GPS_SPEED, name: "gps_speed", node: "master_gps", units: "km/h" },
-      { can_id: GPS_LATITUDE, name: "gps_latitude", node: "master_gps", units: "deg_e7" },
-      { can_id: GPS_LONGITUDE, name: "gps_longitude", node: "master_gps", units: "deg_e7" },
-    ])}
-    on conflict do nothing
-  `;
   [{ id: recordingId }] = await sql<{ id: number }[]>`
     insert into recordings ${sql({
       name: "test.bin",

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { GitCompare, Search, Upload, X } from "@lucide/vue";
+import { Download, GitCompare, Search, Upload, X } from "@lucide/vue";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, ref, useTemplateRef } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import { errorText } from "../../api.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
@@ -104,7 +105,7 @@ function step(event: KeyboardEvent) {
   links[links.indexOf(from) + by]?.focus();
 }
 
-/** Compare takes two runs. */
+/** Runs to export together, or two to compare. */
 const selected = ref<number[]>([]);
 function select(id: number, on: boolean) {
   selected.value = on ? [...selected.value, id] : selected.value.filter((other) => other !== id);
@@ -160,7 +161,7 @@ function importFiles(input: HTMLInputElement) {
         </UiButton>
       </div>
 
-      <UiIssue v-if="error" tone="crit" title="The runs could not be loaded" :effect="error.message">
+      <UiIssue v-if="error" tone="crit" title="The runs could not be loaded" :effect="errorText(error)">
         <UiButton size="sm" @click="refetch()">Try again</UiButton>
       </UiIssue>
       <p v-else-if="!recordings" class="text-faint">Loading the runs…</p>
@@ -189,7 +190,6 @@ function importFiles(input: HTMLInputElement) {
             <UiCheckbox
               :model-value="selected.includes(row.id)"
               :label="`Select ${row.name}`"
-              :disabled="selected.length >= 2 && !selected.includes(row.id)"
               @update:model-value="select(row.id, $event)"
               @click.stop
             />
@@ -221,10 +221,11 @@ function importFiles(input: HTMLInputElement) {
           variant="primary"
           :to="compareLink"
           :disabled="!compareLink"
-          :title="compareLink ? undefined : 'Select a second run to compare'"
+          :title="compareLink ? undefined : 'Compare takes two runs'"
         >
           <GitCompare />Compare
         </UiButton>
+        <UiButton :to="{ path: '/export', query: { runs: selected.join(',') } }"><Download />Export</UiButton>
         <UiIconButton label="Clear selection" @click="selected = []"><X /></UiIconButton>
       </div>
     </div>

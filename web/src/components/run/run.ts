@@ -1,4 +1,4 @@
-import { formatClock } from "../../format.ts";
+import { formatClock, momentFormat } from "../../format.ts";
 import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
 
 /** Seconds from the start of the run, and metres driven. */
@@ -54,6 +54,13 @@ export function lapOf(laps: Lap[], [from, to]: [number, number]) {
   return lap ? { index, lap, whole: from - lap.start < ms && lap.end - to < ms } : undefined;
 }
 
+/** A part of a run as people name it: "Lap 6" when it is one, else "29:40 to 33:03". */
+export function partLabel(laps: Lap[], range: [number, number]) {
+  const lap = lapOf(laps, range);
+  if (lap?.whole) return `Lap ${lap.index + 1}`;
+  return `${formatClock(range[0], false)} to ${formatClock(range[1], false)}`;
+}
+
 export function bestLap(laps: Lap[]) {
   return laps.reduce<Lap | undefined>(
     (best, lap) => (!best || lap.end - lap.start < best.end - best.start ? lap : best),
@@ -69,10 +76,13 @@ export function durationOf(run: { startedAt: string; endedAt: string }) {
   return (Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000;
 }
 
-const startTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-
 export function formatStarted(run: Recording) {
-  return run.gpsTime ? startTime.format(Date.parse(run.startedAt)) : "No GPS time";
+  return run.gpsTime ? momentFormat.format(Date.parse(run.startedAt)) : "No GPS time";
+}
+
+/** A run in a list to pick from, such as "log_0584.bin, Nov 8, 2026, 2:31 PM". */
+export function runLabel(run: Recording & { name: string }) {
+  return `${run.name}, ${formatStarted(run)}`;
 }
 
 /** What the run page and the runs preview say about a run: `distance` in metres, from its track. */

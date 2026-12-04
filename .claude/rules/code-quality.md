@@ -20,3 +20,8 @@ The bar: the smallest, clearest code that does the job, with nothing written twi
 
 - Run `pnpm check`, and `pnpm test` when server code changed.
 - Read the diff once for anything written twice or left unused, in the diff and against the rest of the code.
+
+## Layout
+
+- Text never sets a column's width. A stack is `grid grid-cols-1`, and a flex or grid child whose text does not wrap gets `min-w-0` and `truncate`.
+- In development, `web/src/overflow.ts` outlines in red and logs anything that spills out of its parent. Check every page you touched at phone, tablet and desktop widths before saying it is done.
