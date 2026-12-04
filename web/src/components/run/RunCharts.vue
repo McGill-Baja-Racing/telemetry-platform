@@ -11,6 +11,7 @@ import { type Highlight, momentsOf, type Samples } from "./run.ts";
  * The default slot goes above the charts.
  */
 const { groups, samples, highlight } = defineProps<{
+  runId: string;
   groups: Map<string, Signal[]>;
   samples?: Samples;
   highlight: Highlight | null;
@@ -54,6 +55,7 @@ const charts = computed(() => {
       v-model:view="view"
       v-model:shown="shown"
       :groups
+      :run-id
       class="order-last @5xl:order-first @5xl:w-48 @5xl:flex-none"
     />
     <div class="@container grid min-w-0 flex-1 gap-4">
@@ -61,6 +63,8 @@ const charts = computed(() => {
       <RunChart
         v-for="chart in charts"
         :key="chart.title"
+        :run-id
+        :names="chart.names"
         :title="chart.title"
         :unit="chart.unit"
         :digits="chart.digits"

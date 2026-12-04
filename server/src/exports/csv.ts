@@ -1,3 +1,5 @@
+import { HOLD_MS } from "../formulas/evaluate.ts";
+
 /** A sample as exports read it: milliseconds since 1970, CAN ID, and the value as logged. */
 export type Sample = [ms: number, canId: number, value: number];
 
@@ -8,12 +10,6 @@ export type Cell = "run" | "time" | "utc" | { canId: number; divisor: number };
 
 /** A row `stepMs` apart, or one per sample of the signal `canId`. */
 export type Rows = { stepMs: number } | { canId: number };
-
-/**
- * A value older than this is left empty rather than repeated, so a node that stopped sending does
- * not look steady. GPS fixes come five times a second.
- */
-export const HOLD_MS = 1000;
 
 function csvField(text: string) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;

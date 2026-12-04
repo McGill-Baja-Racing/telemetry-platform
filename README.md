@@ -53,6 +53,7 @@ server/src/master/      the master board: its HTTP API and the format of its log
 server/src/collector/   pulls new logs from the master
 server/src/recordings/  imports logs, and serves recordings and their samples to the charts
 server/src/exports/     CSV downloads of runs, and the formats teams save for them
+server/src/formulas/    calculated signals: formulas over the car's signals, for charts and exports
 web/src/main.ts         starts the frontend
 web/src/pages/          one file per page; the routes are generated from the file names
 web/src/navigation.ts   the sidebar; an entry appears once its page exists

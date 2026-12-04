@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { collectorRoutes } from "./collector/routes.ts";
 import { exportRoutes } from "./exports/routes.ts";
+import { formulaRoutes } from "./formulas/routes.ts";
 import { recordingRoutes } from "./recordings/routes.ts";
 import { statsRoutes } from "./recordings/stats.ts";
 import { uploadRoutes } from "./recordings/upload.ts";
@@ -13,6 +14,7 @@ export const app = new Hono()
   .get("/health", (c) => c.json({ ok: true }))
   .route("/collector", collectorRoutes)
   .route("/exports", exportRoutes)
+  .route("/formulas", formulaRoutes)
   .route("/recordings", recordingRoutes)
   .route("/recordings", statsRoutes)
   .route("/uploads", uploadRoutes);
