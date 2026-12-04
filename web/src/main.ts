@@ -13,6 +13,7 @@ const router = createRouter({
   routes: [{ path: "/", redirect: "/runs" }, ...routes],
 });
 if (import.meta.hot) handleHotUpdate(router);
+if (import.meta.env.DEV) import("./overflow.ts");
 
 // A recording never changes once imported, so what was loaded is not read again.
 const queries = { staleTime: Number.POSITIVE_INFINITY };

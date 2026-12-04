@@ -37,6 +37,12 @@ export function isDay(value: unknown): value is string {
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
+/** A moment, or a range of them with `formatRange`, such as "Nov 8, 2026, 2:31 PM". */
+export const momentFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 /** A day or a range of days, such as "Nov 8, 2026" or "Nov 1 – 8, 2026". */
 export function formatDays([from, to]: [string, string]) {
   return dayFormat.formatRange(new Date(`${from}T00:00`), new Date(`${to}T00:00`));

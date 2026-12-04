@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Pencil } from "@lucide/vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
+import { parseResponse } from "hono/client";
 import { nextTick, ref, useTemplateRef } from "vue";
-import { client } from "../../api.ts";
+import { client, errorText } from "../../api.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 
 /**
@@ -19,15 +20,10 @@ const root = useTemplateRef<HTMLElement>("root");
 const queryClient = useQueryClient();
 
 const { mutate, error, isPending, reset } = useMutation({
-  mutationFn: async (renamed: string) => {
-    const response = await client.api.recordings[":id"].$patch({
-      param: { id: String(run.id) },
-      json: { name: renamed },
-    });
-    const body = await response.json();
-    if (!("error" in body)) return;
-    throw new Error(typeof body.error === "string" ? body.error : "The run was not renamed.");
-  },
+  mutationFn: (renamed: string) =>
+    parseResponse(
+      client.api.recordings[":id"].$patch({ param: { id: String(run.id) }, json: { name: renamed } }),
+    ),
   // The runs are read again before the field closes, so the old name never shows in between.
   onSuccess: async () => {
     const keys = ["recordings", "recording"];
@@ -98,6 +94,6 @@ function save() {
         <Pencil class="size-3.5" />
       </UiIconButton>
     </div>
-    <span v-if="error" role="alert" class="text-sm text-crit">{{ error.message }}</span>
+    <span v-if="error" role="alert" class="text-sm text-crit">{{ errorText(error) }}</span>
   </div>
 </template>

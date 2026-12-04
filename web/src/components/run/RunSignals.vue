@@ -38,7 +38,7 @@ function showFirst() {
 </script>
 
 <template>
-  <aside class="grid gap-0.5" aria-label="Signals">
+  <aside class="grid grid-cols-1 gap-0.5" aria-label="Signals">
     <UiSelect v-model="view" label="View" :options />
     <UiTextField
       v-model="query"

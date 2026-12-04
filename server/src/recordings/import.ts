@@ -13,6 +13,13 @@ import {
 } from "../master/log-format.ts";
 
 const COPY_BATCH_ROWS = 5_000;
+const UNKNOWN_NODE = "unknown";
+
+/** Such as `unknown_0x0FB`, as migration 0006 named the ones already stored. */
+function unknownSignal(canId: number) {
+  const hex = canId.toString(16).toUpperCase().padStart(3, "0");
+  return { can_id: canId, name: `unknown_0x${hex}`, node: UNKNOWN_NODE, units: "raw" };
+}
 
 type LogFile = {
   name: string;
@@ -50,15 +57,20 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
       returning id
     `;
 
-    const signals = [...summary.canIds].flatMap((canId) => {
+    // A CAN ID without a name has no chart. The master's name replaces the one stored; a placeholder
+    // never does.
+    const signals = [...summary.canIds].map((canId) => {
       const info = file.signals.get(canId);
-      return info ? [{ can_id: canId, ...info, units: decodedUnits(canId, info.units) }] : [];
+      return info
+        ? { can_id: canId, ...info, units: decodedUnits(canId, info.units) }
+        : unknownSignal(canId);
     });
     if (signals.length > 0) {
       await tx`
         insert into signals ${tx(signals)}
         on conflict (can_id) do update
         set name = excluded.name, node = excluded.node, units = excluded.units
+        where excluded.node <> ${UNKNOWN_NODE}
       `;
     }
 
