@@ -1,3 +1,6 @@
+import { shallowRef } from "vue";
+import { teamNamed } from "./navigation.ts";
+
 /**
  * How the app shows the signals the car sends; the server already gives their values in physical
  * units. Signals with the same `chart` share one chart. A signal missing here is shown under its
@@ -99,9 +102,19 @@ const otherLabels: Record<string, string> = {
   gps_longitude: "GPS longitude",
 };
 
+/** Calculated signals by key, such as `calc_3`, as the formulas loaded last name them. */
+const calculated = shallowRef(new Map<string, { name: string; team: string }>());
+
+export function nameCalculated(formulas: { key: string; name: string; team: string }[]) {
+  calculated.value = new Map(formulas.map((formula) => [formula.key, formula]));
+}
+
+/** A calculated signal's name and team, or none for a signal of the car. */
+export const calculatedOf = (name: string) => calculated.value.get(name);
+
 /** A signal's name for people, such as "Acceleration X", or else its key made readable. */
 export function signalLabel(name: string) {
-  const known = styles[name]?.label ?? otherLabels[name];
+  const known = styles[name]?.label ?? otherLabels[name] ?? calculated.value.get(name)?.name;
   return known ?? name.replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
 }
 
@@ -115,6 +128,7 @@ const nodes: Record<string, string> = {
   front_shock_node_7: "Front shock node",
   rear_shock_node_8: "Rear shock node",
   aim_evo4s: "AiM dash",
+  calculated: "Calculated",
   unknown: "Unknown CAN IDs",
 };
 
@@ -124,13 +138,13 @@ const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
 const healthNode = "node_health";
 
 const spareColors = ["chassis", "electronics", "info", "suspension"];
-const order: Record<string, number> = { unknown: 1 };
+const order: Record<string, number> = { calculated: 1, unknown: 2 };
 
 export type Signal = Required<Style> & { name: string; node: string; unit: string };
 
 /**
  * The signals that can be charted, grouped by the node that sends them: the sensors in CAN ID
- * order, then unknown CAN IDs.
+ * order, then calculated signals and unknown CAN IDs.
  */
 export function chartableSignals(signals: { name: string; node: string; units: string }[]) {
   const list = signals
@@ -138,11 +152,13 @@ export function chartableSignals(signals: { name: string; node: string; units: s
     .toSorted((a, b) => (order[a.node] ?? 0) - (order[b.node] ?? 0))
     .map((signal, index): Signal => {
       const label = signalLabel(signal.name);
+      const team = calculated.value.get(signal.name)?.team;
       const style = styles[signal.name] ?? {
         label,
         short: label,
-        color: spareColors[index % spareColors.length],
+        color: teamNamed(team)?.color ?? spareColors[index % spareColors.length],
         chart: label,
+        digits: team ? 2 : 0,
       };
       return {
         digits: 0,

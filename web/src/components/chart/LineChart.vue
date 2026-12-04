@@ -38,12 +38,13 @@ const {
   smoothing = 0,
   marks,
   reference,
+  at,
 } = defineProps<{
   title: string;
   unit?: string;
-  /** Seconds since the start of the run, one per sample, or metres on a distance axis. */
+  /** Seconds since the start of the run, one per sample, metres on a distance axis, or hertz. */
   time: number[];
-  axis?: "time" | "distance";
+  axis?: "time" | "distance" | "frequency";
   series: ChartSeries[];
   height?: number;
   sync?: string;
@@ -57,6 +58,8 @@ const {
   marks?: ChartMarks;
   /** A value drawn as a dashed line, such as a threshold. The y axis then fits it too. */
   reference?: number;
+  /** The index the legend shows until the cursor is on the chart; the last one shown otherwise. */
+  at?: number;
 }>();
 
 const emit = defineEmits<{
@@ -67,27 +70,39 @@ const emit = defineEmits<{
 const frame = useTemplateRef("frame");
 const plot = useTemplateRef("plot");
 const theme = useTheme();
-const view = useChartView();
+/** A frequency axis has no times to show, so it keeps to itself. */
+const view = axis === "frequency" ? null : useChartView();
 const cursor = ref<{ index: number; left: number; top: number } | null>(null);
 let chart: uPlot | null = null;
 
 const legendIndex = computed(
-  () => cursor.value?.index ?? (view ? indexAt(time, view.shown.value[1]) : time.length - 1),
+  () => cursor.value?.index ?? at ?? (view ? indexAt(time, view.shown.value[1]) : time.length - 1),
 );
 const lines = computed(() =>
   series.map((line) => (smoothing ? smooth(time, line.values, smoothing) : line.values)),
 );
 
 function formatX(value: number, precise = true) {
+  if (axis === "frequency") return `${precise ? value.toFixed(2) : Number(value.toFixed(2))} Hz`;
   return axis === "distance" ? `${Math.round(value)} m` : formatClock(value, precise);
 }
 
 /** The longest silence a line is drawn across: on a distance axis, about 2 s at 40 km/h. */
-const maxSpan = () => (axis === "distance" ? 20 : MAX_SPAN_SECONDS);
+const maxSpan = () =>
+  ({ time: MAX_SPAN_SECONDS, distance: 20, frequency: Number.POSITIVE_INFINITY })[axis];
 
 function valueAt(values: (number | null)[]) {
   return formatValue(lastValue(time, values, legendIndex.value, maxSpan()), digits);
 }
+
+/**
+ * Amplitudes span decades, so a frequency axis has a log scale, down to 10,000 times less than the
+ * strongest: lower is noise. uPlot then leaves some of its ticks null, unlabelled.
+ */
+const amplitudeScale: uPlot.Scale = {
+  distr: 3,
+  range: (_, min, max) => uPlot.rangeLog(Math.max(min, max / 10_000), max, 10, true),
+};
 
 function data(): uPlot.AlignedData {
   return [time, ...lines.value.map((values) => withGaps(time, values, maxSpan()))];
@@ -145,7 +160,7 @@ function draw() {
       padding: [8, 4, 0, 0],
       scales: {
         x: { time: false, range: (_, min, max) => view?.shown.value ?? [min, max] },
-        y: yScale(yRange, reference),
+        y: axis === "frequency" ? amplitudeScale : yScale(yRange, reference),
       },
       cursor: {
         y: false,
@@ -155,7 +170,7 @@ function draw() {
       },
       axes: [
         { ...axisStyle, size: 28, values: (_, ticks) => ticks.map((tick) => formatX(tick, false)) },
-        { ...axisStyle, size: 44, values: (_, ticks) => ticks.map((tick) => tick.toLocaleString()) },
+        { ...axisStyle, size: 44, values: (_, ticks) => ticks.map((tick) => tick?.toLocaleString() ?? "") },
       ],
       series: [{}, ...series.map((line, index) => ({ label: line.label, stroke: strokes[index], width: 1.5 }))],
       hooks: {
