@@ -17,9 +17,9 @@
     "db": "docker compose up -d --wait db"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
+    "@biomejs/biome": "^2.6.10",
     "jscpd": "^5.4.3",
-    "knip": "^6.49.0",
+    "knip": "^6.53.0",
     "typescript": "^6.0.3"
   }
 }
