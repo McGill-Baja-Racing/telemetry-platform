@@ -64,7 +64,7 @@ onKeyStroke(["r", "m"], (event) => {
       </div>
     </div>
 
-    <div class="hidden min-w-0 flex-1 justify-center @4xl:flex">
+    <div class="hidden min-w-0 flex-1 justify-center @6xl:flex">
       <span v-if="state === 'starting'" class="text-faint">
         The recording starts on its own. You can keep using the app.
       </span>

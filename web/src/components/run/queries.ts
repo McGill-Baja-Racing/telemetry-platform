@@ -57,6 +57,17 @@ export function pointsFor(width: number) {
   return Math.min(Math.max(Math.round(width / 200) * 200, 200), 4000);
 }
 
+/** A comma-separated list from the address, such as `?runs=20,21`. */
+export function listParam(value: unknown) {
+  return typeof value === "string" ? value.split(",") : [];
+}
+
+/** A part of a run from the address, `?from=512&to=601` in seconds, or null for the whole run. */
+export function rangeParam(from: unknown, to: unknown): [number, number] | null {
+  const range: [number, number] = [Number(from), Number(to)];
+  return range[1] > range[0] ? range : null;
+}
+
 /** Seconds to the millisecond, as the address and the API take them. */
 export function secondsParam(seconds: number) {
   return String(Math.round(seconds * 1000) / 1000);

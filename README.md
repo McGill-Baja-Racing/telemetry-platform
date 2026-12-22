@@ -52,10 +52,12 @@ server/src/db/          Drizzle schema and migrations
 server/src/master/      the master board: its HTTP API and the format of its log files
 server/src/collector/   pulls new logs from the master
 server/src/recordings/  imports logs, and serves recordings and their samples to the charts
+server/src/exports/     CSV downloads of runs, and the formats teams save for them
 web/src/main.ts         starts the frontend
 web/src/pages/          one file per page; the routes are generated from the file names
 web/src/navigation.ts   the sidebar; an entry appears once its page exists
 web/src/style.css       the design's colours, type sizes, radii and shadows
+web/src/overflow.ts     in development, outlines whatever spills out of its parent
 web/src/components/     the building blocks (ui/), the chart (chart/), the sidebar and car bar (shell/)
 web/src/api.ts          typed client for the API
 .claude/rules/          the code standard (reuse, comments) that Claude Code reads

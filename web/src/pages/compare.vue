@@ -10,7 +10,8 @@ import CompareCharts from "../components/compare/CompareCharts.vue";
 import CompareResults from "../components/compare/CompareResults.vue";
 import CompareRun from "../components/compare/CompareRun.vue";
 import { useLap } from "../components/compare/useLap.ts";
-import { pointsFor, useRecordings } from "../components/run/queries.ts";
+import { listParam, pointsFor, useRecordings } from "../components/run/queries.ts";
+import { runLabel } from "../components/run/run.ts";
 import UiButton from "../components/ui/UiButton.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
@@ -22,11 +23,8 @@ const route = useRoute("/compare");
 const router = useRouter();
 
 /** `?runs=20,21&laps=6,5`, laps counted from 1. A run without a lap shows its best one. */
-function listOf(value: unknown) {
-  return typeof value === "string" ? value.split(",") : [];
-}
-const ids = computed(() => listOf(route.query.runs).map((id) => id || undefined));
-const numbers = computed(() => listOf(route.query.laps).map((n) => Number(n) || undefined));
+const ids = computed(() => listParam(route.query.runs).map((id) => id || undefined));
+const numbers = computed(() => listParam(route.query.laps).map((n) => Number(n) || undefined));
 
 const axis = ref<Axis>("distance");
 /** Kept from one comparison to the next. */
@@ -66,15 +64,11 @@ function change(side: number, run: string | undefined, lap?: number) {
 }
 
 const { data: recordings } = useRecordings();
-const started = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 /** Only runs with GPS time can have laps. */
 const runOptions = computed(() =>
   (recordings.value ?? [])
     .filter((run) => run.gpsTime)
-    .map((run) => ({
-      label: `${run.name}, ${started.format(Date.parse(run.startedAt))}`,
-      value: String(run.id),
-    })),
+    .map((run) => ({ label: runLabel(run), value: String(run.id) })),
 );
 
 /** The signals both runs have. */

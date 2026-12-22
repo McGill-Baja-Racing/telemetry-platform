@@ -48,6 +48,36 @@ const styles: Record<string, Style> = {
     color: "powertrain",
     chart: "Engine speed",
   },
+  engine_rpm_aim: {
+    label: "Engine speed, AiM",
+    short: "AiM",
+    color: "electronics",
+    chart: "Engine speed",
+  },
+  front_lin_pot_1: {
+    label: "Front shock 1",
+    short: "1",
+    color: "suspension",
+    chart: "Front shocks",
+  },
+  front_lin_pot_2: {
+    label: "Front shock 2",
+    short: "2",
+    color: "axis-y",
+    chart: "Front shocks",
+  },
+  rear_lin_pot_1: {
+    label: "Rear shock 1",
+    short: "1",
+    color: "suspension",
+    chart: "Rear shocks",
+  },
+  rear_lin_pot_2: {
+    label: "Rear shock 2",
+    short: "2",
+    color: "axis-y",
+    chart: "Rear shocks",
+  },
   bearing_rpm: {
     label: "Gearbox bearing",
     short: "Bearing",
@@ -63,6 +93,18 @@ const styles: Record<string, Style> = {
   },
 };
 
+/** Signals that have no chart, and so no style. */
+const otherLabels: Record<string, string> = {
+  gps_latitude: "GPS latitude",
+  gps_longitude: "GPS longitude",
+};
+
+/** A signal's name for people, such as "Acceleration X", or else its key made readable. */
+export function signalLabel(name: string) {
+  const known = styles[name]?.label ?? otherLabels[name];
+  return known ?? name.replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
+}
+
 const nodes: Record<string, string> = {
   mpu_node_3: "IMU node",
   brake_node_1: "Brake node",
@@ -70,21 +112,32 @@ const nodes: Record<string, string> = {
   encoder_node_4: "Encoder node",
   master_gps: "Logger, GPS",
   adc_node_6: "ADC node",
+  front_shock_node_7: "Front shock node",
+  rear_shock_node_8: "Rear shock node",
+  aim_evo4s: "AiM dash",
+  unknown: "Unknown CAN IDs",
 };
 
 /** GPS position goes on the map, and a spark event is always 1. */
 const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
+/** Node health frames are packed bits, which no chart makes readable (#11). */
+const healthNode = "node_health";
 
 const spareColors = ["chassis", "electronics", "info", "suspension"];
+const order: Record<string, number> = { unknown: 1 };
 
 export type Signal = Required<Style> & { name: string; node: string; unit: string };
 
-/** The signals that can be charted, grouped by the node that sends them. */
+/**
+ * The signals that can be charted, grouped by the node that sends them: the sensors in CAN ID
+ * order, then unknown CAN IDs.
+ */
 export function chartableSignals(signals: { name: string; node: string; units: string }[]) {
   const list = signals
-    .filter((signal) => !notCharted.includes(signal.name))
+    .filter((signal) => !notCharted.includes(signal.name) && signal.node !== healthNode)
+    .toSorted((a, b) => (order[a.node] ?? 0) - (order[b.node] ?? 0))
     .map((signal, index): Signal => {
-      const label = signal.name.replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
+      const label = signalLabel(signal.name);
       const style = styles[signal.name] ?? {
         label,
         short: label,

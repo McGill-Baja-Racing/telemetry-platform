@@ -4,6 +4,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   type PgColumnBuilderBase,
   pgTable,
   primaryKey,
@@ -63,6 +64,19 @@ export const signals = pgTable("signals", {
   name: text().notNull(),
   node: text().notNull(),
   units: text().notNull(),
+});
+
+/**
+ * A CSV a team downloads again and again. `signal` is a signal's name, or `time` (seconds from the
+ * start of the run) or `utc` (time of day).
+ */
+export const exportFormats = pgTable("export_formats", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  name: text().notNull(),
+  team: text().notNull(),
+  columns: jsonb().$type<{ signal: string; heading: string }[]>().notNull(),
+  /** A row `hz` times a second, or one per sample of `signal`. */
+  rows: jsonb().$type<{ hz: number } | { signal: string }>().notNull(),
 });
 
 /** Lets the collector skip logs it already downloaded. */

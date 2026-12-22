@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from "@lucide/vue";
+import { Download, Link } from "@lucide/vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useClipboard, useElementSize } from "@vueuse/core";
 import { computed, ref, useTemplateRef, watch } from "vue";
@@ -7,6 +7,7 @@ import { useRoute, useRouter } from "vue-router";
 import { provideChartView } from "../../components/chart/useChartView.ts";
 import { indexAt } from "../../components/chart/view.ts";
 import {
+  rangeParam,
   readSamples,
   secondsParam,
   useRun,
@@ -59,10 +60,7 @@ const loadedNames = computed(() => {
 
 /** Seconds from the start of the run that the charts settle on, kept in the address; null for all. */
 const range = computed<[number, number] | null>({
-  get: () => {
-    const seconds: [number, number] = [Number(route.query.from), Number(route.query.to)];
-    return seconds[1] > seconds[0] ? seconds : null;
-  },
+  get: () => rangeParam(route.query.from, route.query.to),
   set: (seconds) => {
     const query = seconds ? { from: secondsParam(seconds[0]), to: secondsParam(seconds[1]) } : {};
     router.replace({ query });
@@ -148,6 +146,9 @@ function onCursor(index: number | null) {
     <template #title><RunName :run tag="h1" /></template>
     <template #actions>
       <UiButton @click="copyLink"><Link />{{ copied ? "Copied" : "Copy link" }}</UiButton>
+      <UiButton :to="{ path: '/export', query: { runs: route.params.id, ...route.query } }">
+        <Download />Export
+      </UiButton>
     </template>
     <template #details>
       <dl class="flex flex-wrap gap-x-8 gap-y-3">

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bestLap, lapAt, lapOf, momentsOf, runFacts } from "./run.ts";
+import { bestLap, lapAt, lapOf, momentsOf, partLabel, runFacts } from "./run.ts";
 
 test("finds the lap of a moment and the fastest lap", () => {
   const laps = [
@@ -54,4 +54,11 @@ test("describes a run, with its distance and laps once they are known", () => {
     { label: "Distance", value: "4.3", unit: "km" },
     { label: "Laps", value: "1, best 1:29.500" },
   ]);
+});
+
+test("names a part of a run by its lap when it is a whole one", () => {
+  const laps = [{ start: 5, end: 25, distance: 300 }];
+  expect(partLabel(laps, [5, 25])).toBe("Lap 1");
+  expect(partLabel(laps, [6, 25])).toBe("0:06 to 0:25");
+  expect(partLabel([], [1780.4, 1983])).toBe("29:40 to 33:03");
 });

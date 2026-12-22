@@ -11,6 +11,7 @@ import UiCheckbox from "../components/ui/UiCheckbox.vue";
 import UiChip from "../components/ui/UiChip.vue";
 import UiDateRange from "../components/ui/UiDateRange.vue";
 import UiFigures from "../components/ui/UiFigures.vue";
+import UiFormActions from "../components/ui/UiFormActions.vue";
 import UiFormRow from "../components/ui/UiFormRow.vue";
 import UiIconButton from "../components/ui/UiIconButton.vue";
 import UiIssue from "../components/ui/UiIssue.vue";
@@ -19,6 +20,7 @@ import UiKeyValues from "../components/ui/UiKeyValues.vue";
 import UiMenu from "../components/ui/UiMenu.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiProgress from "../components/ui/UiProgress.vue";
+import UiRadioList from "../components/ui/UiRadioList.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
@@ -54,6 +56,7 @@ const days = ref<DayRange | null>(null);
 const mine = ref(true);
 const powertrain = ref(false);
 const ticked = ref(true);
+const format = ref("all");
 const tab = ref("nodes");
 const nodeSort = ref<Sort>({ key: "name", descending: false });
 const shown = ref({ x: true, y: true, z: true, speed: false });
@@ -184,6 +187,16 @@ const speed = [
       <UiFormRow label="Name" help="Letters, digits, _ or -, up to 40." class="max-w-80">
         <UiTextField placeholder="endurance_loop" />
       </UiFormRow>
+      <UiRadioList
+        v-model="format"
+        label="Format"
+        class="max-w-120"
+        :options="[
+          { value: 'all', label: 'All signals', detail: 'Every sample of every signal, one per row', aside: 'Built in' },
+          { value: 'power', label: 'Powertrain', detail: '8 columns, a row per Engine speed sample', aside: 'Powertrain' },
+        ]"
+      />
+      <UiFormActions can-save deletable class="max-w-120" />
     </UiSection>
 
     <UiSection title="Status and issues">

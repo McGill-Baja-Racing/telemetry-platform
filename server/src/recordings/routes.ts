@@ -8,7 +8,30 @@ import { readSeries } from "./series.ts";
 import { findLaps, readTrack } from "./track.ts";
 import { unitsOf } from "./units.ts";
 
-export const idParam = zValidator("param", z.object({ id: z.coerce.number().int() }));
+/** The largest id a table's `integer` column holds. */
+export const MAX_ID = 2_147_483_647;
+
+export const idParam = zValidator(
+  "param",
+  z.object({ id: z.coerce.number().int().min(0).max(MAX_ID) }),
+);
+
+/** Checks a request's JSON body or query, or answers 400 with its first problem in words. */
+export function validated<Target extends "json" | "query", T extends z.ZodType>(
+  target: Target,
+  schema: T,
+) {
+  return zValidator(target, schema, (result, c) => {
+    if (!result.success) return c.json({ error: result.error.issues[0].message }, 400);
+  });
+}
+
+/** Seconds from the start of the recording, at most 100 days; the whole recording by default. */
+const SECONDS_MOST = 8_640_000;
+export const span = {
+  from: z.coerce.number().min(0).max(SECONDS_MOST).default(0),
+  to: z.coerce.number().min(0).max(SECONDS_MOST).optional(),
+};
 
 const range = {
   /** Signal names, comma-separated. */
@@ -16,18 +39,31 @@ const range = {
     .string()
     .min(1)
     .transform((names) => [...new Set(names.split(","))]),
-  /** Seconds from the start of the recording; the whole recording by default. */
-  from: z.coerce.number().min(0).default(0),
-  to: z.coerce.number().min(0).optional(),
+  ...span,
 };
 
-function inOrder<T extends z.ZodType<{ from: number; to?: number }>>(schema: T) {
+export function inOrder<T extends z.ZodType<{ from: number; to?: number }>>(schema: T) {
   return schema.refine((query) => query.to === undefined || query.from < query.to, {
     message: "from must be before to",
   });
 }
 
 export const rangeQuery = inOrder(z.object(range));
+
+/** `?runs=20,21`, up to `most` runs. */
+export function runIds(most: number) {
+  return z
+    .string()
+    .transform((ids) => [...new Set(ids.split(",").map(Number))])
+    .pipe(z.array(z.number().int().positive().max(MAX_ID)).min(1).max(most));
+}
+
+/** Arguments of `refine`: a part of a run, from `from` to `to`, only goes with that run alone. */
+export const partOfOneRun = [
+  (query: { runs: number[]; from: number; to?: number }) =>
+    query.runs.length === 1 || (query.from === 0 && query.to === undefined),
+  { message: "Only whole runs go together" },
+] as const;
 
 const samplesQuery = inOrder(
   z.object({
