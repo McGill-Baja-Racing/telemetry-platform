@@ -1,17 +1,39 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { compress } from "hono/compress";
 import { app } from "./app.ts";
-import { runCollector } from "./collector/collector.ts";
+import { runOutbox } from "./cloud/outbox.ts";
+import { runCollector, status } from "./collector/collector.ts";
 import { env } from "./env.ts";
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** A build gives its assets new names, so only index.html has to be asked for again. */
+const onFound = (path: string, c: Context) =>
+  c.header("Cache-Control", path.includes("/assets/") ? "max-age=31536000, immutable" : "no-cache");
 
 const server = new Hono()
   .route("/", app)
-  .use(serveStatic({ root: "../web/dist" }))
-  .get("*", serveStatic({ path: "../web/dist/index.html" }));
+  .use(compress())
+  .use(serveStatic({ root: "../web/dist", onFound }))
+  .get("*", serveStatic({ path: "../web/dist/index.html", onFound }));
 
-serve({ fetch: server.fetch, port: env.PORT }, (info) => {
-  console.log(`Server on http://localhost:${info.port}`);
-});
+serve(
+  {
+    fetch: server.fetch,
+    port: env.PORT,
+    // Node gives a request 5 minutes to arrive, too short for a long log on a phone's connection.
+    serverOptions: { requestTimeout: HOUR_MS },
+  },
+  (info) => console.log(`Server on http://localhost:${info.port}`),
+);
 
 if (env.MASTER_URL) runCollector(env.MASTER_URL);
+if (env.CLOUD_URL) {
+  runOutbox({
+    url: env.CLOUD_URL,
+    password: env.CLOUD_PASSWORD,
+    isCarBusy: () => status.current !== null,
+  });
+}

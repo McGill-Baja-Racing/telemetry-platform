@@ -50,20 +50,15 @@ export function decodedUnits(canId: number, units: string): string {
   return canId === CAN_ID_GPS_SPEED ? "km/h" : units;
 }
 
-/**
- * Reads to the end even after finding it, so the master finishes the download normally instead of
- * seeing the connection drop.
- */
 export async function firstUtc(input: AsyncIterable<Uint8Array>): Promise<FirstUtc | null> {
-  let found: FirstUtc | null = null;
   let index = 0;
   for await (const entries of wholeRecords(input, UTC_BYTES)) {
-    for (let offset = 0; !found && offset < entries.length; offset += UTC_BYTES, index++) {
+    for (let offset = 0; offset < entries.length; offset += UTC_BYTES, index++) {
       const utcMs = entries.readBigInt64LE(offset);
-      if (utcMs > 0n) found = { index, utcMs: Number(utcMs) };
+      if (utcMs > 0n) return { index, utcMs: Number(utcMs) };
     }
   }
-  return found;
+  return null;
 }
 
 export async function summarize(

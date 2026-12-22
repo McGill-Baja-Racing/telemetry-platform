@@ -11,7 +11,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "node src/db/migrate.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
