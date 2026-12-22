@@ -24,7 +24,7 @@ Join the car's Wi-Fi (`BajaDAQ`) and run `pnpm dev`. The server asks the master 
 - Each hour of running is about 80 MB to download: the `.bin` log and its `.utc` GPS time companion. The master's firmware must serve `.utc` files (`format=utc`).
 - A renamed log is recognized by its content and not imported twice.
 - Without the car's Wi-Fi, copy a log and its `.bin.utc` companion off the SD card and use Import a log file on Runs.
-- The master's address is `MASTER_URL` in `server/.env`. Remove that line to turn the collector off.
+- The master's address is `MASTER_URL` in `server/.env`. Remove that line on a computer that never sees the car: the app then collects nothing and hides the live view.
 - To see each check, the download speed and the import time, run `NODE_DEBUG=collector pnpm dev`.
 
 ## Sending runs online
@@ -89,6 +89,10 @@ server/src/session/     sign-in with the club's password, when the server has on
 server/src/recordings/  imports logs, and serves recordings and their samples to the charts
 server/src/exports/     CSV downloads of runs, and the formats teams save for them
 server/src/formulas/    calculated signals: formulas over the car's signals, for charts and exports
+server/src/live/        the car right now: its state, its samples as they come, and recording from here
+server/src/health/      the health frames of a run: how each node did, and what failed
+server/src/notes/       notes on a run or one of its moments, and their replies
+server/src/teams/       what each team reads in the runs of a day
 web/src/main.ts         starts the frontend
 web/src/pages/          one file per page; the routes are generated from the file names
 web/src/navigation.ts   the sidebar; an entry appears once its page exists

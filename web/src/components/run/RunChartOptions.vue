@@ -8,8 +8,11 @@ import UiIconButton from "../ui/UiIconButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiTextField from "../ui/UiTextField.vue";
 
-/** The options of a chart of `series`, opened from its header. Settings apply as they change. */
-const { series } = defineProps<{ series: ChartSeries[] }>();
+/**
+ * The options of a chart of `series`, opened from its header. Settings apply as they change. With
+ * `timeOnly`, the chart has no frequencies to show.
+ */
+const { series, timeOnly } = defineProps<{ series: ChartSeries[]; timeOnly?: boolean }>();
 const settings = defineModel<ChartSettings>({ required: true });
 const emit = defineEmits<{ remove: [] }>();
 
@@ -69,7 +72,7 @@ watch([min, max], ([low, high]) => {
         aria-label="Chart options"
         class="popover grid w-72 origin-(--reka-popover-content-transform-origin) p-1"
       >
-        <div v-if="!settings.frequency" class="mb-1 grid gap-2.5 border-b border-line px-3 pt-2 pb-3">
+        <div v-if="timeOnly || !settings.frequency" class="mb-1 grid gap-2.5 border-b border-line px-3 pt-2 pb-3">
           <div class="flex items-center justify-between gap-4">
             <span class="text-muted">Y axis</span>
             <UiSegmented
@@ -103,7 +106,7 @@ watch([min, max], ([low, high]) => {
             />
           </div>
         </div>
-        <UiButton variant="quiet" @click="update({ frequency: !settings.frequency })">
+        <UiButton v-if="!timeOnly" variant="quiet" @click="update({ frequency: !settings.frequency })">
           <component :is="settings.frequency ? ChartLine : AudioWaveform" />
           {{ settings.frequency ? "Show over time" : "Show frequencies" }}
         </UiButton>

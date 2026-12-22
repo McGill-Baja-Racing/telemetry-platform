@@ -1,51 +1,17 @@
 <script setup lang="ts">
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { parseResponse } from "hono/client";
-import { computed, watch } from "vue";
-import { client, signedOut } from "./api.ts";
+import { signedOut } from "./api.ts";
 import { useFormulas } from "./components/formulas/formulas.ts";
 import AppSidebar from "./components/shell/AppSidebar.vue";
-import CarBarFull from "./components/shell/CarBarFull.vue";
-import CarBarSmall from "./components/shell/CarBarSmall.vue";
+import CarBar from "./components/shell/CarBar.vue";
+import { useCar } from "./components/shell/car.ts";
 import PhoneTabBar from "./components/shell/PhoneTabBar.vue";
 import PhoneTopBar from "./components/shell/PhoneTopBar.vue";
 import SignIn from "./components/shell/SignIn.vue";
-import { car } from "./navigation.ts";
 
-const { data: collector } = useQuery({
-  queryKey: ["collector"],
-  queryFn: () => parseResponse(client.api.collector.$get()),
-  refetchInterval: 2000,
-  enabled: () => !signedOut.value,
-});
+const { hasCar } = useCar();
 
 /** Calculated signals are named by their formula on every page. */
 useFormulas();
-
-const queryClient = useQueryClient();
-watch(
-  () => collector.value?.current?.log,
-  (_, finished) => {
-    if (finished) queryClient.invalidateQueries({ queryKey: ["recordings"] });
-  },
-);
-
-const percent = new Intl.NumberFormat(undefined, { style: "percent" });
-
-/** Until the server reads the logger's state, the bar only knows whether the car answers. */
-const bar = computed(() => {
-  const toSend = collector.value?.toSend;
-  const waiting = toSend ? `${toSend} ${toSend === 1 ? "run" : "runs"} to send online` : undefined;
-  if (collector.value?.master !== "online") return { state: "offline" as const, detail: waiting };
-  const task = collector.value.current;
-  const detail =
-    task?.step === "downloading"
-      ? `Downloading ${task.log}, ${percent.format(task.progress)}`
-      : task
-        ? `Importing ${task.log}`
-        : (waiting ?? "Logs are collected automatically");
-  return { state: "connected" as const, detail };
-});
 </script>
 
 <template>
@@ -60,8 +26,7 @@ const bar = computed(() => {
         </main>
       </div>
     </div>
-    <CarBarSmall class="pt-2 lg:hidden" :number="car.number" :state="bar.state" :detail="bar.detail" />
-    <CarBarFull class="max-lg:hidden" :number="car.number" :state="bar.state" :detail="bar.detail" />
+    <CarBar v-if="hasCar" />
     <PhoneTabBar class="lg:hidden" />
   </div>
 </template>

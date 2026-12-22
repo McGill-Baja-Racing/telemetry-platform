@@ -47,6 +47,17 @@ function referenceLine(chart: uPlot, value: number, label: string, style: LineSt
 
 type LineStyle = { color: string; background: string; font: string };
 
+/** A line down the plot at one moment of the x axis, such as a note's. */
+function momentLine(chart: uPlot, at: number, color: string) {
+  const { ctx, bbox } = chart;
+  const x = Math.round(chart.valToPos(at, "x", true));
+  if (x < bbox.left || x > bbox.left + bbox.width) return;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.fillRect(x, bbox.top, devicePixelRatio, bbox.height);
+  ctx.restore();
+}
+
 /** A y axis set by hand, or one that fits the data and the reference line. */
 export function yScale(range?: [number, number], reference?: number): uPlot.Scale {
   if (range) return { range };
@@ -63,15 +74,18 @@ export function yScale(range?: [number, number], reference?: number): uPlot.Scal
 }
 
 /**
- * Hooks that shade the marks under the lines and draw the reference over them. `read` gives the
- * current ones, so a redraw is enough when they change. `token` turns a colour token into a colour.
+ * Hooks that shade the marks under the lines and draw the reference and the moment over them.
+ * `read` gives the current ones, so a redraw is enough when they change. `token` turns a colour token
+ * into a colour.
  */
 export function markHooks(
-  read: () => { marks?: ChartMarks; reference?: number },
+  read: () => { marks?: ChartMarks; reference?: number; moment?: number },
   token: (name: string) => string,
   font: string,
 ): Partial<uPlot.Hooks.Arrays> {
   const style = { color: token("muted"), background: token("screen"), font };
+  // Red, as the cursor: a moment in time, never a series.
+  const live = token("live");
   return {
     drawClear: [
       (chart) => {
@@ -81,7 +95,8 @@ export function markHooks(
     ],
     draw: [
       (chart) => {
-        const { reference } = read();
+        const { reference, moment } = read();
+        if (moment !== undefined) momentLine(chart, moment, live);
         if (reference !== undefined) {
           referenceLine(chart, reference, reference.toLocaleString(), style);
         }

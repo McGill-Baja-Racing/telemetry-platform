@@ -18,6 +18,7 @@ defineProps<{
   time: number[];
   series: ChartSeries[];
   marks?: ChartMarks;
+  moment?: number;
   reference?: number;
   at?: number;
 }>();
@@ -42,6 +43,7 @@ const emit = defineEmits<{
     :y-range="settings.y"
     :smoothing="settings.smoothing"
     :marks
+    :moment
     :reference
     :at
     sync="run"

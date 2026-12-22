@@ -1,13 +1,13 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import { client } from "../../api.ts";
+import { client, useSend } from "../../api.ts";
 import { signalLabel } from "../../signals.ts";
 
 const api = client.api.exports;
-const formatsKey = ["export-formats"];
+const formatsKey = "export-formats";
 /** Its file name has the run's name, and its rows the format's columns. */
-export const previewKey = ["csv-preview"];
+export const previewKey = "csv-preview";
 
 export type Format = InferResponseType<typeof api.formats.$get>[number];
 export type Draft = InferRequestType<typeof api.formats.$post>["json"] & { id?: number };
@@ -20,33 +20,27 @@ export const allSignals = {
 } as const;
 
 export function useFormats() {
-  return useQuery({ queryKey: formatsKey, queryFn: () => parseResponse(api.formats.$get()) });
+  return useQuery({ queryKey: [formatsKey], queryFn: () => parseResponse(api.formats.$get()) });
 }
 
 /** Saves a new format, or over the one with the draft's `id`. Resolves to the format saved. */
 export function useSaveFormat() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...json }: Draft) =>
+  return useSend(
+    ({ id, ...json }: Draft) =>
       parseResponse(
         id === undefined
           ? api.formats.$post({ json })
           : api.formats[":id"].$put({ param: { id: String(id) }, json }),
       ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: previewKey });
-      return queryClient.invalidateQueries({ queryKey: formatsKey });
-    },
-  });
+    [formatsKey, previewKey],
+  );
 }
 
 export function useDeleteFormat() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) =>
-      parseResponse(api.formats[":id"].$delete({ param: { id: String(id) } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: formatsKey }),
-  });
+  return useSend(
+    (id: number) => parseResponse(api.formats[":id"].$delete({ param: { id: String(id) } })),
+    [formatsKey],
+  );
 }
 
 /** Downloads `runs` as CSV, or a part of a single run from `from` to `to` seconds. */
@@ -109,7 +103,7 @@ async function firstLines(path: string, count: number, signal: AbortSignal) {
 /** The file name, heading and first rows of the CSV at `path`, exactly as it downloads. */
 export function useCsvPreview(path: MaybeRefOrGetter<string | undefined>) {
   return useQuery({
-    queryKey: [...previewKey, path],
+    queryKey: [previewKey, path],
     queryFn: ({ signal }) => firstLines(toValue(path) as string, 13, signal),
     enabled: computed(() => toValue(path) !== undefined),
     placeholderData: keepPreviousData,

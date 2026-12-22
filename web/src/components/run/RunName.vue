@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { Pencil } from "@lucide/vue";
-import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { parseResponse } from "hono/client";
 import { nextTick, ref, useTemplateRef } from "vue";
-import { client, errorText } from "../../api.ts";
+import { client, errorText, useSend } from "../../api.ts";
 import { previewKey } from "../export/formats.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 
@@ -18,20 +17,15 @@ const editing = ref(false);
 const name = ref("");
 const input = useTemplateRef<HTMLTextAreaElement>("input");
 const root = useTemplateRef<HTMLElement>("root");
-const queryClient = useQueryClient();
 
-const { mutate, error, isPending, reset } = useMutation({
-  mutationFn: (renamed: string) =>
+const { mutate, error, isPending, reset } = useSend(
+  (renamed: string) =>
     parseResponse(
       client.api.recordings[":id"].$patch({ param: { id: String(run.id) }, json: { name: renamed } }),
     ),
-  // The runs are read again before the field closes, so the old name never shows in between.
-  onSuccess: async () => {
-    const keys = [["recordings"], ["recording"], previewKey];
-    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-    close();
-  },
-});
+  // Read again before the field closes, so the old name never shows in between.
+  ["recordings", "recording", previewKey],
+);
 
 /** Opens with the name selected up to `.bin`, as a file manager does. */
 async function edit() {
@@ -58,7 +52,7 @@ function save() {
   const typed = name.value.trim();
   const renamed = typed.endsWith(".bin") ? typed : `${typed}.bin`;
   if (renamed === run.name) close();
-  else mutate(renamed);
+  else mutate(renamed, { onSuccess: close });
 }
 </script>
 

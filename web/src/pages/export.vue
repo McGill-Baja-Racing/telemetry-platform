@@ -17,7 +17,7 @@ import {
 import {
   listParam,
   rangeParam,
-  secondsParam,
+  rangeQuery,
   useRecordings,
   useRun,
 } from "../components/run/queries.ts";
@@ -72,9 +72,8 @@ const partOptions = computed(() => {
   ];
 });
 const span = computed(() => {
-  const range = shown.value;
-  if (!range || part.value === "whole" || scope.value === "day") return {};
-  return { from: secondsParam(range[0]), to: secondsParam(range[1]) };
+  const whole = part.value === "whole" || scope.value === "day";
+  return rangeQuery(whole ? null : shown.value);
 });
 
 const names = new Intl.ListFormat(undefined, { type: "conjunction" });

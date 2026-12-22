@@ -9,9 +9,11 @@ import { type RouteLocationRaw, RouterLink } from "vue-router";
  * `details`, then the page's sections. A page inside another one (a run inside Runs) names its
  * `parents`: a breadcrumb on a computer, a back button on a phone. The content is a container:
  * sections lay out in columns by the room they get (`@4xl:`), whether the sidebar shows or not.
+ * With `fill`, the page is as high as the screen on a computer, for a section that grows into it.
  */
-const { title, parents = [] } = defineProps<{
+const { title, parents = [], fill } = defineProps<{
   title?: string;
+  fill?: boolean;
   parents?: { label: string; to: RouteLocationRaw }[];
 }>();
 
@@ -19,7 +21,7 @@ const back = computed(() => parents.at(-1));
 </script>
 
 <template>
-  <div>
+  <div :class="{ 'lg:flex lg:min-h-full lg:flex-col': fill }">
     <nav
       v-if="parents.length"
       aria-label="Breadcrumb"
@@ -37,7 +39,10 @@ const back = computed(() => parents.at(-1));
     >
       <ChevronLeft class="size-5" />{{ back.label }}
     </RouterLink>
-    <div class="@container mx-auto grid w-full max-w-page grid-cols-1 gap-5 px-4.5 pt-1.5 pb-8 sm:gap-10 sm:px-10 sm:pt-10 sm:pb-16">
+    <div
+      class="@container mx-auto grid w-full max-w-page grid-cols-1 gap-5 px-4.5 pt-1.5 pb-8 sm:px-10"
+      :class="fill ? 'sm:pt-6 sm:pb-6 lg:flex lg:flex-1 lg:flex-col' : 'sm:gap-10 sm:pt-10 sm:pb-16'"
+    >
       <header class="grid gap-3">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <slot name="title"><h1>{{ title }}</h1></slot>

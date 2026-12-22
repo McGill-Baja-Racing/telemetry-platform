@@ -6,9 +6,12 @@ export type Tone = "ok" | "warn" | "crit" | "info" | "off";
 
 export type Option<T extends string = string> = { label: string; value: T };
 
-/** An entry of a menu: an action, or a line between groups. `checked` makes it a tick box. */
+/**
+ * An entry of a menu: an action, or a line between groups. `checked` makes it a tick box. The menu
+ * closes on `select`, unless it prevents the event.
+ */
 export type MenuItem =
-  { label: string; hint?: string; checked?: boolean; select: () => void } | "separator";
+  { label: string; hint?: string; checked?: boolean; select: (event: Event) => void } | "separator";
 
 export type Column = {
   key: string;

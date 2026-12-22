@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { type RouteLocationRaw, RouterLink } from "vue-router";
 import UiValue from "./UiValue.vue";
 
 /** Up to four key values side by side, such as a run's best lap and top speed. */
 const { items } = defineProps<{
-  items: { label: string; value: string; unit?: string; hint?: string }[];
+  items: { label: string; value: string; unit?: string; hint?: string; to?: RouteLocationRaw }[];
 }>();
 </script>
 
@@ -23,7 +24,11 @@ const { items } = defineProps<{
       }"
     >
       <dt class="truncate text-sm text-muted">{{ item.label }}</dt>
-      <dd><UiValue :value="item.value" :unit="item.unit" class="text-3xl md:text-4xl" /></dd>
+      <dd>
+        <component :is="item.to ? RouterLink : 'span'" :to="item.to" :class="{ 'hover:underline': item.to }">
+          <UiValue :value="item.value" :unit="item.unit" class="text-3xl md:text-4xl" />
+        </component>
+      </dd>
       <dd v-if="item.hint" class="text-sm text-faint">{{ item.hint }}</dd>
     </div>
   </dl>

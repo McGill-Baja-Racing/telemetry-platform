@@ -40,10 +40,14 @@ export async function* readSamples(input: AsyncIterable<Uint8Array>): AsyncGener
       const timestampMs = records.readUInt32LE(offset + 12);
       if (timestampMs === 0 || timestampMs >= 2 ** 31) continue;
       const canId = records.readUInt32LE(offset) & 0x7ff;
-      const value = records.readInt32LE(offset + 8);
-      yield { index, canId, value: canId === CAN_ID_GPS_SPEED ? value / 100 : value, timestampMs };
+      const value = decodedValue(canId, records.readInt32LE(offset + 8));
+      yield { index, canId, value, timestampMs };
     }
   }
+}
+
+export function decodedValue(canId: number, value: number) {
+  return canId === CAN_ID_GPS_SPEED ? value / 100 : value;
 }
 
 export function decodedUnits(canId: number, units: string): string {

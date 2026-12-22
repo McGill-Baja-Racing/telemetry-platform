@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A short label, such as a setup name. `color` tints it, with a colour token name. */
+/** A short label, such as a team's name. `color` tints it, with a colour token name. */
 const { color } = defineProps<{ color?: string }>();
 </script>
 

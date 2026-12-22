@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { Signal } from "../../signals.ts";
+import { chartsOf, type Signal } from "../../signals.ts";
 import type { ChartSettings } from "../chart/types.ts";
 import { indexAt } from "../chart/view.ts";
 import UiKbd from "../ui/UiKbd.vue";
@@ -11,13 +11,15 @@ import { type Highlight, momentsOf, type Samples } from "./run.ts";
  * A chart for each group of the shown signals, with the highlighted moments shaded. The default
  * slot goes above the charts.
  */
-const { groups, samples, highlight, cursor } = defineProps<{
+const { groups, samples, highlight, cursor, moment } = defineProps<{
   runId: string;
   groups: Map<string, Signal[]>;
   samples?: Samples;
   highlight: Highlight | null;
   /** Seconds from the start of the run. */
   cursor: number;
+  /** The moment of the note opened, in seconds. */
+  moment?: number;
 }>();
 /** The names of the signals, and how each chart is drawn, by title. */
 const shown = defineModel<string[]>("shown", { required: true });
@@ -37,17 +39,7 @@ const charts = computed(() => {
   const loaded = [...groups.values()]
     .flat()
     .filter((signal) => shown.value.includes(signal.name) && signal.name in data.values);
-  return [...Map.groupBy(loaded, (signal) => signal.chart)].map(([title, list]) => ({
-    title,
-    unit: list[0].unit,
-    digits: list[0].digits,
-    names: list.map((signal) => signal.name),
-    series: list.map((signal) => ({
-      label: signal.short,
-      color: signal.color,
-      values: data.values[signal.name],
-    })),
-  }));
+  return chartsOf(loaded, data.values);
 });
 
 /** Whether the values are the samples as recorded, or the highest and lowest of each bucket. */
@@ -73,6 +65,7 @@ const modifier = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
       :time="samples?.time ?? []"
       :series="chart.series"
       :marks
+      :moment
       :at="samples && indexAt(samples.time, cursor)"
       :reference="highlight && chart.names.includes(highlight.signal) ? highlight.value : undefined"
       :settings="settings[chart.title] ?? {}"

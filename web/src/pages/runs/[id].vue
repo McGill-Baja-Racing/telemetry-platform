@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { Download, Link } from "@lucide/vue";
+import { Download, Link, MessageSquarePlus } from "@lucide/vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useClipboard, useElementSize } from "@vueuse/core";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useFailure } from "../../api.ts";
+import { useRunHealth } from "../../components/car/health.ts";
+import RunHealth from "../../components/car/RunHealth.vue";
 import { provideChartView } from "../../components/chart/useChartView.ts";
 import { indexAt } from "../../components/chart/view.ts";
+import NoteForm from "../../components/notes/NoteForm.vue";
+import { momentRange, type Note } from "../../components/notes/notes.ts";
 import {
   rangeParam,
+  rangeQuery,
   readSamples,
-  secondsParam,
   useRun,
   useSamples,
 } from "../../components/run/queries.ts";
@@ -18,6 +22,7 @@ import RunCharts from "../../components/run/RunCharts.vue";
 import RunHighlight from "../../components/run/RunHighlight.vue";
 import RunLaps from "../../components/run/RunLaps.vue";
 import RunName from "../../components/run/RunName.vue";
+import RunNotes from "../../components/run/RunNotes.vue";
 import RunRangeBar from "../../components/run/RunRangeBar.vue";
 import RunSignals from "../../components/run/RunSignals.vue";
 import {
@@ -28,9 +33,11 @@ import {
   lapAt,
   runFacts,
 } from "../../components/run/run.ts";
+import { useRunNotes } from "../../components/run/runNotes.ts";
 import TrackMap from "../../components/run/TrackMap.vue";
 import { useRunViews } from "../../components/run/views.ts";
 import UiButton from "../../components/ui/UiButton.vue";
+import UiDialog from "../../components/ui/UiDialog.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiSegmented from "../../components/ui/UiSegmented.vue";
 import UiTabs from "../../components/ui/UiTabs.vue";
@@ -63,21 +70,28 @@ const loadedNames = computed(() => {
 const range = computed<[number, number] | null>({
   get: () => rangeParam(route.query.from, route.query.to),
   set: (seconds) => {
-    const query = seconds ? { from: secondsParam(seconds[0]), to: secondsParam(seconds[1]) } : {};
-    router.replace({ query });
+    router.replace({ query: rangeQuery(seconds) });
   },
 });
 const chartView = provideChartView(range, () => [0, duration.value], 0.02);
 const { copy, copied } = useClipboard({ copiedDuring: 2000 });
 /** The address has the range in it, so the link shows what is shown here. */
 const copyLink = () => copy(location.href);
-/**
- * Seconds from the start of the run under the cursor: the start of what is shown until a chart is
- * hovered, so the values there show at once.
- */
+/** Seconds from the start of the run under the cursor, or null until a chart is hovered. */
 const hovered = ref<number | null>(null);
-const cursor = computed(() => hovered.value ?? chartView.view.value?.[0] ?? 0);
-const tab = ref<"charts" | "laps">("charts");
+const notes = useRunNotes({
+  runId: () => route.params.id,
+  duration: () => duration.value,
+  range: () => range.value,
+  cursor: () => cursor.value,
+});
+const { opened, writing } = notes;
+/** Until a chart is hovered, the moment of the note linked to, or the start of what is shown. */
+const cursor = computed(
+  () => hovered.value ?? notes.linked.value?.at ?? chartView.view.value?.[0] ?? 0,
+);
+const { data: health } = useRunHealth(() => route.params.id);
+const tab = ref<"charts" | "laps" | "car">("charts");
 watch(param, () => {
   hovered.value = null;
 });
@@ -147,6 +161,22 @@ function showPart(part: [number, number]) {
   tab.value = "charts";
 }
 
+/** Opens a note, in sight in its list, and shows its moment if it has one. */
+async function showNote({ id, at }: Note) {
+  notes.picked.value = id;
+  if (at !== null) {
+    showPart(momentRange(at, duration.value));
+    hovered.value = at;
+  }
+  await nextTick();
+  document.getElementById(`note-${id}`)?.scrollIntoView({ block: "nearest" });
+}
+
+function written(id?: number) {
+  writing.value = undefined;
+  if (id !== undefined) notes.picked.value = id;
+}
+
 function onCursor(index: number | null) {
   const time = index === null ? undefined : samples.value?.time[index];
   if (time !== undefined) hovered.value = time;
@@ -163,6 +193,7 @@ function onCursor(index: number | null) {
   >
     <template #title><RunName :run tag="h1" /></template>
     <template #actions>
+      <UiButton shortcut="N" @click="notes.write"><MessageSquarePlus />Add note</UiButton>
       <UiButton @click="copyLink"><Link />{{ copied ? "Copied" : "Copy link" }}</UiButton>
       <UiButton :to="{ path: '/export', query: { runs: route.params.id, ...route.query } }">
         <Download />Export
@@ -182,13 +213,14 @@ function onCursor(index: number | null) {
       :tabs="[
         { label: 'Charts', value: 'charts' },
         { label: 'Laps', value: 'laps', count: laps.length },
+        { label: 'Car', value: 'car', count: health?.problems.length || undefined },
       ]"
     >
       <template v-if="tab === 'charts'" #controls>
         <RunSignals v-model:view="viewName" v-model:shown="view.signals" :groups :run-id="route.params.id" />
       </template>
       <template #charts>
-        <div class="flex gap-8" :class="parked ? 'flex-col-reverse' : 'flex-col @4xl:flex-row @4xl:items-start'">
+        <div class="flex flex-col gap-8" :class="{ '@4xl:flex-row @4xl:items-start': !parked }">
           <RunCharts
             ref="charts"
             :run-id="route.params.id"
@@ -199,12 +231,14 @@ function onCursor(index: number | null) {
             :samples
             :highlight
             :cursor
+            :moment="opened?.at ?? undefined"
             @cursor="onCursor"
           >
-            <RunRangeBar :laps :duration :overview />
+            <RunRangeBar :laps :duration :overview :notes="notes.notes.value" @note="showNote" />
             <p v-if="failure" role="alert" class="text-crit">{{ failure }}</p>
           </RunCharts>
-          <aside class="grid grid-cols-1 gap-4" :class="{ '@4xl:sticky @4xl:top-4 @4xl:w-80 @4xl:flex-none': !parked }">
+          <!-- A parked run has no column: the highlight goes above the charts, the notes below. -->
+          <aside :class="parked ? 'contents' : 'grid grid-cols-1 gap-4 @4xl:sticky @4xl:top-4 @4xl:w-80 @4xl:flex-none'">
             <template v-if="track && hasTrack">
               <TrackMap :track :range="chartView.view.value" :cursor :gates @place="place" />
               <p class="num text-muted">
@@ -224,13 +258,27 @@ function onCursor(index: number | null) {
                 />
               </div>
             </template>
-            <RunHighlight v-model="highlight" :run-id="route.params.id" :signals />
+            <RunHighlight v-model="highlight" :run-id="route.params.id" :signals :class="{ 'order-first': parked }" />
+            <RunNotes
+              v-if="notes.notes.value.length"
+              :class="{ 'max-w-3xl': parked }"
+              :notes="notes.notes.value"
+              :open-id="opened?.id"
+              @pick="showNote"
+            />
           </aside>
         </div>
       </template>
       <template #laps>
         <RunLaps :run-id="route.params.id" :laps :best :track="hasTrack ? track : undefined" @pick="showPart" @skip="toggleLap" />
       </template>
+      <template #car>
+        <RunHealth :run-id="route.params.id" @show="tab = 'charts'" />
+      </template>
     </UiTabs>
+
+    <UiDialog v-if="writing !== undefined" open title="New note" @update:open="writing = undefined">
+      <NoteForm :target="{ runId: Number(route.params.id), at: writing }" @done="written" />
+    </UiDialog>
   </UiPage>
 </template>

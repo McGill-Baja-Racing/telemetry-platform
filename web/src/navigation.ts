@@ -10,7 +10,6 @@ import {
   Radio,
   Route,
   Rows3,
-  SlidersHorizontal,
   Wrench,
 } from "@lucide/vue";
 import type { Component } from "vue";
@@ -31,7 +30,6 @@ export const mainNav: NavItem[] = [
   { label: "Runs", to: "/runs", icon: Rows3, phone: true },
   { label: "Charts", to: "/charts", icon: ChartLine },
   { label: "Notes", to: "/notes", icon: MessageSquare, phone: true },
-  { label: "Setups", to: "/setups", icon: SlidersHorizontal },
   { label: "Car", to: "/car", icon: CarFront, phone: true },
 ];
 

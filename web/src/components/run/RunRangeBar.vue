@@ -3,17 +3,20 @@ import { ZoomIn, ZoomOut } from "@lucide/vue";
 import { computed } from "vue";
 import { formatClock } from "../../format.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
+import type { Note } from "../notes/notes.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
 import RunOverview from "./RunOverview.vue";
 import { type Lap, lapOf, sectorOf } from "./run.ts";
 
 /** What the charts show, ways to zoom and back to the whole lap or run, and the whole run strip. */
-const { laps, duration, overview } = defineProps<{
+const { laps, duration, overview, notes } = defineProps<{
   laps: Lap[];
   duration: number;
   overview?: { time: number[]; values: (number | null)[] };
+  notes: Note[];
 }>();
+const emit = defineEmits<{ note: [note: Note] }>();
 
 const view = usePageChartView();
 const range = view.view;
@@ -55,6 +58,14 @@ const label = computed(() => {
         </UiIconButton>
       </div>
     </div>
-    <RunOverview v-if="overview" :time="overview.time" :values="overview.values" :duration :laps />
+    <RunOverview
+      v-if="overview"
+      :time="overview.time"
+      :values="overview.values"
+      :duration
+      :laps
+      :notes
+      @note="emit('note', $event)"
+    />
   </div>
 </template>

@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   doublePrecision,
@@ -24,6 +25,8 @@ export const recordings = pgTable("recordings", {
   gpsTime: boolean().notNull(),
   sampleCount: integer().notNull(),
   importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Who drove, typed on the Drivers page: the car does not say. */
+  driver: text(),
 });
 
 /**
@@ -87,6 +90,29 @@ export const formulas = pgTable("formulas", {
   units: text().notNull(),
   team: text().notNull(),
 });
+
+/** What someone saw at a moment of a run, or about the whole of it, and the replies to that. */
+export const notes = pgTable(
+  "notes",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    recordingId: integer()
+      .notNull()
+      .references(() => recordings.id, { onDelete: "cascade" }),
+    /** The note this one answers, or null for a note of its own. */
+    replyTo: integer().references((): AnyPgColumn => notes.id, { onDelete: "cascade" }),
+    /**
+     * Seconds from the start of the run, which stay right whatever its clock says. Null for the
+     * whole run, and for a reply.
+     */
+    at: doublePrecision(),
+    text: text().notNull(),
+    team: text().notNull(),
+    author: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index().on(table.recordingId), index().on(table.replyTo)],
+);
 
 /** Lets the collector skip logs it already downloaded. */
 export const masterLogs = pgTable(

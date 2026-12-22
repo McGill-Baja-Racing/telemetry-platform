@@ -1,11 +1,12 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue, watch } from "vue";
-import { client, useFailure } from "../../api.ts";
+import { client, useFailure, useSend } from "../../api.ts";
 import { nameCalculated } from "../../signals.ts";
 
 const api = client.api.formulas;
-const formulasKey = ["formulas"];
+/** Runs list the calculated signals they can show, so they are read again too. */
+const changed = ["formulas", "recording"];
 
 export type Formula = InferResponseType<typeof api.$get>[number];
 export type FormulaDraft = InferRequestType<typeof api.$post>["json"] & { id?: number };
@@ -23,41 +24,29 @@ export const formulaFunctions = [
 
 /** Every formula, and their names wherever the app names a signal. */
 export function useFormulas() {
-  const query = useQuery({ queryKey: formulasKey, queryFn: () => parseResponse(api.$get()) });
+  const query = useQuery({ queryKey: ["formulas"], queryFn: () => parseResponse(api.$get()) });
   watch(query.data, (list) => list && nameCalculated(list), { immediate: true });
   return query;
 }
 
-/** Runs list the calculated signals they can show, so they are read again too. */
-function useRefresh() {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: formulasKey }),
-      queryClient.invalidateQueries({ queryKey: ["recording"] }),
-    ]);
-}
-
 /** Saves a new formula, or over the one with the draft's `id`. Resolves to the formula saved. */
 export function useSaveFormula() {
-  const onSuccess = useRefresh();
-  return useMutation({
-    mutationFn: ({ id, ...json }: FormulaDraft) =>
+  return useSend(
+    ({ id, ...json }: FormulaDraft) =>
       parseResponse(
         id === undefined
           ? api.$post({ json })
           : api[":id"].$put({ param: { id: String(id) }, json }),
       ),
-    onSuccess,
-  });
+    changed,
+  );
 }
 
 export function useDeleteFormula() {
-  const onSuccess = useRefresh();
-  return useMutation({
-    mutationFn: (id: number) => parseResponse(api[":id"].$delete({ param: { id: String(id) } })),
-    onSuccess,
-  });
+  return useSend(
+    (id: number) => parseResponse(api[":id"].$delete({ param: { id: String(id) } })),
+    changed,
+  );
 }
 
 /** A formula as typed, over a run from `from` to `to` seconds, or why it cannot be calculated. */

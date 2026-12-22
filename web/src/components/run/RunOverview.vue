@@ -5,19 +5,24 @@ import { formatClock } from "../../format.ts";
 import { bindWheel } from "../chart/gestures.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
 import { panBy, type Range } from "../chart/view.ts";
+import type { Note } from "../notes/notes.ts";
 import { type Lap, lapAt, lapOf } from "./run.ts";
 
 /**
- * The whole run as a strip, with its laps and the range the charts show. Dragging that range moves
- * it, dragging one of its edges resizes it, and dragging elsewhere shows a new range. Clicking a lap
- * shows it.
+ * The whole run as a strip, with its laps, the moments of its notes and the range the charts show.
+ * Dragging that range moves it, dragging one of its edges resizes it, and dragging elsewhere shows a
+ * new range. Clicking a lap shows it, and clicking a note's dot emits `note`.
  */
-const { time, values, duration, laps } = defineProps<{
+const { time, values, duration, laps, notes } = defineProps<{
   time: number[];
   values: (number | null)[];
   duration: number;
   laps: Lap[];
+  notes: Note[];
 }>();
+const emit = defineEmits<{ note: [note: Note] }>();
+
+const pins = computed(() => notes.flatMap((note) => (note.at === null ? [] : [{ note, at: note.at }])));
 
 const view = usePageChartView();
 const strip = useTemplateRef("strip");
@@ -169,5 +174,19 @@ onMounted(() => {
       <i class="absolute inset-y-3 left-0.75 w-0.5 rounded-full bg-fg/40" />
       <i class="absolute inset-y-3 right-0.75 w-0.5 rounded-full bg-fg/40" />
     </span>
+    <!-- Its press stays its own: the strip would capture the pointer and take the click. -->
+    <button
+      v-for="{ note, at } in pins"
+      :key="note.id"
+      type="button"
+      class="absolute bottom-0 flex h-5 w-4 -translate-x-1/2 cursor-pointer items-end justify-center pb-1 pointer-coarse:h-8 pointer-coarse:w-8"
+      :style="{ left: `clamp(0.5rem, ${percent(at)}, 100% - 0.5rem)` }"
+      :title="`${note.author} at ${formatClock(at)}: ${note.text}`"
+      :aria-label="`Note by ${note.author} at ${formatClock(at)}`"
+      @pointerdown.stop
+      @click="emit('note', note)"
+    >
+      <span class="size-2 rounded-full bg-live ring-2 ring-sunk" />
+    </button>
   </div>
 </template>
