@@ -11,7 +11,7 @@ pnpm install
 cp server/.env.example server/.env
 pnpm db                               # PostgreSQL + TimescaleDB in Docker
 pnpm --filter server db:migrate
-pnpm dev                              # app on http://localhost:5173
+pnpm dev                              # app on http://localhost:6173, API on 6174
 ```
 
 Install the editor extensions VS Code suggests (Vue, Biome, Tailwind CSS): files are formatted on save.
