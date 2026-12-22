@@ -87,7 +87,7 @@ async function firstLines(path: string, count: number, signal: AbortSignal) {
   const response = await fetch(path, { signal });
   if (!response.ok || !response.body) {
     const { error } = await response.json().catch(() => ({}));
-    throw new Error(typeof error === "string" ? error : `The server answered ${response.status}.`);
+    throw new Error(typeof error === "string" ? error : `The server answered ${response.status}`);
   }
   const file = response.headers.get("content-disposition")?.match(/filename="(.+)"/)?.[1];
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

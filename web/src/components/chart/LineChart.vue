@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import { Ellipsis } from "@lucide/vue";
 import { useResizeObserver } from "@vueuse/core";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useTheme } from "../../composables/useTheme.ts";
 import { formatClock, formatValue } from "../../format.ts";
-import type { MenuItem } from "../ui/types.ts";
-import UiIconButton from "../ui/UiIconButton.vue";
-import UiMenu from "../ui/UiMenu.vue";
 import { lastValue, MAX_SPAN_SECONDS, withGaps } from "./gaps.ts";
 import { bindTouch, bindWheel } from "./gestures.ts";
 import { type ChartMarks, markHooks, yScale } from "./marks.ts";
@@ -22,7 +18,7 @@ import { indexAt, zoomAround } from "./view.ts";
  * the same `sync` key, which then share one cursor. The legend shows the values at the cursor, or
  * the last values shown when the cursor is elsewhere. On a page with a chart view, every chart shows
  * its range and moves it: drag across to zoom in, double-click to zoom out, and the gestures of
- * `bindWheel` and `bindTouch`. The default slot goes under the title.
+ * `bindWheel` and `bindTouch`. The default slot goes under the title, and `options` at its end.
  */
 const {
   title,
@@ -33,7 +29,6 @@ const {
   height = 180,
   sync,
   digits = 0,
-  menu = [],
   yRange,
   smoothing = 0,
   marks,
@@ -50,7 +45,6 @@ const {
   sync?: string;
   /** Decimals shown in the legend. */
   digits?: number;
-  menu?: MenuItem[];
   /** A fixed y axis; it fits the data otherwise. */
   yRange?: [number, number];
   /** Seconds each line is averaged over, only as drawn. The legend shows the drawn values. */
@@ -58,7 +52,7 @@ const {
   marks?: ChartMarks;
   /** A value drawn as a dashed line, such as a threshold. The y axis then fits it too. */
   reference?: number;
-  /** The index the legend shows until the cursor is on the chart; the last one shown otherwise. */
+  /** The index the legend shows until the cursor is on the chart, or else the last one shown. */
   at?: number;
 }>();
 
@@ -83,7 +77,7 @@ const lines = computed(() =>
 );
 
 function formatX(value: number, precise = true) {
-  if (axis === "frequency") return `${precise ? value.toFixed(2) : Number(value.toFixed(2))} Hz`;
+  if (axis === "frequency") return `${precise ? formatValue(value, 2) : value.toLocaleString(undefined, { maximumFractionDigits: 2 })} Hz`;
   return axis === "distance" ? `${Math.round(value)} m` : formatClock(value, precise);
 }
 
@@ -103,6 +97,10 @@ const amplitudeScale: uPlot.Scale = {
   distr: 3,
   range: (_, min, max) => uPlot.rangeLog(Math.max(min, max / 10_000), max, 10, true),
 };
+
+/** Keeps the grid lines at powers of ten, out of the ten that uPlot draws in each. */
+const decades: uPlot.Axis.Filter = (_, splits) =>
+  splits.map((value) => (Number.isInteger(Math.log10(value)) ? value : null));
 
 function data(): uPlot.AlignedData {
   return [time, ...lines.value.map((values) => withGaps(time, values, maxSpan()))];
@@ -157,7 +155,8 @@ function draw() {
       width: plot.value.clientWidth,
       height,
       legend: { show: false },
-      padding: [8, 4, 0, 0],
+      // On the right, half the width of the last label, which would be cut otherwise.
+      padding: [8, 16, 0, 0],
       scales: {
         x: { time: false, range: (_, min, max) => view?.shown.value ?? [min, max] },
         y: axis === "frequency" ? amplitudeScale : yScale(yRange, reference),
@@ -170,7 +169,12 @@ function draw() {
       },
       axes: [
         { ...axisStyle, size: 28, values: (_, ticks) => ticks.map((tick) => formatX(tick, false)) },
-        { ...axisStyle, size: 44, values: (_, ticks) => ticks.map((tick) => tick?.toLocaleString() ?? "") },
+        {
+          ...axisStyle,
+          size: 44,
+          values: (_, ticks) => ticks.map((tick) => tick?.toLocaleString() ?? ""),
+          grid: { ...axisStyle.grid, ...(axis === "frequency" && { filter: decades }) },
+        },
       ],
       series: [{}, ...series.map((line, index) => ({ label: line.label, stroke: strokes[index], width: 1.5 }))],
       hooks: {
@@ -217,24 +221,21 @@ useResizeObserver(plot, ([entry]) => {
 
 <template>
   <figure ref="frame" class="relative m-0 min-w-0">
-    <!-- The menu stays at the end of the title's line, centred on it, when the legend wraps. -->
+    <!-- The options stay at the end of the title's line, centred on it, when the legend wraps. -->
     <figcaption class="flex items-start gap-2.5 pb-2 pl-11">
       <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
         <h3>{{ title }}</h3>
         <span v-if="unit" class="text-sm text-faint">{{ unit }}</span>
+        <span v-if="smoothing" class="text-sm text-faint">smoothed over {{ smoothing }} s</span>
         <span class="ml-auto flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-          <span v-for="(line, index) in series" :key="line.label" class="inline-flex items-center gap-1.5">
-            <i class="h-0.75 w-3 rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
+          <span v-for="(line, index) in series" :key="line.label" class="inline-flex items-baseline gap-1.5">
+            <i class="h-0.75 w-3 self-center rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
             {{ line.label }}
             <b class="num min-w-8 text-right font-semibold text-fg">{{ valueAt(lines[index]) }}</b>
           </span>
         </span>
       </div>
-      <UiMenu v-if="menu.length" :items="menu">
-        <UiIconButton label="Chart options" size="sm" class="-my-0.75 pointer-coarse:-my-2.5">
-          <Ellipsis />
-        </UiIconButton>
-      </UiMenu>
+      <slot name="options" />
     </figcaption>
     <slot />
     <div ref="plot" class="chart-plot" />

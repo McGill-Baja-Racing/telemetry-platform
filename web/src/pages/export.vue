@@ -68,7 +68,7 @@ const partOptions = computed(() => {
   if (!range) return [];
   return [
     { label: "Whole run", value: "whole" as const },
-    { label: partLabel(laps.data.value?.laps ?? [], range), value: "shown" as const },
+    { label: partLabel(laps.value, range), value: "shown" as const },
   ];
 });
 const span = computed(() => {
@@ -130,8 +130,8 @@ const previewRows = computed(() =>
 const noRows = computed(() => {
   const rows = format.value?.rows;
   return rows && "signal" in rows
-    ? `No ${signalLabel(rows.signal)} samples, so no rows.`
-    : "No samples, so no rows.";
+    ? `No ${signalLabel(rows.signal)} samples, so no rows`
+    : "No samples, so no rows";
 });
 
 const draft = ref<Draft | null>(null);
@@ -175,7 +175,7 @@ const parents = computed(() => {
       <UiButton variant="primary" :href><Download />Export</UiButton>
     </template>
 
-    <p v-if="ids.length === 0" class="text-faint">Pick the runs to export on the Runs page.</p>
+    <p v-if="ids.length === 0" class="text-faint">Pick the runs to export on the Runs page</p>
     <p v-else-if="!recordings" class="text-faint">Loading the runs…</p>
     <div v-else class="flex flex-col gap-10 @4xl:flex-row @4xl:items-start">
       <div class="grid gap-10 @4xl:w-80 @4xl:flex-none">

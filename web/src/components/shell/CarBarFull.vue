@@ -68,7 +68,7 @@ onKeyStroke(["r", "m"], (event) => {
       <span v-if="state === 'starting'" class="text-faint">
         The recording starts on its own. You can keep using the app.
       </span>
-      <span v-else-if="state === 'offline'" class="text-faint">Past runs stay available.</span>
+      <span v-else-if="state === 'offline'" class="text-faint">Past runs stay available</span>
       <template v-else>
         <span
           v-for="item in values"

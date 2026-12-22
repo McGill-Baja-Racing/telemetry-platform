@@ -1,13 +1,13 @@
 import { zValidator } from "@hono/zod-validator";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { db } from "../db/index.ts";
-import { recordings, samples, signals } from "../db/schema.ts";
+import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
 import { calculatedFrom, resolveNames } from "../formulas/calculate.ts";
 import { readSeries } from "./series.ts";
-import { findLaps, readTrack } from "./track.ts";
+import { CAN_ID_SPEED, findLaps, readTrack } from "./track.ts";
 import { unitsOf } from "./units.ts";
 
 /** The largest id a table's `integer` column holds. */
@@ -79,10 +79,21 @@ const samplesQuery = inOrder(
   }),
 );
 
-/** A point of the start line, in degrees. */
+/** `?lines=45.52,-73.42;45.53,-73.41`: a point of the start line, then of each sector line. */
 const lapsQuery = z.object({
-  lat: z.coerce.number().min(-90).max(90),
-  lon: z.coerce.number().min(-180).max(180),
+  lines: z
+    .string()
+    .transform((text) =>
+      text.split(";").map((point) => {
+        const [lat, lon] = point.split(",").map(Number);
+        return { lat, lon };
+      }),
+    )
+    .pipe(
+      z
+        .array(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
+        .max(10),
+    ),
 });
 
 /** The logger's own rule for a log's file name, so a run keeps a name the car could give it. */
@@ -138,7 +149,17 @@ export const notFound = { error: "No such recording" };
 
 export const recordingRoutes = new Hono()
   .get("/", async (c) => {
-    const rows = await db.select(listed).from(recordings).orderBy(desc(recordings.startedAt));
+    const speeds = db
+      .select({ id: sampleSeconds.recordingId, top: max(sampleSeconds.max).as("top") })
+      .from(sampleSeconds)
+      .where(eq(sampleSeconds.canId, CAN_ID_SPEED))
+      .groupBy(sampleSeconds.recordingId)
+      .as("speeds");
+    const rows = await db
+      .select({ ...listed, topSpeed: speeds.top })
+      .from(recordings)
+      .leftJoin(speeds, eq(speeds.id, recordings.id))
+      .orderBy(desc(recordings.startedAt));
     return c.json(rows);
   })
   .get("/:id", idParam, async (c) => {
@@ -208,5 +229,5 @@ export const recordingRoutes = new Hono()
   )
   .get("/:id/laps", idParam, withTimes, validated("query", lapsQuery), async (c) => {
     const track = await readTrack(c.req.valid("param").id, c.var.times.startMs);
-    return c.json(findLaps(track, c.req.valid("query")));
+    return c.json(findLaps(track, c.req.valid("query").lines));
   });

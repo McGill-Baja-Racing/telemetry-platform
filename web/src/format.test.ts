@@ -15,8 +15,9 @@ test("cuts whole seconds like a stopwatch, so both forms agree", () => {
   expect(formatClock(518.9, false)).toBe("8:38");
 });
 
-test("shows a dash for a missing value", () => {
+test("groups thousands, and shows a dash for a missing value", () => {
   expect(formatValue(48.456, 2)).toBe("48.46");
+  expect(formatValue(2823, 0)).toBe("2,823");
   expect(formatValue(null, 1)).toBe("–");
   expect(formatValue(undefined, 0)).toBe("–");
 });
@@ -25,6 +26,7 @@ test("signs a change, except one that rounds to zero", () => {
   expect(formatChange(1.25, 1)).toBe("+1.3");
   expect(formatChange(-0.3, 2)).toBe("−0.30");
   expect(formatChange(-0.004, 2)).toBe("0.00");
+  expect(formatChange(-1995, 0)).toBe("−1,995");
 });
 
 test("names the local day of a moment, and only accepts days that exist", () => {

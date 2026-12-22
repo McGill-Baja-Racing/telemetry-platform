@@ -31,7 +31,7 @@
   /* Text, and the primary button ("ink"). */
   --color-fg: #f2f2f3;
   --color-muted: #abadb4;
-  --color-faint: #7f8189;
+  --color-faint: #86888f;
   --color-ink: #f2f2f3;
   --color-on-ink: #0d0e10;
 
@@ -43,6 +43,8 @@
   --color-warn: #f4cf5c;
   --color-crit: #ff4d61;
   --color-info: #7cc4ff;
+  /* The best lap and sector times, purple as in Formula 1. */
+  --color-best: #cb8cff;
 
   /* Signals: each keeps its colour on every chart. */
   --color-axis-x: #6f9cf5;
@@ -163,19 +165,20 @@
     --color-scrim: rgb(14 15 19 / 0.3);
     --color-fg: #0f1013;
     --color-muted: #50525a;
-    --color-faint: #777982;
+    --color-faint: #666870;
     --color-ink: #0f1013;
     --color-on-ink: #ffffff;
     --color-live: #d9142b;
-    --color-ok: #138a4b;
+    --color-ok: #117841;
     --color-warn: #a87b00;
     --color-crit: #d9142b;
     --color-info: #1e6fd0;
+    --color-best: #8a1fd1;
     --color-axis-x: #1d5bd6;
     --color-axis-y: #d2680e;
     --color-axis-z: #7a3fc7;
     --color-gearbox: #a26a00;
-    --color-rear-brake: #e9a3c8;
+    --color-rear-brake: #d46ba2;
     --color-suspension: #1d5bd6;
     --color-powertrain: #6d4fe0;
     --color-brakes: #c2307a;
@@ -260,7 +263,6 @@
 @utility num {
   font-variant-numeric: tabular-nums;
   font-stretch: 86%;
-  letter-spacing: -0.01em;
 }
 
 /* What opens over the page from a control: a menu, a list of options, a calendar. */

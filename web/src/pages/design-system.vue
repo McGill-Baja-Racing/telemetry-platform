@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Download, Ellipsis, Flag, Search, Square } from "@lucide/vue";
+import { Download, Flag, Pencil, Plus, Search, Square } from "@lucide/vue";
 import { ref } from "vue";
 import LineChart from "../components/chart/LineChart.vue";
+import type { ChartSettings } from "../components/chart/types.ts";
+import RunChartOptions from "../components/run/RunChartOptions.vue";
 import CarBarFull from "../components/shell/CarBarFull.vue";
 import CarBarSmall from "../components/shell/CarBarSmall.vue";
 import type { CarState } from "../components/shell/car.ts";
@@ -35,7 +37,7 @@ import UiTextField from "../components/ui/UiTextField.vue";
 const colors = [
   { group: "Surfaces", tokens: ["chrome", "screen", "raised", "sunk", "popover"] },
   { group: "Text", tokens: ["fg", "muted", "faint", "ink", "live"] },
-  { group: "Status", tokens: ["ok", "warn", "crit", "info"] },
+  { group: "Status", tokens: ["ok", "warn", "crit", "info", "best"] },
   { group: "Signals", tokens: ["axis-x", "axis-y", "axis-z", "gearbox", "rear-brake"] },
   {
     group: "Teams",
@@ -64,11 +66,10 @@ const nodeSort = ref<Sort>({ key: "name", descending: false });
 const shown = ref({ x: true, y: true, z: true, speed: false });
 
 const menu: MenuItem[] = [
-  { label: "Auto Y axis", checked: true, select: () => {} },
-  { label: "Set min and max", checked: false, select: () => {} },
-  "separator",
-  { label: "Remove from the view", select: () => {} },
+  { label: "Engine speed", hint: "engine_rpm", select: () => {} },
+  { label: "GPS speed", hint: "gps_speed", select: () => {} },
 ];
+const chartSettings = ref<ChartSettings>({});
 
 const nodes = [
   { name: "Brake node", id: "Node 1", rate: "100 Hz", tone: "ok" as const, state: "Sending" },
@@ -150,8 +151,9 @@ const speed = [
         <UiButton variant="live" shortcut="M"><Flag />Mark moment</UiButton>
         <UiButton size="sm">Small</UiButton>
         <UiMenu :items="menu">
-          <UiIconButton label="Chart options"><Ellipsis /></UiIconButton>
+          <UiButton variant="quiet"><Plus />Signal</UiButton>
         </UiMenu>
+        <UiIconButton label="Rename"><Pencil /></UiIconButton>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
         <UiSelect
@@ -186,7 +188,7 @@ const speed = [
         <UiKbd>⌘K</UiKbd>
         <UiProgress :value="0.66" label="Download" class="w-32" />
       </div>
-      <UiFormRow label="Name" help="Letters, digits, _ or -, up to 40." class="max-w-80">
+      <UiFormRow label="Name" help="Letters, digits, _ or -, up to 40" class="max-w-80">
         <UiTextField placeholder="endurance_loop" />
       </UiFormRow>
       <UiRadioList
@@ -216,8 +218,8 @@ const speed = [
       <div class="divide-y divide-line">
         <UiIssue
           title="Engine node is waiting"
-          effect="No engine speed in this run since 14:41."
-          cause="Usually the spark sensor wire."
+          effect="No engine speed in this run since 14:41"
+          cause="Usually the spark sensor wire"
         >
           <UiButton size="sm">Diagnostics</UiButton>
         </UiIssue>
@@ -285,8 +287,11 @@ const speed = [
             :series="acceleration.filter((_, i) => [shown.x, shown.y, shown.z][i])"
             :digits="2"
             sync="example"
-            :menu
-          />
+            :y-range="chartSettings.y"
+            :smoothing="chartSettings.smoothing"
+          >
+            <template #options><RunChartOptions v-model="chartSettings" :series="acceleration" /></template>
+          </LineChart>
           <LineChart v-if="shown.speed" title="GPS speed" unit="km/h" :time :series="speed" :digits="1" sync="example" />
         </div>
         <div class="lg:w-50">
