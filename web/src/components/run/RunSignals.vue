@@ -88,7 +88,7 @@ function showFirst() {
           v-if="calculatedOf(signal.name)"
           :label="`Edit ${signal.label}`"
           size="sm"
-          class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          class="hidden group-focus-within:grid group-hover:grid pointer-coarse:grid"
           @click="write(signal.name)"
         >
           <Pencil />
@@ -96,7 +96,7 @@ function showFirst() {
       </div>
       </TeamFold>
     </template>
-    <p v-if="found.size === 0" class="px-2 pt-4 text-sm text-faint">No signal matches.</p>
+    <p v-if="found.size === 0" class="px-2 pt-4 text-sm text-faint">No signal matches</p>
     <UiButton variant="quiet" size="sm" class="mt-3 justify-self-start" @click="write()">
       <Plus />New formula
     </UiButton>

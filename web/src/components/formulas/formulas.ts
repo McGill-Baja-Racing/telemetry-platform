@@ -10,27 +10,15 @@ const formulasKey = ["formulas"];
 export type Formula = InferResponseType<typeof api.$get>[number];
 export type FormulaDraft = InferRequestType<typeof api.$post>["json"] & { id?: number };
 
-/** What a formula can use besides signals, with what each one does. */
+/** What a formula can use besides signals: how to call it, what that gives, and what to insert. */
 export const formulaFunctions = [
-  { name: "abs", insert: "abs()", help: "abs(x): x without its sign" },
-  { name: "sqrt", insert: "sqrt()", help: "sqrt(x): the square root of x" },
-  { name: "min", insert: "min(, )", help: "min(a, b): the lower of two or more values" },
-  { name: "max", insert: "max(, )", help: "max(a, b): the higher of two or more values" },
-  {
-    name: "derivative",
-    insert: "derivative()",
-    help: "derivative(x): how fast x changes, per second",
-  },
-  {
-    name: "if",
-    insert: "if(, )",
-    help: "if(gps_speed > 3, x): x only while the condition holds, with < <= > >=",
-  },
-  {
-    name: "smooth",
-    insert: "smooth(, 0.1)",
-    help: "smooth(x, 0.1): the mean of x over 0.1 s around each sample",
-  },
+  { call: "abs(x)", help: "x without its sign", insert: "abs()" },
+  { call: "sqrt(x)", help: "square root of x", insert: "sqrt()" },
+  { call: "min(a, b)", help: "the lower one", insert: "min(, )" },
+  { call: "max(a, b)", help: "the higher one", insert: "max(, )" },
+  { call: "derivative(x)", help: "change per second", insert: "derivative()" },
+  { call: "smooth(x, 0.1)", help: "mean over 0.1 s", insert: "smooth(, 0.1)" },
+  { call: "if(a > b, x)", help: "x only while a > b", insert: "if(, )" },
 ];
 
 /** Every formula, and their names wherever the app names a signal. */

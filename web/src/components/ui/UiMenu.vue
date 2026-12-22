@@ -13,6 +13,8 @@ import type { MenuItem } from "./types.ts";
 
 /** A list of actions that opens from the button in the default slot, such as a chart's options. */
 const { items, align = "end" } = defineProps<{ items: MenuItem[]; align?: "start" | "end" }>();
+/** Closing gives the focus back to the button; prevent the event to move it elsewhere. */
+const emit = defineEmits<{ closed: [event: Event] }>();
 </script>
 
 <template>
@@ -24,7 +26,8 @@ const { items, align = "end" } = defineProps<{ items: MenuItem[]; align?: "start
       <DropdownMenuContent
         :align
         :side-offset="6"
-        class="popover grid min-w-55 origin-(--reka-dropdown-menu-content-transform-origin) p-1.5"
+        class="popover grid max-h-(--reka-dropdown-menu-content-available-height) min-w-55 origin-(--reka-dropdown-menu-content-transform-origin) overflow-y-auto p-1.5"
+        @close-auto-focus="emit('closed', $event)"
       >
         <template v-for="(item, index) in items" :key="index">
           <DropdownMenuSeparator v-if="item === 'separator'" class="my-1.25 h-px bg-line" />

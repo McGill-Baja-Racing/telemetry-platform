@@ -4,6 +4,7 @@ import { parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { client } from "../../api.ts";
 import { loadedRange, type Range } from "../chart/view.ts";
+import { hasDriven } from "./run.ts";
 
 const runApi = client.api.recordings[":id"];
 
@@ -33,7 +34,9 @@ export function useRun(id: MaybeRefOrGetter<string | undefined>) {
     queryFn: () => parseResponse(runApi.track.$get({ param: param.value })),
     enabled: picked,
   });
-  const hasTrack = computed(() => (track.data.value?.time.length ?? 0) > 1);
+  const hasTrack = computed(() => track.data.value !== undefined && hasDriven(track.data.value));
+  /** Metres, and none for a parked car: its wandering fixes add up to hundreds of them. */
+  const distance = computed(() => (hasTrack.value ? track.data.value?.distance.at(-1) : undefined));
 
   /** Kept from one run to the next: runs of the same test day share it. */
   const startLine = useLocalStorage<{ lat: number; lon: number } | null>("start-line", null, {
@@ -49,7 +52,7 @@ export function useRun(id: MaybeRefOrGetter<string | undefined>) {
     enabled: computed(() => picked.value && startLine.value !== null && hasTrack.value),
   });
 
-  return { param, run, track, hasTrack, startLine, laps };
+  return { param, run, track, hasTrack, distance, startLine, laps };
 }
 
 /** About one point per pixel of `width`, in steps, so that resizing the window rarely reloads. */

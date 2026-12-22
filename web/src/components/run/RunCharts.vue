@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { Signal } from "../../signals.ts";
 import type { ChartSettings } from "../chart/types.ts";
+import { indexAt } from "../chart/view.ts";
 import RunChart from "./RunChart.vue";
 import RunSignals from "./RunSignals.vue";
 import { type Highlight, momentsOf, type Samples } from "./run.ts";
@@ -10,11 +11,13 @@ import { type Highlight, momentsOf, type Samples } from "./run.ts";
  * The view's signals beside a chart for each group of them, with the highlighted moments shaded.
  * The default slot goes above the charts.
  */
-const { groups, samples, highlight } = defineProps<{
+const { groups, samples, highlight, cursor } = defineProps<{
   runId: string;
   groups: Map<string, Signal[]>;
   samples?: Samples;
   highlight: Highlight | null;
+  /** Seconds from the start of the run. */
+  cursor: number;
 }>();
 /** The view's name, the names of its signals, and how it draws each chart, by title. */
 const view = defineModel<string>("view", { required: true });
@@ -71,13 +74,14 @@ const charts = computed(() => {
         :time="samples?.time ?? []"
         :series="chart.series"
         :marks
+        :at="samples && indexAt(samples.time, cursor)"
         :reference="highlight && chart.names.includes(highlight.signal) ? highlight.value : undefined"
         :settings="settings[chart.title] ?? {}"
         @update:settings="settings = { ...settings, [chart.title]: $event }"
         @remove="shown = shown.filter((name) => !chart.names.includes(name))"
         @cursor="emit('cursor', $event)"
       />
-      <p v-if="charts.length === 0" class="text-faint">Pick signals to chart.</p>
+      <p v-if="charts.length === 0" class="text-faint">Pick signals to chart</p>
     </div>
   </div>
 </template>

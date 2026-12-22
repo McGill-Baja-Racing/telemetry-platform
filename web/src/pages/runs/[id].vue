@@ -32,13 +32,13 @@ import { useRunViews } from "../../components/run/views.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiTabs from "../../components/ui/UiTabs.vue";
-import { testDay } from "../../format.ts";
+import { formatValue, testDay } from "../../format.ts";
 import { chartableSignals } from "../../signals.ts";
 
 const route = useRoute("/runs/[id]");
 const router = useRouter();
 const loaded = useRun(() => route.params.id);
-const { param, hasTrack, startLine } = loaded;
+const { param, hasTrack, distance, startLine } = loaded;
 const { data: run } = loaded.run;
 const { data: track } = loaded.track;
 const { data: lapResult } = loaded.laps;
@@ -108,7 +108,7 @@ const laps = computed<Lap[]>(() => lapResult.value?.laps ?? []);
 const best = computed(() => bestLap(laps.value));
 
 const meta = computed(() =>
-  run.value ? runFacts(run.value, track.value?.distance.at(-1), laps.value) : [],
+  run.value ? runFacts(run.value, distance.value, laps.value) : [],
 );
 
 function distanceAt(seconds: number) {
@@ -120,7 +120,7 @@ function distanceAt(seconds: number) {
 const where = computed(() => {
   const at = cursor.value;
   const index = lapAt(laps.value, at);
-  if (index < 0) return `${(distanceAt(at) / 1000).toFixed(2)} km into the run`;
+  if (index < 0) return `${formatValue(distanceAt(at) / 1000, 2)} km into the run`;
   return `${Math.round(distanceAt(at) - distanceAt(laps.value[index].start))} m into lap ${index + 1}`;
 });
 
@@ -178,6 +178,7 @@ function onCursor(index: number | null) {
             :groups
             :samples
             :highlight
+            :cursor
             @cursor="onCursor"
           >
             <RunRangeBar :laps :duration :overview />
@@ -188,7 +189,7 @@ function onCursor(index: number | null) {
             <template v-if="track && hasTrack">
               <TrackMap :track :range="chartView.view.value" :cursor :gate="lapResult?.gate ?? null" @pick="startLine = $event" />
               <p class="text-sm text-faint">
-                {{ lapResult?.gate ? where : "Click the track to set the start line." }}
+                {{ lapResult?.gate ? where : "Click the track to set the start line" }}
               </p>
             </template>
           </aside>

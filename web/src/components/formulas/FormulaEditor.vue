@@ -1,15 +1,19 @@
 <script setup lang="ts">
+import { Plus } from "@lucide/vue";
 import { refDebounced } from "@vueuse/core";
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import { useFailure } from "../../api.ts";
 import { teamNamed, teamOptions } from "../../navigation.ts";
 import type { Signal } from "../../signals.ts";
 import LineChart from "../chart/LineChart.vue";
 import { useChartView } from "../chart/useChartView.ts";
 import { useRunViews } from "../run/views.ts";
+import type { MenuItem } from "../ui/types.ts";
+import UiButton from "../ui/UiButton.vue";
 import UiDialog from "../ui/UiDialog.vue";
 import UiFormActions from "../ui/UiFormActions.vue";
 import UiFormRow from "../ui/UiFormRow.vue";
+import UiMenu from "../ui/UiMenu.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import {
@@ -51,19 +55,41 @@ watch(open, (opening) => {
   draft.value = draftOf(formula);
 });
 
-/** Inserts `text` where the caret is, and puts the caret at its first gap, such as inside `abs()`. */
 const input = useTemplateRef("input");
-async function insert(text: string) {
-  const field = input.value;
-  const expression = draft.value.expression;
-  const [start, end] = field ? [field.selectionStart, field.selectionEnd] : [expression.length, expression.length];
+/** Set by an insertion until its menu has closed, since a closing menu moves the focus. */
+let caret: number | undefined;
+
+/** Inserts `text` at the caret, which then goes to its first gap, such as inside `abs()`. */
+function insert(text: string) {
+  const { expression } = draft.value;
+  const { selectionStart: start, selectionEnd: end } = input.value as HTMLTextAreaElement;
   draft.value.expression = expression.slice(0, start) + text + expression.slice(end);
   const gap = text.search(/\(\)|\(,/);
-  const caret = start + (gap < 0 ? text.length : gap + 1);
-  await nextTick();
-  field?.focus();
-  field?.setSelectionRange(caret, caret);
+  caret = start + (gap < 0 ? text.length : gap + 1);
 }
+
+function backToFormula(event: Event) {
+  if (caret === undefined) return;
+  event.preventDefault();
+  input.value?.focus();
+  input.value?.setSelectionRange(caret, caret);
+  caret = undefined;
+}
+
+const inserts = computed<{ label: string; items: MenuItem[] }[]>(() => [
+  {
+    label: "Signal",
+    items: signals.map(({ label, name }) => ({ label, hint: name, select: () => insert(name) })),
+  },
+  {
+    label: "Function",
+    items: formulaFunctions.map(({ call, help, insert: text }) => ({
+      label: call,
+      hint: help,
+      select: () => insert(text),
+    })),
+  },
+]);
 
 const chartView = useChartView();
 const typed = refDebounced(computed(() => draft.value.expression), 400);
@@ -76,6 +102,15 @@ const color = computed(() => teamNamed(draft.value.team)?.color ?? "info");
 const series = computed(() => {
   const values = preview.data.value?.values;
   return values ? [{ label: draft.value.name || "Formula", color: color.value, values }] : [];
+});
+
+/** Why there is no preview to show. */
+const missing = computed(() => {
+  if (!draft.value.expression.trim()) return "Type a formula to see it on this run";
+  if (previewError.value) return "No preview";
+  if (!preview.data.value) return "Calculating…";
+  if (preview.data.value.time.length === 0) return "These signals have no samples in this run";
+  return undefined;
 });
 
 const error = useFailure(save.error, remove.error);
@@ -93,8 +128,6 @@ function submit() {
 }
 
 const formulaId = useId();
-/** The buttons that insert a signal or a function. */
-const chip = "inline-flex h-6.5 cursor-pointer items-center rounded-full px-2.5 text-muted inset-ring inset-ring-line-strong transition hover:bg-hover hover:text-fg active:scale-97 pointer-coarse:h-9";
 </script>
 
 <template>
@@ -107,10 +140,12 @@ const chip = "inline-flex h-6.5 cursor-pointer items-center rounded-full px-2.5 
         <UiFormRow label="Unit" class="sm:col-span-1">
           <UiTextField v-model="draft.units" placeholder="mm/s" />
         </UiFormRow>
-        <UiSelect v-model="draft.team" label="Team" :options="teamOptions" class="self-end sm:col-span-2" />
+        <UiFormRow label="Team" class="sm:col-span-2">
+          <UiSelect v-model="draft.team" :options="teamOptions" />
+        </UiFormRow>
       </div>
 
-      <div class="grid grid-cols-1 gap-2">
+      <div class="grid grid-cols-1 gap-1.5">
         <label :for="formulaId" class="text-sm font-medium text-muted">Formula</label>
         <textarea
           :id="formulaId"
@@ -119,44 +154,23 @@ const chip = "inline-flex h-6.5 cursor-pointer items-center rounded-full px-2.5 
           rows="2"
           spellcheck="false"
           placeholder="engine_rpm / bearing_rpm"
-          class="min-h-16 resize-y rounded-md bg-hover px-2.75 py-2 font-mono text-sm outline-none placeholder:text-faint focus-visible:bg-selected focus-visible:inset-ring focus-visible:inset-ring-line-strong pointer-coarse:text-lg"
+          class="field-sizing-content min-h-16 resize-none rounded-md bg-hover px-2.75 py-2 font-mono text-sm outline-none placeholder:text-faint focus-visible:bg-selected focus-visible:inset-ring focus-visible:inset-ring-line-strong pointer-coarse:text-lg"
           @keydown.enter.exact.prevent="submit"
         />
-        <div class="flex flex-wrap gap-1.5">
-          <button
-            v-for="signal in signals"
-            :key="signal.name"
-            type="button"
-            :title="signal.name"
-            :class="[chip, 'gap-1.5 text-sm']"
-            @click="insert(signal.name)"
-          >
-            <span class="size-2 rounded-xs" :style="{ background: `var(--color-${signal.color})` }" />{{ signal.label }}
-          </button>
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          <button
-            v-for="fn in formulaFunctions"
-            :key="fn.name"
-            type="button"
-            :title="fn.help"
-            :class="[chip, 'font-mono text-xs']"
-            @click="insert(fn.insert)"
-          >
-            {{ fn.name }}
-          </button>
+        <div class="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+          <UiMenu v-for="menu in inserts" :key="menu.label" :items="menu.items" align="start" @closed="backToFormula">
+            <UiButton variant="quiet" size="sm"><Plus />{{ menu.label }}</UiButton>
+          </UiMenu>
+          <p v-if="previewError" role="alert" class="min-w-48 flex-1 text-sm text-crit sm:text-right">
+            {{ previewError }}
+          </p>
         </div>
       </div>
 
-      <div class="grid min-h-48 grid-cols-1 content-start rounded-lg bg-raised px-4 pt-3 pb-2">
-        <p v-if="previewError" role="alert" class="py-2 text-crit">{{ previewError }}</p>
-        <p v-else-if="!draft.expression.trim()" class="py-2 text-faint">Type a formula to see it on this run.</p>
-        <p v-else-if="preview.data.value?.time.length === 0" class="py-2 text-faint">
-          These signals have no samples in this run.
-        </p>
-        <p v-else-if="!preview.data.value" class="py-2 text-faint">Calculating…</p>
+      <div class="grid min-h-50 grid-cols-1 rounded-lg bg-raised px-4 pt-3 pb-2">
+        <p v-if="missing" class="place-self-center text-center text-faint">{{ missing }}</p>
         <LineChart
-          v-else
+          v-else-if="preview.data.value"
           :class="{ 'opacity-50': preview.isPlaceholderData.value || typed !== draft.expression }"
           :title="draft.name || 'Preview'"
           :unit="draft.units"

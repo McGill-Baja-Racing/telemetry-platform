@@ -165,7 +165,7 @@ function importFiles(input: HTMLInputElement) {
         <UiButton size="sm" @click="refetch()">Try again</UiButton>
       </UiIssue>
       <p v-else-if="!recordings" class="text-faint">Loading the runs…</p>
-      <p v-else-if="recordings.length === 0" class="text-faint">No runs yet.</p>
+      <p v-else-if="recordings.length === 0" class="text-faint">No runs yet</p>
       <p v-else-if="runs.length === 0" class="text-faint">
         {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}.
         <button type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: {} })">

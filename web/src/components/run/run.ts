@@ -1,4 +1,4 @@
-import { formatClock, momentFormat } from "../../format.ts";
+import { formatClock, formatValue, momentFormat } from "../../format.ts";
 import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
 
 /** Seconds from the start of the run, and metres driven. */
@@ -36,6 +36,27 @@ export function momentsOf({ time, values }: Samples, { signal, above, value }: H
     }
   });
   return moments;
+}
+
+type Fixes = { lat: number[]; lon: number[] };
+
+/** Where a track lies, in degrees: `shrink` turns longitude into degrees of latitude. */
+export function trackExtent({ lat, lon }: Fixes) {
+  // Not Math.min(...lat): a long run has more fixes than a call takes arguments.
+  const min = (list: number[]) => list.reduce((a, b) => Math.min(a, b));
+  const max = (list: number[]) => list.reduce((a, b) => Math.max(a, b));
+  const [south, north, west] = [min(lat), max(lat), min(lon)];
+  const shrink = Math.cos((((south + north) / 2) * Math.PI) / 180);
+  return { south, north, west, shrink, size: Math.max((max(lon) - west) * shrink, north - south) };
+}
+
+const METRES_PER_DEGREE = 111_195;
+/** A parked car's fixes wander by metres, and the team's shortest real run spans 34 m. */
+const MIN_TRACK_METRES = 20;
+
+/** Whether the car drove, and so has a track to show. */
+export function hasDriven(track: Fixes) {
+  return track.lat.length > 1 && trackExtent(track).size * METRES_PER_DEGREE > MIN_TRACK_METRES;
 }
 
 /** The index of the lap that `seconds` falls in, or -1. */
@@ -91,7 +112,8 @@ export function runFacts(run: Recording, distance: number | undefined, laps: Lap
     { label: "Started", value: formatStarted(run) },
     { label: "Duration", value: formatClock(durationOf(run), false) },
   ];
-  if (distance) facts.push({ label: "Distance", value: (distance / 1000).toFixed(1), unit: "km" });
+  if (distance)
+    facts.push({ label: "Distance", value: formatValue(distance / 1000, 1), unit: "km" });
   const best = bestLap(laps);
   if (best) {
     facts.push({

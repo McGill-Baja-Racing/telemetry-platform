@@ -19,7 +19,7 @@ export function pairLog<File extends { name: string }>(files: File[]) {
   const bins = files.filter((file) => /\.bin$/i.test(file.name));
   const utcs = files.filter((file) => /\.utc$/i.test(file.name));
   if (bins.length !== 1 || utcs.length > 1 || files.length !== bins.length + utcs.length) {
-    return "Pick one .bin log, and its .utc file if it has one.";
+    return "Pick one .bin log, and its .utc file if it has one";
   }
   const [bin, utc] = [bins[0], utcs[0]];
   const companions = [`${bin.name}.utc`, bin.name.replace(/\.bin$/i, ".utc")];
@@ -58,13 +58,13 @@ export function useLogImport(onImported: (id: number) => void) {
     };
     xhr.onload = () => {
       if (xhr.status !== 200)
-        return fail(xhr.response?.error ?? `The server answered ${xhr.status}.`);
+        return fail(xhr.response?.error ?? `The server answered ${xhr.status}`);
       const { id, isNew }: Imported = xhr.response;
       state.value = { step: "done", name, id, isNew };
       queryClient.invalidateQueries({ queryKey: ["recordings"] });
       onImported(id);
     };
-    xhr.onerror = () => fail("The server could not be reached.");
+    xhr.onerror = () => fail("The server could not be reached");
     xhr.onabort = () => {
       state.value = null;
     };

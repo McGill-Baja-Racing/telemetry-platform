@@ -12,6 +12,7 @@ import CompareRun from "../components/compare/CompareRun.vue";
 import { useLap } from "../components/compare/useLap.ts";
 import { listParam, pointsFor, useRecordings } from "../components/run/queries.ts";
 import { runLabel } from "../components/run/run.ts";
+import TrackMap from "../components/run/TrackMap.vue";
 import UiButton from "../components/ui/UiButton.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
@@ -85,15 +86,21 @@ function show(name: string, on: boolean) {
   shownNames.value = on ? [...shownNames.value, name] : shownNames.value.filter((n) => n !== name);
 }
 
-const labels = computed(() => sides.map((side) => `Lap ${side.number}`) as [string, string]);
-const title = computed(() => {
-  const [a, b] = sides.map((side) => side.run?.name);
-  if (!a || !b) return "Compare laps";
-  if (first.id !== second.id) return `${a} against ${b}`;
-  return first.number && second.number ? `Lap ${first.number} against lap ${second.number}` : a;
+const labels = computed((): [string, string] => {
+  const [a, b] = sides.map((side) => `Lap ${side.number}`);
+  return a === b ? [`${a}, first`, `${b}, second`] : [a, b];
 });
+const title = computed(() =>
+  first.number && second.number
+    ? `Lap ${first.number} against lap ${second.number}`
+    : "Compare laps",
+);
 
-const comparable = computed(() => sides.every((side) => side.id && !side.problem));
+/** The start line is set on this track, since there are no laps without it. */
+const unlined = computed(() => sides.find((side) => side.unlined)?.unlined);
+const comparable = computed(
+  () => !unlined.value && sides.every((side) => side.id && !side.problem),
+);
 const laps = computed(() => {
   const [a, b] = sides.map((side) => side.data);
   return a && b ? ([a, b] as const) : undefined;
@@ -119,7 +126,7 @@ const { location } = window;
 
 <template>
   <UiPage :title :parents="[{ label: 'Runs', to: '/runs' }]">
-    <template #actions>
+    <template v-if="comparable" #actions>
       <span class="text-faint">Align by</span>
       <UiSegmented
         v-model="axis"
@@ -183,6 +190,10 @@ const { location } = window;
         </UiSection>
       </div>
     </section>
-    <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare their laps.</p>
+    <UiSection v-else-if="unlined" title="Set the start line" class="max-w-160">
+      <p class="text-faint">Click the track where a lap starts</p>
+      <TrackMap :track="unlined" :range="null" :cursor="null" :gate="null" @pick="first.startLine = $event" />
+    </UiSection>
+    <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare their laps</p>
   </UiPage>
 </template>

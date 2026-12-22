@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
 import { indexAt } from "../chart/view.ts";
+import { trackExtent } from "./run.ts";
 
 type Point = { lat: number; lon: number };
 
@@ -21,16 +22,12 @@ const svg = useTemplateRef("svg");
 const WIDTH = 1000;
 const PAD = 40;
 
-/** Degrees to map units: longitude shrinks with the cosine of the latitude. */
+/** Degrees to map units. */
 const frame = computed(() => {
-  const { lat, lon } = track;
-  // Not Math.min(...lat): a long run has more fixes than a call takes arguments.
-  const [south, north] = [lat.reduce((a, b) => Math.min(a, b)), lat.reduce((a, b) => Math.max(a, b))];
-  const [west, east] = [lon.reduce((a, b) => Math.min(a, b)), lon.reduce((a, b) => Math.max(a, b))];
-  const shrink = Math.cos((((south + north) / 2) * Math.PI) / 180);
-  const scale = (WIDTH - 2 * PAD) / Math.max((east - west) * shrink, north - south, 1e-6);
+  const { south, north, west, shrink, size } = trackExtent(track);
+  const scale = (WIDTH - 2 * PAD) / size;
   const height = Math.min(Math.max((north - south) * scale + 2 * PAD, 300), 1400);
-  return { south, north, west, shrink, scale, height };
+  return { north, west, shrink, scale, height };
 });
 
 function toMap(lat: number, lon: number) {

@@ -24,6 +24,6 @@ test("refuses anything else", () => {
     files("a.bin", "a.csv"),
     files(),
   ]) {
-    expect(pairLog(picked)).toBe("Pick one .bin log, and its .utc file if it has one.");
+    expect(pairLog(picked)).toBe("Pick one .bin log, and its .utc file if it has one");
   }
 });

@@ -94,6 +94,7 @@ function clear() {
   <div class="flex flex-wrap items-center gap-2">
     <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options class="w-full sm:w-60" />
     <UiSegmented
+      v-if="picked"
       v-model="direction"
       label="Above or below"
       :options="[
@@ -101,10 +102,10 @@ function clear() {
         { label: 'Below', value: 'below' },
       ]"
     />
-    <div class="flex items-center gap-2">
+    <div v-if="picked" class="flex items-center gap-2">
       <UiTextField v-model="value" type="number" label="Value" placeholder="Value" class="w-28" />
-      <span v-if="picked" class="text-sm text-faint">{{ picked.unit }}</span>
-      <UiIconButton v-if="name" label="Clear the highlight" size="sm" @click="clear">
+      <span class="text-sm text-faint">{{ picked.unit }}</span>
+      <UiIconButton label="Clear the highlight" size="sm" @click="clear">
         <X />
       </UiIconButton>
     </div>

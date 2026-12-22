@@ -13,17 +13,14 @@ function pickLap(laps: Lap[], number: number | undefined, taken: Lap | undefined
 /** Why a run has no lap to compare. */
 function whyNoLap(loaded: ReturnType<typeof useRun>, lap: Lap | undefined, number?: number) {
   if (loaded.track.data.value && !loaded.hasTrack.value) {
-    return "This run has no GPS track, so it has no laps.";
-  }
-  if (loaded.hasTrack.value && loaded.startLine.value === null) {
-    return "No start line yet: set one on a run's map.";
+    return "No GPS track of the car moving, so no laps";
   }
   const found = loaded.laps.data.value;
   if (!found || lap) return undefined;
-  if (!found.gate) return "The start line is not on this run's track.";
+  if (!found.gate) return "The start line is not on this run's track";
   return found.laps.length === 0
-    ? "No full lap from the start line."
-    : `This run has no lap ${number}.`;
+    ? "No full lap from the start line"
+    : `This run has no lap ${number}`;
 }
 
 /**
@@ -64,7 +61,7 @@ export function useLap(options: {
   );
   const problem = computed(() =>
     failed.value
-      ? "This run could not be loaded."
+      ? "This run could not be loaded"
       : whyNoLap(loaded, lap.value, toValue(options.number)),
   );
 
@@ -72,6 +69,12 @@ export function useLap(options: {
     const track = loaded.track.data.value;
     const lapSamples = samples.data.value;
     return lap.value && track && lapSamples && { lap: lap.value, track, samples: lapSamples };
+  });
+
+  /** The run's track, while the start line is not on it. */
+  const unlined = computed(() => {
+    const missing = loaded.startLine.value === null || loaded.laps.data.value?.gate === null;
+    return loaded.hasTrack.value && missing ? loaded.track.data.value : undefined;
   });
 
   return {
@@ -83,5 +86,7 @@ export function useLap(options: {
     stats: computed(() => stats.data.value),
     data,
     problem,
+    unlined,
+    startLine: loaded.startLine,
   };
 }

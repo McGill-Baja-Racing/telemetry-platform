@@ -53,6 +53,6 @@ const rows = computed(() =>
     </UiTable>
   </div>
   <p v-else class="text-faint">
-    {{ hasTrack ? "Click the track on the Charts tab to set the start line." : "This run has no GPS track." }}
+    {{ hasTrack ? "Click the track on the Charts tab to set the start line" : "No GPS track of the car moving, so no laps" }}
   </p>
 </template>

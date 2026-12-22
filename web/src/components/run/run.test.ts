@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bestLap, lapAt, lapOf, momentsOf, partLabel, runFacts } from "./run.ts";
+import { bestLap, hasDriven, lapAt, lapOf, momentsOf, partLabel, runFacts } from "./run.ts";
 
 test("finds the lap of a moment and the fastest lap", () => {
   const laps = [
@@ -61,4 +61,12 @@ test("names a part of a run by its lap when it is a whole one", () => {
   expect(partLabel(laps, [5, 25])).toBe("Lap 1");
   expect(partLabel(laps, [6, 25])).toBe("0:06 to 0:25");
   expect(partLabel([], [1780.4, 1983])).toBe("29:40 to 33:03");
+});
+
+test("draws no track for a car that stayed in place, or without two fixes", () => {
+  const lat = [45.5, 45.50001, 45.49999];
+  expect(hasDriven({ lat, lon: [-73.4, -73.40008, -73.4] })).toBe(false);
+  expect(hasDriven({ lat, lon: [-73.4, -73.4004, -73.4] })).toBe(true);
+  expect(hasDriven({ lat: [45.5], lon: [-73.4] })).toBe(false);
+  expect(hasDriven({ lat: [], lon: [] })).toBe(false);
 });

@@ -15,16 +15,16 @@ const { run } = defineProps<{
 }>();
 
 const loaded = useRun(() => String(run.id));
-const { hasTrack, startLine } = loaded;
+const { hasTrack, distance, startLine } = loaded;
 const { data: track, isError: trackFailed } = loaded.track;
 const laps = computed<Lap[]>(() => loaded.laps.data.value?.laps ?? []);
 const gate = computed(() => loaded.laps.data.value?.gate ?? null);
-const facts = computed(() => runFacts(run, track.value?.distance.at(-1), laps.value));
+const facts = computed(() => runFacts(run, distance.value, laps.value));
 const { data: formats } = useFormats();
 const downloads = computed(() => [allSignals, ...(formats.value ?? [])].slice(0, 3));
 const trackState = computed(() => {
   if (trackFailed.value) return "The track could not be loaded";
-  return track.value ? "No GPS track" : "Loading the track";
+  return track.value ? "No GPS track of the car moving" : "Loading the track";
 });
 </script>
 
@@ -36,7 +36,7 @@ const trackState = computed(() => {
     </div>
     <RunName :run tag="h2" />
     <UiKeyValues :items="facts" />
-    <p v-if="hasTrack && !gate" class="text-sm text-faint">Click the track to set the start line.</p>
+    <p v-if="hasTrack && !gate" class="text-sm text-faint">Click the track to set the start line</p>
     <UiButton variant="primary" :to="`/runs/${run.id}`" class="justify-center">Open run</UiButton>
     <div class="grid gap-0.5">
       <span class="pb-1 text-sm text-faint">Download</span>
