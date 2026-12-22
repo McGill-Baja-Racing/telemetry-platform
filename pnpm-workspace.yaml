@@ -1,6 +1,8 @@
 packages:
   - server
   - web
+# Scripts set variables the same way on Windows.
+shellEmulator: true
 allowBuilds:
   esbuild: true
   vue-demi: true
