@@ -6,6 +6,8 @@ import { signalLabel } from "../../signals.ts";
 
 const api = client.api.exports;
 const formatsKey = ["export-formats"];
+/** Its file name has the run's name, and its rows the format's columns. */
+export const previewKey = ["csv-preview"];
 
 export type Format = InferResponseType<typeof api.formats.$get>[number];
 export type Draft = InferRequestType<typeof api.formats.$post>["json"] & { id?: number };
@@ -31,7 +33,10 @@ export function useSaveFormat() {
           ? api.formats.$post({ json })
           : api.formats[":id"].$put({ param: { id: String(id) }, json }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: formatsKey }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: previewKey });
+      return queryClient.invalidateQueries({ queryKey: formatsKey });
+    },
   });
 }
 
@@ -104,7 +109,7 @@ async function firstLines(path: string, count: number, signal: AbortSignal) {
 /** The file name, heading and first rows of the CSV at `path`, exactly as it downloads. */
 export function useCsvPreview(path: MaybeRefOrGetter<string | undefined>) {
   return useQuery({
-    queryKey: ["csv-preview", path],
+    queryKey: [...previewKey, path],
     queryFn: ({ signal }) => firstLines(toValue(path) as string, 13, signal),
     enabled: computed(() => toValue(path) !== undefined),
     placeholderData: keepPreviousData,

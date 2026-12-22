@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { parseResponse } from "hono/client";
 import { nextTick, ref, useTemplateRef } from "vue";
 import { client, errorText } from "../../api.ts";
+import { previewKey } from "../export/formats.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 
 /**
@@ -26,8 +27,8 @@ const { mutate, error, isPending, reset } = useMutation({
     ),
   // The runs are read again before the field closes, so the old name never shows in between.
   onSuccess: async () => {
-    const keys = ["recordings", "recording"];
-    await Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+    const keys = [["recordings"], ["recording"], previewKey];
+    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     close();
   },
 });

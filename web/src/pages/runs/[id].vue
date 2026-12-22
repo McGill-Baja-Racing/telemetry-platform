@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { useClipboard, useElementSize } from "@vueuse/core";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useFailure } from "../../api.ts";
 import { provideChartView } from "../../components/chart/useChartView.ts";
 import { indexAt } from "../../components/chart/view.ts";
 import {
@@ -89,7 +90,14 @@ watch(chartView.view, (shown) => {
 const parked = computed(() => track.value !== undefined && !hasTrack.value);
 const charts = useTemplateRef("charts");
 const { width } = useElementSize(() => charts.value?.$el);
-const { data: samples } = useSamples({ param, names: loadedNames, range, width, duration });
+const { data: samples, error } = useSamples({
+  param,
+  names: loadedNames,
+  range,
+  width,
+  duration,
+});
+const failure = useFailure(error);
 
 /** The whole run's speed, or its first signal, for the strip above the charts. */
 const overviewSignal = computed(
@@ -194,6 +202,7 @@ function onCursor(index: number | null) {
             @cursor="onCursor"
           >
             <RunRangeBar :laps :duration :overview />
+            <p v-if="failure" role="alert" class="text-crit">{{ failure }}</p>
           </RunCharts>
           <aside class="grid grid-cols-1 gap-4" :class="{ '@4xl:sticky @4xl:top-4 @4xl:w-80 @4xl:flex-none': !parked }">
             <template v-if="track && hasTrack">
