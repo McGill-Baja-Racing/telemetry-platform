@@ -10,15 +10,19 @@ export function formatClock(seconds: number, milliseconds = true) {
   return milliseconds ? `${minutes}:${secs}.${rest}` : `${minutes}:${secs}`;
 }
 
-/** A measured value with `digits` decimals, or a dash when there is none. */
+/** A measured value with `digits` decimals, such as "2,823" or "42.6", or a dash without one. */
 export function formatValue(value: number | null | undefined, digits: number) {
-  return value === null || value === undefined ? "–" : value.toFixed(digits);
+  if (value === null || value === undefined) return "–";
+  return value.toLocaleString(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 }
 
 /** A difference with its sign, such as "+1.2" or "−0.30", and no sign when it rounds to zero. */
 export function formatChange(value: number, digits: number) {
-  const size = Math.abs(value).toFixed(digits);
-  if (Number(size) === 0) return size;
+  const size = formatValue(Math.abs(value), digits);
+  if (size === formatValue(0, digits)) return size;
   return `${value > 0 ? "+" : "−"}${size}`;
 }
 
@@ -36,6 +40,12 @@ export function isDay(value: unknown): value is string {
 }
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+/** A moment, or a range of them with `formatRange`, such as "Nov 8, 2026, 2:31 PM". */
+export const momentFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 /** A day or a range of days, such as "Nov 8, 2026" or "Nov 1 – 8, 2026". */
 export function formatDays([from, to]: [string, string]) {

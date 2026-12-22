@@ -6,6 +6,7 @@ const {
   variant = "default",
   size = "md",
   to,
+  href,
   shortcut,
 } = defineProps<{
   /**
@@ -17,6 +18,8 @@ const {
   size?: "sm" | "md" | "lg";
   /** Makes the button a link to this route. */
   to?: RouteLocationRaw;
+  /** Makes the button download this file. */
+  href?: string;
   /** The key that triggers it, shown inside the button. */
   shortcut?: string;
 }>();
@@ -37,9 +40,11 @@ const sizes = {
 
 <template>
   <component
-    :is="to ? RouterLink : 'button'"
+    :is="to ? RouterLink : href ? 'a' : 'button'"
     :to
-    :type="to ? undefined : 'button'"
+    :href
+    :download="href ? '' : undefined"
+    :type="to || href ? undefined : 'button'"
     class="inline-flex cursor-pointer items-center gap-1.75 font-medium whitespace-nowrap transition not-disabled:active:scale-97 disabled:cursor-default disabled:opacity-50 [&_.lucide]:size-3.75"
     :class="[variants[variant], sizes[size]]"
   >

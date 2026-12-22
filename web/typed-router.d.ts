@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/export': RouteRecordInfo<
+      '/export',
+      '/export',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/runs/': RouteRecordInfo<
       '/runs/',
       '/runs',
@@ -83,6 +90,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/design-system.vue': {
       routes:
         | '/design-system'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/export.vue': {
+      routes:
+        | '/export'
       views:
         | never
       pathParamNames:

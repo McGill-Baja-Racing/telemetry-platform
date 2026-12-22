@@ -10,7 +10,9 @@ import CompareCharts from "../components/compare/CompareCharts.vue";
 import CompareResults from "../components/compare/CompareResults.vue";
 import CompareRun from "../components/compare/CompareRun.vue";
 import { useLap } from "../components/compare/useLap.ts";
-import { pointsFor, useRecordings } from "../components/run/queries.ts";
+import { listParam, pointsFor, useRecordings } from "../components/run/queries.ts";
+import { runLabel } from "../components/run/run.ts";
+import TrackMap from "../components/run/TrackMap.vue";
 import UiButton from "../components/ui/UiButton.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
@@ -22,11 +24,8 @@ const route = useRoute("/compare");
 const router = useRouter();
 
 /** `?runs=20,21&laps=6,5`, laps counted from 1. A run without a lap shows its best one. */
-function listOf(value: unknown) {
-  return typeof value === "string" ? value.split(",") : [];
-}
-const ids = computed(() => listOf(route.query.runs).map((id) => id || undefined));
-const numbers = computed(() => listOf(route.query.laps).map((n) => Number(n) || undefined));
+const ids = computed(() => listParam(route.query.runs).map((id) => id || undefined));
+const numbers = computed(() => listParam(route.query.laps).map((n) => Number(n) || undefined));
 
 const axis = ref<Axis>("distance");
 /** Kept from one comparison to the next. */
@@ -66,15 +65,11 @@ function change(side: number, run: string | undefined, lap?: number) {
 }
 
 const { data: recordings } = useRecordings();
-const started = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 /** Only runs with GPS time can have laps. */
 const runOptions = computed(() =>
   (recordings.value ?? [])
     .filter((run) => run.gpsTime)
-    .map((run) => ({
-      label: `${run.name}, ${started.format(Date.parse(run.startedAt))}`,
-      value: String(run.id),
-    })),
+    .map((run) => ({ label: runLabel(run), value: String(run.id) })),
 );
 
 /** The signals both runs have. */
@@ -91,15 +86,21 @@ function show(name: string, on: boolean) {
   shownNames.value = on ? [...shownNames.value, name] : shownNames.value.filter((n) => n !== name);
 }
 
-const labels = computed(() => sides.map((side) => `Lap ${side.number}`) as [string, string]);
-const title = computed(() => {
-  const [a, b] = sides.map((side) => side.run?.name);
-  if (!a || !b) return "Compare laps";
-  if (first.id !== second.id) return `${a} against ${b}`;
-  return first.number && second.number ? `Lap ${first.number} against lap ${second.number}` : a;
+const labels = computed((): [string, string] => {
+  const [a, b] = sides.map((side) => `Lap ${side.number}`);
+  return a === b ? [`${a}, first`, `${b}, second`] : [a, b];
 });
+const title = computed(() =>
+  first.number && second.number
+    ? `Lap ${first.number} against lap ${second.number}`
+    : "Compare laps",
+);
 
-const comparable = computed(() => sides.every((side) => side.id && !side.problem));
+/** The start line is set on this track, since there are no laps without it. */
+const unlined = computed(() => sides.find((side) => side.unlined));
+const comparable = computed(
+  () => !unlined.value && sides.every((side) => side.id && !side.problem),
+);
 const laps = computed(() => {
   const [a, b] = sides.map((side) => side.data);
   return a && b ? ([a, b] as const) : undefined;
@@ -125,7 +126,7 @@ const { location } = window;
 
 <template>
   <UiPage :title :parents="[{ label: 'Runs', to: '/runs' }]">
-    <template #actions>
+    <template v-if="comparable" #actions>
       <span class="text-faint">Align by</span>
       <UiSegmented
         v-model="axis"
@@ -140,11 +141,11 @@ const { location } = window;
       </UiButton>
     </template>
 
-    <section class="grid grid-cols-1 border-y border-line sm:grid-cols-2">
+    <section class="grid grid-cols-1 border-y border-line @4xl:grid-cols-2">
       <CompareRun
         v-for="(side, index) in sides"
         :key="index"
-        :class="index === 0 ? 'sm:pr-6' : 'border-line max-sm:border-t sm:border-l sm:pl-6'"
+        :class="index === 0 ? '@4xl:pr-6' : 'border-line @max-4xl:border-t @4xl:border-l @4xl:pl-6'"
         :color="index === 0 ? 'fg' : 'muted'"
         :runs="runOptions"
         :run="side.run"
@@ -157,12 +158,12 @@ const { location } = window;
       />
     </section>
 
-    <section v-if="comparable" class="grid grid-cols-1 gap-12 lg:grid-cols-5 lg:items-start">
-      <div ref="charts" class="min-w-0 lg:col-span-3">
+    <section v-if="comparable" class="grid grid-cols-1 gap-12 @5xl:grid-cols-5 @5xl:items-start">
+      <div ref="charts" class="min-w-0 @5xl:col-span-3">
         <CompareCharts v-if="aligned" :aligned :signals="shown" :labels :axis />
         <p v-else class="text-faint">Loading the laps…</p>
       </div>
-      <div class="grid grid-cols-1 gap-10 lg:col-span-2">
+      <div class="@container grid grid-cols-1 gap-10 @5xl:col-span-2">
         <UiSection title="Results">
           <CompareResults
             v-if="first.lap && second.lap"
@@ -173,7 +174,7 @@ const { location } = window;
           />
         </UiSection>
         <UiSection title="Signals">
-          <div class="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-0.5 @md:grid-cols-2">
             <template v-for="[node, list] in groups" :key="node">
               <UiSignalToggle
                 v-for="signal in list"
@@ -189,6 +190,10 @@ const { location } = window;
         </UiSection>
       </div>
     </section>
-    <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare their laps.</p>
+    <UiSection v-else-if="unlined?.unlined" title="Set the start line" class="max-w-160">
+      <p class="text-faint">Click the track where a lap starts</p>
+      <TrackMap :track="unlined.unlined" @place="unlined.place" />
+    </UiSection>
+    <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare their laps</p>
   </UiPage>
 </template>

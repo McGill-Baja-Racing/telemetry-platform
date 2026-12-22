@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,54 +6,54 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { db, sql } from "../db/index.ts";
 import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
-import { record } from "../master/test-logs.ts";
+import { record, utc } from "../master/test-logs.ts";
 import { importRecording } from "./import.ts";
 import { deleteRecordings } from "./test-recordings.ts";
 
-const BRAKE = 0x0b1;
+const LISTED = 0x122;
 const UNNAMED = 0x123;
 const FIX_MS = Date.parse("2026-11-09T15:00:00.000Z");
 
 let folder: string;
-let path: string;
 const imported: number[] = [];
 
-/** The master saw the brake at 1.0 s and 2.5 s, and an unnamed signal at 0.8 s, when the GPS got its fix. */
+/** A record that is skipped, with a value that makes the content new on every run of the tests. */
+const unique = () => record(LISTED, 0, randomInt(2 ** 31));
+
+/**
+ * The master saw a signal it lists at 1.0 s and 2.5 s, and one it does not at 0.8 s, when the GPS
+ * got its fix.
+ */
+const session = () => [
+  record(LISTED, 1000, 1500),
+  record(UNNAMED, 800, 42),
+  record(LISTED, 2500, 1600),
+  unique(),
+];
+
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "import-test-"));
-  path = join(folder, "log.bin");
-  await writeFile(
-    path,
-    Buffer.concat([record(BRAKE, 1000, 1500), record(UNNAMED, 800, 42), record(BRAKE, 2500, 1600)]),
-  );
 });
 
 afterAll(async () => {
   await deleteRecordings(imported);
-  await sql`delete from signals where can_id = ${BRAKE}`;
+  await sql`delete from signals where can_id in ${sql([LISTED, UNNAMED])}`;
   await sql.end();
   await rm(folder, { recursive: true });
 });
 
-async function importLog(
-  sha256: string,
-  firstUtc: { index: number; utcMs: number } | null,
-  file = path,
-) {
-  const names = new Map([[BRAKE, { name: "test_brake", node: "test_node", units: "psi" }]]);
-  const result = await importRecording({
-    name: "log.bin",
-    path: file,
-    sha256,
-    signals: names,
-    firstUtc,
-  });
+async function importLog(records: Buffer[], companion = utc()) {
+  const path = join(folder, "log");
+  await writeFile(path, Buffer.concat([companion, ...records]));
+  const signals = new Map([[LISTED, { name: "test_listed", node: "test_node", units: "psi" }]]);
+  const utcBytes = companion.length;
+  const result = await importRecording({ name: "log.bin", path, utcBytes, signals });
   imported.push(result.id);
   return result;
 }
 
-test("dates every sample from the GPS fix and names the signals the master listed", async () => {
-  const { id, isNew } = await importLog(randomUUID(), { index: 1, utcMs: FIX_MS });
+test("dates every sample from the GPS fix, and names every signal", async () => {
+  const { id, isNew } = await importLog(session(), utc(0, FIX_MS));
 
   expect(isNew).toBe(true);
   const [recording] = await db.select().from(recordings).where(eq(recordings.id, id));
@@ -70,20 +70,35 @@ test("dates every sample from the GPS fix and names the signals the master liste
     .orderBy(asc(samples.time));
   expect(rows).toEqual([
     { time: new Date(FIX_MS), canId: UNNAMED, value: 42 },
-    { time: new Date(FIX_MS + 200), canId: BRAKE, value: 1500 },
-    { time: new Date(FIX_MS + 1700), canId: BRAKE, value: 1600 },
+    { time: new Date(FIX_MS + 200), canId: LISTED, value: 1500 },
+    { time: new Date(FIX_MS + 1700), canId: LISTED, value: 1600 },
   ]);
   const named = await db
     .select({ canId: signals.canId, name: signals.name })
     .from(signals)
-    .where(inArray(signals.canId, [BRAKE, UNNAMED]));
-  expect(named).toEqual([{ canId: BRAKE, name: "test_brake" }]);
+    .where(inArray(signals.canId, [LISTED, UNNAMED]))
+    .orderBy(signals.canId);
+  expect(named).toEqual([
+    { canId: LISTED, name: "test_listed" },
+    { canId: UNNAMED, name: "unknown_0x123" },
+  ]);
+});
+
+test("keeps a stored name when the master lists none", async () => {
+  await sql`
+    insert into signals values (${UNNAMED}, 'test_named_later', 'test_node', 'raw')
+    on conflict (can_id) do update set name = excluded.name
+  `;
+  await importLog(session());
+
+  const [row] = await db.select().from(signals).where(eq(signals.canId, UNNAMED));
+  expect(row.name).toBe("test_named_later");
 });
 
 test("imports the same content once, and counts from power-on without a GPS fix", async () => {
-  const sha256 = randomUUID();
-  const first = await importLog(sha256, null);
-  expect(await importLog(sha256, null)).toEqual({ id: first.id, isNew: false });
+  const records = session();
+  const first = await importLog(records);
+  expect(await importLog(records)).toEqual({ id: first.id, isNew: false });
 
   const [recording] = await db
     .select({ startedAt: recordings.startedAt, gpsTime: recordings.gpsTime })
@@ -93,15 +108,12 @@ test("imports the same content once, and counts from power-on without a GPS fix"
 });
 
 test("skips records without a master time, which old firmware logged", async () => {
-  const strays = join(folder, "strays.bin");
   const stateReport = record(0x0c1, 0, 1);
   const ecvtFrame = record(0x181, 0xff00_0000, 2);
-  await writeFile(
-    strays,
-    Buffer.concat([stateReport, record(BRAKE, 1000, 1500), ecvtFrame, record(BRAKE, 2500, 1600)]),
+  const { id } = await importLog(
+    [stateReport, record(LISTED, 1000, 1500), ecvtFrame, record(LISTED, 2500, 1600), unique()],
+    utc(0, 0, 0, FIX_MS),
   );
-
-  const { id } = await importLog(randomUUID(), { index: 3, utcMs: FIX_MS }, strays);
 
   const [recording] = await db.select().from(recordings).where(eq(recordings.id, id));
   expect(recording).toMatchObject({

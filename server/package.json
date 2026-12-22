@@ -6,12 +6,12 @@
     ".": "./src/app.ts"
   },
   "scripts": {
-    "dev": "node --watch src/index.ts",
+    "dev": "PORT=6174 node --watch src/index.ts",
     "start": "node src/index.ts",
     "typecheck": "tsc",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "node src/db/migrate.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

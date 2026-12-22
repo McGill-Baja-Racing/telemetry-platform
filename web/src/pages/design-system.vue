@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Download, Ellipsis, Flag, Search, Square } from "@lucide/vue";
+import { Download, Flag, Pencil, Plus, Search, Square } from "@lucide/vue";
 import { ref } from "vue";
 import LineChart from "../components/chart/LineChart.vue";
+import type { ChartSettings } from "../components/chart/types.ts";
+import RunChartOptions from "../components/run/RunChartOptions.vue";
 import CarBarFull from "../components/shell/CarBarFull.vue";
 import CarBarSmall from "../components/shell/CarBarSmall.vue";
 import type { CarState } from "../components/shell/car.ts";
@@ -10,7 +12,9 @@ import UiButton from "../components/ui/UiButton.vue";
 import UiCheckbox from "../components/ui/UiCheckbox.vue";
 import UiChip from "../components/ui/UiChip.vue";
 import UiDateRange from "../components/ui/UiDateRange.vue";
+import UiDialog from "../components/ui/UiDialog.vue";
 import UiFigures from "../components/ui/UiFigures.vue";
+import UiFormActions from "../components/ui/UiFormActions.vue";
 import UiFormRow from "../components/ui/UiFormRow.vue";
 import UiIconButton from "../components/ui/UiIconButton.vue";
 import UiIssue from "../components/ui/UiIssue.vue";
@@ -19,6 +23,7 @@ import UiKeyValues from "../components/ui/UiKeyValues.vue";
 import UiMenu from "../components/ui/UiMenu.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiProgress from "../components/ui/UiProgress.vue";
+import UiRadioList from "../components/ui/UiRadioList.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
@@ -32,7 +37,7 @@ import UiTextField from "../components/ui/UiTextField.vue";
 const colors = [
   { group: "Surfaces", tokens: ["chrome", "screen", "raised", "sunk", "popover"] },
   { group: "Text", tokens: ["fg", "muted", "faint", "ink", "live"] },
-  { group: "Status", tokens: ["ok", "warn", "crit", "info"] },
+  { group: "Status", tokens: ["ok", "warn", "crit", "info", "best"] },
   { group: "Signals", tokens: ["axis-x", "axis-y", "axis-z", "gearbox", "rear-brake"] },
   {
     group: "Teams",
@@ -54,16 +59,17 @@ const days = ref<DayRange | null>(null);
 const mine = ref(true);
 const powertrain = ref(false);
 const ticked = ref(true);
+const format = ref("all");
+const dialog = ref(false);
 const tab = ref("nodes");
 const nodeSort = ref<Sort>({ key: "name", descending: false });
 const shown = ref({ x: true, y: true, z: true, speed: false });
 
 const menu: MenuItem[] = [
-  { label: "Auto Y axis", checked: true, select: () => {} },
-  { label: "Set min and max", checked: false, select: () => {} },
-  "separator",
-  { label: "Remove from the view", select: () => {} },
+  { label: "Engine speed", hint: "engine_rpm", select: () => {} },
+  { label: "GPS speed", hint: "gps_speed", select: () => {} },
 ];
+const chartSettings = ref<ChartSettings>({});
 
 const nodes = [
   { name: "Brake node", id: "Node 1", rate: "100 Hz", tone: "ok" as const, state: "Sending" },
@@ -145,8 +151,9 @@ const speed = [
         <UiButton variant="live" shortcut="M"><Flag />Mark moment</UiButton>
         <UiButton size="sm">Small</UiButton>
         <UiMenu :items="menu">
-          <UiIconButton label="Chart options"><Ellipsis /></UiIconButton>
+          <UiButton variant="quiet"><Plus />Signal</UiButton>
         </UiMenu>
+        <UiIconButton label="Rename"><Pencil /></UiIconButton>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
         <UiSelect
@@ -181,9 +188,27 @@ const speed = [
         <UiKbd>⌘K</UiKbd>
         <UiProgress :value="0.66" label="Download" class="w-32" />
       </div>
-      <UiFormRow label="Name" help="Letters, digits, _ or -, up to 40." class="max-w-80">
+      <UiFormRow label="Name" help="Letters, digits, _ or -, up to 40" class="max-w-80">
         <UiTextField placeholder="endurance_loop" />
       </UiFormRow>
+      <UiRadioList
+        v-model="format"
+        label="Format"
+        class="max-w-120"
+        :options="[
+          { value: 'all', label: 'All signals', detail: 'Every sample of every signal, one per row', aside: 'Built in' },
+          { value: 'power', label: 'Powertrain', detail: '8 columns, a row per Engine speed sample', aside: 'Powertrain' },
+        ]"
+      />
+      <div>
+        <UiButton @click="dialog = true">Open a dialog</UiButton>
+        <UiDialog v-model:open="dialog" title="New formula">
+          <form class="grid gap-5" @submit.prevent="dialog = false">
+            <UiFormRow label="Name"><UiTextField placeholder="CVT ratio" /></UiFormRow>
+            <UiFormActions can-save deletable @cancel="dialog = false" @delete="dialog = false" />
+          </form>
+        </UiDialog>
+      </div>
     </UiSection>
 
     <UiSection title="Status and issues">
@@ -193,8 +218,8 @@ const speed = [
       <div class="divide-y divide-line">
         <UiIssue
           title="Engine node is waiting"
-          effect="No engine speed in this run since 14:41."
-          cause="Usually the spark sensor wire."
+          effect="No engine speed in this run since 14:41"
+          cause="Usually the spark sensor wire"
         >
           <UiButton size="sm">Diagnostics</UiButton>
         </UiIssue>
@@ -262,8 +287,11 @@ const speed = [
             :series="acceleration.filter((_, i) => [shown.x, shown.y, shown.z][i])"
             :digits="2"
             sync="example"
-            :menu
-          />
+            :y-range="chartSettings.y"
+            :smoothing="chartSettings.smoothing"
+          >
+            <template #options><RunChartOptions v-model="chartSettings" :series="acceleration" /></template>
+          </LineChart>
           <LineChart v-if="shown.speed" title="GPS speed" unit="km/h" :time :series="speed" :digits="1" sync="example" />
         </div>
         <div class="lg:w-50">

@@ -26,6 +26,7 @@ const id = inject(fieldId, undefined);
       :type
       :placeholder
       :aria-label="label"
+      :autocomplete="type === 'password' ? 'current-password' : undefined"
       class="w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-faint pointer-coarse:text-lg"
     />
   </div>

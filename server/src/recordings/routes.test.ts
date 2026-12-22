@@ -50,15 +50,6 @@ beforeAll(async () => {
     );
   }
 
-  await sql`
-    insert into signals ${sql([
-      { can_id: ENGINE_RPM, name: "engine_rpm", node: "engine_node_5", units: "rpm" },
-      { can_id: GPS_SPEED, name: "gps_speed", node: "master_gps", units: "km/h" },
-      { can_id: GPS_LATITUDE, name: "gps_latitude", node: "master_gps", units: "deg_e7" },
-      { can_id: GPS_LONGITUDE, name: "gps_longitude", node: "master_gps", units: "deg_e7" },
-    ])}
-    on conflict do nothing
-  `;
   [{ id: recordingId }] = await sql<{ id: number }[]>`
     insert into recordings ${sql({
       name: "test.bin",
@@ -176,23 +167,45 @@ test("returns the GPS track in degrees with the distance driven", async () => {
   expect(distance.at(-1)).toBeCloseTo(4 * 2 * Math.PI * RADIUS_M, -1);
 });
 
-test("counts laps from a start line on the track", async () => {
-  const laps = (point: { lat: number; lon: number }) =>
-    parseResponse(
-      client.api.recordings[":id"].laps.$get({
-        param: { id: String(recordingId) },
-        query: { lat: String(point.lat), lon: String(point.lon) },
-      }),
-    );
+function laps(...lines: { lat: number; lon: number }[]) {
+  return parseResponse(
+    client.api.recordings[":id"].laps.$get({
+      param: { id: String(recordingId) },
+      query: { lines: lines.map(({ lat, lon }) => `${lat},${lon}`).join(";") },
+    }),
+  );
+}
 
+test("counts laps from a start line on the track", async () => {
   const { gate, laps: found } = await laps(onCircle(90));
   expect(gate).toHaveLength(2);
+  const distance = expect.closeTo(314, -1);
   expect(found.slice(0, 2)).toEqual([
-    { start: expect.closeTo(5, 1), end: expect.closeTo(25, 1), distance: expect.closeTo(314, -1) },
-    { start: expect.closeTo(25, 1), end: expect.closeTo(45, 1), distance: expect.closeTo(314, -1) },
+    { start: expect.closeTo(5, 1), end: expect.closeTo(25, 1), distance, splits: [] },
+    { start: expect.closeTo(25, 1), end: expect.closeTo(45, 1), distance, splits: [] },
   ]);
 
-  expect(await laps({ lat: CENTRE.lat, lon: CENTRE.lon })).toEqual({ gate: null, laps: [] });
+  expect(await laps(CENTRE)).toEqual({ gate: null, sectors: [], laps: [] });
+});
+
+test("splits laps at the sector lines, in the order the car meets them", async () => {
+  const { sectors, laps: found } = await laps(onCircle(90), onCircle(0), CENTRE, onCircle(180));
+  expect(sectors).toEqual([
+    { line: 3, distance: expect.closeTo(78.5, -1), gate: expect.any(Array) },
+    { line: 1, distance: expect.closeTo(235.6, -1), gate: expect.any(Array) },
+  ]);
+  expect(found[0].splits).toEqual([expect.closeTo(10, 1), expect.closeTo(20, 1)]);
+});
+
+test("gives the speed along the track, and the top one in the runs list", async () => {
+  const track = await parseResponse(
+    client.api.recordings[":id"].track.$get({ param: { id: String(recordingId) } }),
+  );
+  expect(track.speed).toHaveLength(track.time.length);
+  expect(new Set(track.speed)).toEqual(new Set([20]));
+
+  const runs = await parseResponse(client.api.recordings.$get());
+  expect(runs.find((run) => run.id === recordingId)?.topSpeed).toBe(20);
 });
 
 test("renames a recording, with the names the logger accepts", async () => {

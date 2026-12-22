@@ -11,22 +11,30 @@ import {
   SelectValue,
   SelectViewport,
 } from "reka-ui";
+import { inject } from "vue";
+import { fieldId } from "./field.ts";
 import type { Option } from "./types.ts";
 import UiPickerButton from "./UiPickerButton.vue";
 
-/** Picks one value from a list, such as a run or a driver. `label` is shown before the value. */
+/**
+ * Picks one value from a list, such as a run or a driver. `label` is shown before the value: give
+ * one when no UiFormRow names it. A class, such as a width, goes on the button: Reka's root renders
+ * no element to take it.
+ */
+defineOptions({ inheritAttrs: false });
 const { options, label, placeholder } = defineProps<{
   options: Option<T>[];
-  label: string;
+  label?: string;
   placeholder?: string;
 }>();
 const model = defineModel<T>();
+const id = inject(fieldId, undefined);
 </script>
 
 <template>
   <SelectRoot v-model="model">
     <SelectTrigger as-child :aria-label="label">
-      <UiPickerButton :label>
+      <UiPickerButton :id :label v-bind="$attrs">
         <SelectValue :placeholder class="flex-1 truncate text-left data-placeholder:font-normal data-placeholder:text-faint" />
       </UiPickerButton>
     </SelectTrigger>

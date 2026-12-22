@@ -9,7 +9,6 @@ import { deleteRecordings } from "./test-recordings.ts";
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
 const ACCEL_Z = 181;
-const GPS_SPEED = 1792;
 
 let recordingId: number;
 
@@ -27,14 +26,6 @@ beforeAll(async () => {
     );
   }
 
-  await sql`
-    insert into signals ${sql([
-      { can_id: ENGINE_RPM, name: "engine_rpm", node: "engine_node_5", units: "rpm" },
-      { can_id: ACCEL_Z, name: "mpu_accel_z", node: "mpu_node_3", units: "mg" },
-      { can_id: GPS_SPEED, name: "gps_speed", node: "master_gps", units: "km/h" },
-    ])}
-    on conflict do nothing
-  `;
   [{ id: recordingId }] = await sql<{ id: number }[]>`
     insert into recordings ${sql({
       name: "stats.bin",

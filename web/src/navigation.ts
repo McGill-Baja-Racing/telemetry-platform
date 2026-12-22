@@ -44,5 +44,13 @@ export const teamNav: NavItem[] = [
   { label: "Chassis", to: "/teams/chassis", icon: Wrench, color: "chassis" },
 ];
 
+/** The team named `label`, such as "Powertrain". */
+export function teamNamed(label: string | undefined) {
+  return teamNav.find((each) => each.label === label);
+}
+
+/** The teams, to pick one in a list. */
+export const teamOptions = teamNav.map(({ label }) => ({ label, value: label }));
+
 /** The car the app shows, until the server knows several cars. */
 export const car = { number: "57", name: "2026 car" };

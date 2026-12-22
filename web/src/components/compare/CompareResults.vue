@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { formatChange, formatClock, formatValue } from "../../format.ts";
 import type { Signal } from "../../signals.ts";
-import type { Lap } from "../run/run.ts";
+import { type Lap, sectorTimes } from "../run/run.ts";
 import type { Column } from "../ui/types.ts";
 import UiTable from "../ui/UiTable.vue";
 import UiValue from "../ui/UiValue.vue";
@@ -10,8 +10,8 @@ import UiValue from "../ui/UiValue.vue";
 type Stats = Record<string, { min: number; max: number; mean: number } | null>;
 
 /**
- * Both laps' time, then each signal's peak and mean, and the lowest value of a signal that goes
- * below zero. The change is the first lap minus the second.
+ * Both laps' time and sectors, then each signal's peak and mean, and the lowest value of a signal
+ * that goes below zero. The change is the first lap minus the second.
  */
 const { laps, stats, signals, labels } = defineProps<{
   laps: [Lap, Lap];
@@ -37,10 +37,18 @@ type Row = {
   faster?: boolean;
 };
 
-function measure(label: string, [first, second]: (number | undefined)[], signal: Signal): Row {
-  const { digits, unit } = signal;
+type Value = number | null | undefined;
+
+/** The change is between the values as shown: 18.1 against 18.1 is no change. */
+function measure(
+  label: string,
+  [first, second]: Value[],
+  { digits, unit }: { digits: number; unit: string },
+): Row {
   const change =
-    first === undefined || second === undefined ? "–" : formatChange(first - second, digits);
+    typeof first === "number" && typeof second === "number"
+      ? formatChange(Number(first.toFixed(digits)) - Number(second.toFixed(digits)), digits)
+      : "–";
   const [a, b] = [first, second].map((value) => formatValue(value, digits));
   return { label, first: a, second: b, change, unit, changeUnit: unit };
 }
@@ -60,6 +68,12 @@ const rows = computed((): Row[] => {
     changeUnit: "s",
     faster: first < second,
   };
+  const [own, other] = laps.map(sectorTimes);
+  // Without a sector line on one of the tracks, the others would not cut both laps alike.
+  const sectors =
+    own.length === other.length
+      ? own.map((time, i) => measure(`Sector ${i + 1}`, [time, other[i]], { digits: 1, unit: "s" }))
+      : [];
   const measures = signals.flatMap((signal) => {
     const of = (key: "min" | "max" | "mean") => stats.map((list) => list?.[signal.name]?.[key]);
     const name = lowerFirst(signal.label);
@@ -71,7 +85,7 @@ const rows = computed((): Row[] => {
       measure(`Mean ${name}`, of("mean"), signal),
     ];
   });
-  return [lapTime, ...measures];
+  return [lapTime, ...sectors, ...measures];
 });
 </script>
 

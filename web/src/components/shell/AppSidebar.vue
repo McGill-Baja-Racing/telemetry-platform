@@ -1,15 +1,21 @@
 <script setup lang="ts">
+import { LogOut } from "@lucide/vue";
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import { useMyTeam } from "../../composables/useMyTeam.ts";
 import { useNavigation } from "../../composables/useNavigation.ts";
+import { canSignOut, signOut } from "../../composables/useSession.ts";
 import { themes, useTheme } from "../../composables/useTheme.ts";
-import { car } from "../../navigation.ts";
+import { car, teamOptions } from "../../navigation.ts";
+import UiIconButton from "../ui/UiIconButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
+import UiSelect from "../ui/UiSelect.vue";
 import AppWordmark from "./AppWordmark.vue";
 import CarNumber from "./CarNumber.vue";
 
 const { main, teams, isActive } = useNavigation();
 const { store: theme } = useTheme();
+const myTeam = useMyTeam();
 const groups = computed(() => [
   { title: "", items: main.value },
   { title: "Teams", items: teams.value },
@@ -41,6 +47,10 @@ const groups = computed(() => [
       </RouterLink>
     </template>
 
-    <UiSegmented v-model="theme" :options="themes" label="Theme" class="mt-auto self-start" />
+    <UiSelect v-model="myTeam" label="Team" placeholder="Pick yours" :options="teamOptions" class="mt-auto mb-2.5" />
+    <div class="flex items-center justify-between">
+      <UiSegmented v-model="theme" :options="themes" label="Theme" />
+      <UiIconButton v-if="canSignOut" label="Sign out" @click="signOut"><LogOut /></UiIconButton>
+    </div>
   </aside>
 </template>

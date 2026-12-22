@@ -64,11 +64,11 @@ onKeyStroke(["r", "m"], (event) => {
       </div>
     </div>
 
-    <div class="hidden min-w-0 flex-1 justify-center @4xl:flex">
+    <div class="hidden min-w-0 flex-1 justify-center @6xl:flex">
       <span v-if="state === 'starting'" class="text-faint">
         The recording starts on its own. You can keep using the app.
       </span>
-      <span v-else-if="state === 'offline'" class="text-faint">Past runs stay available.</span>
+      <span v-else-if="state === 'offline'" class="text-faint">Past runs stay available</span>
       <template v-else>
         <span
           v-for="item in values"
@@ -82,7 +82,7 @@ onKeyStroke(["r", "m"], (event) => {
       </template>
     </div>
 
-    <div class="ml-auto flex items-center gap-2">
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
       <template v-if="state === 'recording'">
         <UiButton v-if="warnings && onWarnings" variant="quiet" @click="onWarnings">
           <UiStatus tone="warn" />{{ warnings }} {{ warnings === 1 ? "warning" : "warnings" }}
