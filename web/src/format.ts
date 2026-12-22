@@ -52,6 +52,9 @@ export function formatDays([from, to]: [string, string]) {
   return dayFormat.formatRange(new Date(`${from}T00:00`), new Date(`${to}T00:00`));
 }
 
+/** A time of day, such as "2:31 PM". */
+export const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+
 /** The day of a run as the team names test days, such as "Saturday, November 8". */
 export function testDay(iso: string) {
   const date = new Date(iso);

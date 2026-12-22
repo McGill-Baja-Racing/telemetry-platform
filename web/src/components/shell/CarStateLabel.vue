@@ -7,6 +7,7 @@ const { state } = defineProps<{ state: CarState }>();
 const labels: Record<CarState, string> = {
   recording: "Recording",
   starting: "Starting",
+  stopping: "Stopping",
   idle: "Connected, not recording",
   reconnecting: "Reconnecting",
   offline: "Car offline",

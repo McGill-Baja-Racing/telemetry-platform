@@ -27,21 +27,28 @@ const {
   axis = "time",
   series,
   height = 180,
+  fill,
   sync,
   digits = 0,
   yRange,
   smoothing = 0,
   marks,
   reference,
+  moment,
   at,
 } = defineProps<{
   title: string;
   unit?: string;
-  /** Seconds since the start of the run, one per sample, metres on a distance axis, or hertz. */
+  /**
+   * Seconds since the start of the run, one per sample, or before now (`ago`, negative), metres on a
+   * distance axis, or hertz.
+   */
   time: number[];
-  axis?: "time" | "distance" | "frequency";
+  axis?: "time" | "ago" | "distance" | "frequency";
   series: ChartSeries[];
   height?: number;
+  /** Takes the height of its parent instead of `height`. */
+  fill?: boolean;
   sync?: string;
   /** Decimals shown in the legend. */
   digits?: number;
@@ -52,6 +59,8 @@ const {
   marks?: ChartMarks;
   /** A value drawn as a dashed line, such as a threshold. The y axis then fits it too. */
   reference?: number;
+  /** A place on the x axis drawn as a red line, such as a note's moment. */
+  moment?: number;
   /** The index the legend shows until the cursor is on the chart, or else the last one shown. */
   at?: number;
 }>();
@@ -77,13 +86,23 @@ const lines = computed(() =>
 );
 
 function formatX(value: number, precise = true) {
-  if (axis === "frequency") return `${precise ? formatValue(value, 2) : value.toLocaleString(undefined, { maximumFractionDigits: 2 })} Hz`;
+  const number = (digits: number) =>
+    precise
+      ? formatValue(value, digits)
+      : value.toLocaleString(undefined, { maximumFractionDigits: digits });
+  if (axis === "frequency") return `${number(2)} Hz`;
+  if (axis === "ago") return value > -0.05 ? "now" : `${number(1)} s`;
   return axis === "distance" ? `${Math.round(value)} m` : formatClock(value, precise);
 }
 
 /** The longest silence a line is drawn across: on a distance axis, about 2 s at 40 km/h. */
 const maxSpan = () =>
-  ({ time: MAX_SPAN_SECONDS, distance: 20, frequency: Number.POSITIVE_INFINITY })[axis];
+  ({
+    time: MAX_SPAN_SECONDS,
+    ago: MAX_SPAN_SECONDS,
+    distance: 20,
+    frequency: Number.POSITIVE_INFINITY,
+  })[axis];
 
 function valueAt(values: (number | null)[]) {
   return formatValue(lastValue(time, values, legendIndex.value, maxSpan()), digits);
@@ -153,7 +172,7 @@ function draw() {
   chart = new uPlot(
     {
       width: plot.value.clientWidth,
-      height,
+      height: fill ? plot.value.clientHeight : height,
       legend: { show: false },
       // On the right, half the width of the last label, which would be cut otherwise.
       padding: [8, 16, 0, 0],
@@ -180,7 +199,7 @@ function draw() {
       hooks: {
         setSelect: [onSelect],
         setCursor: [onCursor],
-        ...markHooks(() => ({ marks, reference }), token, font),
+        ...markHooks(() => ({ marks, reference, moment }), token, font),
       },
     },
     data(),
@@ -194,10 +213,7 @@ onBeforeUnmount(() => chart?.destroy());
 // After the theme is applied to the page, or the chart reads the old theme's colours.
 watch(() => theme.state.value, draw, { flush: "post" });
 watch([() => yRange, () => reference], draw);
-watch(
-  () => marks,
-  () => chart?.redraw(false),
-);
+watch([() => marks, () => moment], () => chart?.redraw(false));
 watch(
   () => view?.shown.value,
   (shown) => {
@@ -215,14 +231,16 @@ watch(
   },
 );
 useResizeObserver(plot, ([entry]) => {
-  if (entry) chart?.setSize({ width: entry.contentRect.width, height });
+  if (!entry) return;
+  const { width, height: room } = entry.contentRect;
+  chart?.setSize({ width, height: fill ? room : height });
 });
 </script>
 
 <template>
-  <figure ref="frame" class="relative m-0 min-w-0">
+  <figure ref="frame" class="relative m-0 min-w-0" :class="{ 'flex h-full flex-col': fill }">
     <!-- The options stay at the end of the title's line, centred on it, when the legend wraps. -->
-    <figcaption class="flex items-start gap-2.5 pb-2 pl-11">
+    <figcaption class="flex items-start gap-2.5 pb-2" :class="{ 'pl-11': !fill }">
       <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
         <h3>{{ title }}</h3>
         <span v-if="unit" class="text-sm text-faint">{{ unit }}</span>
@@ -238,7 +256,7 @@ useResizeObserver(plot, ([entry]) => {
       <slot name="options" />
     </figcaption>
     <slot />
-    <div ref="plot" class="chart-plot" />
+    <div ref="plot" class="chart-plot" :class="{ 'min-h-0 flex-1': fill }" />
     <!-- Kept inside the chart: at an edge, half of it would stick out and scroll a phone sideways. -->
     <span
       v-if="cursor"

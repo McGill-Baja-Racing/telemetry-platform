@@ -30,7 +30,8 @@ const key: InjectionKey<ChartView> = Symbol("chart view");
 /** While one of these has the focus, the arrows are its own. */
 const WIDGETS = "[role=listbox],[role=menu],[role=tablist],[role=radiogroup],[role=dialog]";
 
-function same(a: Range | null, b: Range | null) {
+/** Whether two ranges are the same to the millisecond, as the address keeps them. */
+export function sameRange(a: Range | null, b: Range | null) {
   if (!a || !b) return a === b;
   return Math.abs(a[0] - b[0]) < 0.001 && Math.abs(a[1] - b[1]) < 0.001;
 }
@@ -44,7 +45,7 @@ export function provideChartView(range: Ref<Range | null>, bounds: () => Range, 
   const view = ref<Range | null>(range.value);
   let settled = range.value;
   watch(range, (next) => {
-    if (!same(next, settled)) view.value = settled = next;
+    if (!sameRange(next, settled)) view.value = settled = next;
   });
   const settle = useDebounceFn(
     () => {

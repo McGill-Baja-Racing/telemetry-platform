@@ -1,4 +1,5 @@
 import { shallowRef } from "vue";
+import type { ChartSeries } from "./components/chart/types.ts";
 import { teamNamed } from "./navigation.ts";
 
 /**
@@ -124,6 +125,7 @@ const nodes: Record<string, string> = {
   engine_node_5: "Engine node",
   encoder_node_4: "Encoder node",
   master_gps: "Logger, GPS",
+  master: "Logger",
   adc_node_6: "ADC node",
   front_shock_node_7: "Front shock node",
   rear_shock_node_8: "Rear shock node",
@@ -131,6 +133,8 @@ const nodes: Record<string, string> = {
   calculated: "Calculated",
   unknown: "Unknown CAN IDs",
 };
+
+export const nodeLabel = (node: string) => nodes[node] ?? node;
 
 /** GPS position goes on the map, and a spark event is always 1. */
 const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
@@ -164,9 +168,22 @@ export function chartableSignals(signals: { name: string; node: string; units: s
         digits: 0,
         ...style,
         name: signal.name,
-        node: nodes[signal.node] ?? signal.node,
+        node: nodeLabel(signal.node),
         unit: signal.units,
       };
     });
   return Map.groupBy(list, (signal) => signal.node);
+}
+
+/** A chart for each group of the signals that share one, with a line per signal. */
+export function chartsOf(signals: Signal[], values: Record<string, ChartSeries["values"]>) {
+  return [...Map.groupBy(signals, (signal) => signal.chart)].map(([title, list]) => ({
+    title,
+    unit: list[0].unit,
+    digits: list[0].digits,
+    names: list.map((signal) => signal.name),
+    series: list.map(
+      ({ name, short, color }): ChartSeries => ({ label: short, color, values: values[name] }),
+    ),
+  }));
 }

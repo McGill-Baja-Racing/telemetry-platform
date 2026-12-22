@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CircleDot, Flag, RefreshCw, Square, Upload } from "@lucide/vue";
-import { isFocusedElementEditable, onKeyStroke } from "@vueuse/core";
+import { CircleDot, Flag, Pencil, RefreshCw, Square, Upload } from "@lucide/vue";
+import { onLetter } from "../../composables/onLetter.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiStatus from "../ui/UiStatus.vue";
 import UiValue from "../ui/UiValue.vue";
@@ -21,6 +21,7 @@ const {
   warnings = 0,
   onStart,
   onStop,
+  onRename,
   onMark,
   onCancel,
   onRetry,
@@ -35,6 +36,8 @@ const {
   warnings?: number;
   onStart?: () => void;
   onStop?: () => void;
+  /** Renames the last recording. */
+  onRename?: () => void;
   onMark?: () => void;
   onCancel?: () => void;
   onRetry?: () => void;
@@ -42,10 +45,11 @@ const {
   onWarnings?: () => void;
 }>();
 
-onKeyStroke(["r", "m"], (event) => {
-  if (isFocusedElementEditable() || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key === "r" && state === "idle") onStart?.();
-  if (event.key === "m" && state === "recording") onMark?.();
+onLetter("r", () => {
+  if (state === "idle") onStart?.();
+});
+onLetter("m", () => {
+  if (state === "recording") onMark?.();
 });
 </script>
 
@@ -54,12 +58,12 @@ onKeyStroke(["r", "m"], (event) => {
     aria-label="Car status"
     class="@container flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 bg-chrome py-2.5 pr-3.5 pl-4.5"
   >
-    <div class="flex min-w-53.5 flex-none items-center gap-2.75">
+    <div class="flex min-w-53.5 items-center gap-2.75">
       <CarNumber :idle="state === 'offline'">{{ number }}</CarNumber>
-      <div class="grid leading-snug">
+      <div class="grid min-w-0 leading-snug">
         <CarStateLabel :state />
-        <small class="text-xs whitespace-nowrap text-faint tabular-nums">
-          {{ detail ?? (state === "starting" ? "Waiting for GPS time, up to 3 s" : "") }}
+        <small class="truncate text-xs text-faint tabular-nums">
+          {{ detail }}
         </small>
       </div>
     </div>
@@ -91,9 +95,12 @@ onKeyStroke(["r", "m"], (event) => {
         <UiButton v-if="onMark" variant="live" shortcut="M" @click="onMark"><Flag />Mark moment</UiButton>
       </template>
       <UiButton v-else-if="state === 'starting' && onCancel" @click="onCancel">Cancel</UiButton>
-      <UiButton v-else-if="state === 'idle' && onStart" variant="live" shortcut="R" @click="onStart">
-        <CircleDot />Start recording
-      </UiButton>
+      <template v-else-if="state === 'idle'">
+        <UiButton v-if="onRename" variant="quiet" @click="onRename"><Pencil />Rename</UiButton>
+        <UiButton v-if="onStart" variant="live" shortcut="R" @click="onStart">
+          <CircleDot />Start recording
+        </UiButton>
+      </template>
       <template v-else-if="state === 'reconnecting'">
         <span class="hidden max-w-62.5 text-sm leading-snug text-muted @2xl:inline">
           The car keeps recording on its SD card. Nothing is lost.

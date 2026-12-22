@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { DetailedError, hc } from "hono/client";
 import type { AppType } from "server";
 import { computed, type Ref, ref } from "vue";
@@ -17,6 +18,19 @@ export const client = hc<AppType>("/", {
 export function errorText(error: Error) {
   const data = error instanceof DetailedError ? error.detail?.data : undefined;
   return typeof data?.error === "string" ? data.error : error.message;
+}
+
+/**
+ * Sends a change to the server, such as a save or a delete. What queries read under one of `keys` is
+ * then read again before the change counts as done.
+ */
+export function useSend<Input, Output>(send: (input: Input) => Promise<Output>, keys: string[]) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: send,
+    onSuccess: () =>
+      Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+  });
 }
 
 /** What went wrong in the first of these requests that failed, such as a save or a delete. */

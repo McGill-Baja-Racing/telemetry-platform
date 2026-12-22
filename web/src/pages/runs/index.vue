@@ -3,7 +3,6 @@ import { Download, GitCompare, Search, Upload, X } from "@lucide/vue";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, ref, useTemplateRef } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { errorText } from "../../api.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
@@ -14,11 +13,12 @@ import UiButton from "../../components/ui/UiButton.vue";
 import UiCheckbox from "../../components/ui/UiCheckbox.vue";
 import UiDateRange from "../../components/ui/UiDateRange.vue";
 import UiIconButton from "../../components/ui/UiIconButton.vue";
-import UiIssue from "../../components/ui/UiIssue.vue";
+import UiLoading from "../../components/ui/UiLoading.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiTable from "../../components/ui/UiTable.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
 import UiValue from "../../components/ui/UiValue.vue";
+import { useQueryParam } from "../../composables/useQueryParam.ts";
 import { formatClock, formatDays, formatValue, isDay, localDay, testDay } from "../../format.ts";
 
 const { data: recordings, error, refetch } = useRecordings();
@@ -30,10 +30,7 @@ const router = useRouter();
  * The search and the days shown are kept in the address: coming back from a run finds the list as
  * it was, and a link shows the same runs.
  */
-const search = computed({
-  get: () => String(route.query.q ?? ""),
-  set: (q) => router.replace({ query: { ...route.query, q: q || undefined } }),
-});
+const search = useQueryParam("q");
 const days = computed({
   get: (): DayRange | null => {
     const { from, to } = route.query;
@@ -168,10 +165,7 @@ function importFiles(input: HTMLInputElement) {
         </UiButton>
       </div>
 
-      <UiIssue v-if="error" tone="crit" title="The runs could not be loaded" :effect="errorText(error)">
-        <UiButton size="sm" @click="refetch()">Try again</UiButton>
-      </UiIssue>
-      <p v-else-if="!recordings" class="text-faint">Loading the runs…</p>
+      <UiLoading v-if="error || !recordings" what="the runs" :error @retry="refetch()" />
       <p v-else-if="recordings.length === 0" class="text-faint">No runs yet</p>
       <p v-else-if="runs.length === 0" class="text-faint">
         {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}.

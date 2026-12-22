@@ -183,7 +183,7 @@ const speed = [
         <UiCheckbox v-model="ticked" label="Select run" />
         <UiChip v-model="mine">My team</UiChip>
         <UiChip v-model="powertrain" color="powertrain">Powertrain</UiChip>
-        <UiTag>Setup B</UiTag>
+        <UiTag>GPS time</UiTag>
         <UiTag color="suspension">Suspension</UiTag>
         <UiKbd>⌘K</UiKbd>
         <UiProgress :value="0.66" label="Download" class="w-32" />

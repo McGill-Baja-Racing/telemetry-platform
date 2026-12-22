@@ -49,7 +49,7 @@ const sizes = {
     :class="[variants[variant], sizes[size]]"
   >
     <slot />
-    <UiKbd v-if="shortcut" class="-mr-1" :inverse="variant === 'primary' || variant === 'live'">
+    <UiKbd v-if="shortcut" class="-mr-1 pointer-coarse:hidden" :inverse="variant === 'primary' || variant === 'live'">
       {{ shortcut }}
     </UiKbd>
   </component>

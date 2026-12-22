@@ -14,13 +14,14 @@ export type Download = { sampleCount: number; utcBytes: number };
 /**
  * Saves the `.utc` companion, which has the GPS time, then the `.bin` log to `path`. Together they
  * are 5× smaller than the master's CSV export, and the master does not have to format any rows.
- * Gives up when the master sends nothing for 15 s: that is how a lost Wi-Fi link shows up.
+ * Gives up when `signal` aborts, or when the master sends nothing for 15 s: that is how a lost Wi-Fi
+ * link shows up.
  */
 export async function downloadLog(
   master: Master,
   log: MasterLog,
   path: string,
-  onProgress: (fraction: number) => void,
+  options: { onProgress: (fraction: number) => void; signal: AbortSignal },
 ): Promise<Download> {
   let bytes = 0;
   const total = log.sizeBytes + log.sampleCount * UTC_BYTES;
@@ -32,12 +33,13 @@ export async function downloadLog(
     () => controller.abort(new Error(`no data for ${IDLE_TIMEOUT_MS / 1000} s`)),
     IDLE_TIMEOUT_MS,
   );
+  const signal = AbortSignal.any([controller.signal, options.signal]);
   async function* track(chunks: AsyncIterable<Uint8Array>) {
     for await (const chunk of chunks) {
       idle.refresh();
       bytes += chunk.length;
       const progress = Math.min(bytes / total, 1);
-      onProgress(progress);
+      options.onProgress(progress);
       if (performance.now() - loggedAt > PROGRESS_LOG_INTERVAL_MS) {
         loggedAt = performance.now();
         debug(`${log.name}: ${Math.round(progress * 100)}%, ${transferred(bytes, startedAt)}`);
@@ -49,10 +51,10 @@ export async function downloadLog(
   let utcBytes = 0;
   try {
     // First, so that a master without `utc` fails before the large `.bin` is downloaded.
-    const utc = await master.download(log.name, "utc", controller.signal).catch(withoutCompanion);
+    const utc = await master.download(log.name, "utc", signal).catch(withoutCompanion);
     if (utc) await pipeline(utc, track, createWriteStream(path));
     utcBytes = bytes;
-    const bin = await master.download(log.name, "bin", controller.signal);
+    const bin = await master.download(log.name, "bin", signal);
     await pipeline(bin, track, createWriteStream(path, { flags: "a" }));
   } finally {
     clearTimeout(idle);

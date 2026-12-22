@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
-import { useLocalStorage } from "@vueuse/core";
+import { createSharedComposable, useLocalStorage } from "@vueuse/core";
 import { parseResponse } from "hono/client";
 import { type ComputedRef, computed, type MaybeRefOrGetter, toValue } from "vue";
 import { client } from "../../api.ts";
@@ -23,6 +23,23 @@ export function useRecordings() {
     queryFn: () => parseResponse(client.api.recordings.$get()),
     staleTime: 0,
   });
+}
+
+/** The laps of a run between `lines`: the start line, then the sector lines. */
+export function readLaps(param: Param, lines: Point[]) {
+  const query = { lines: lines.map(({ lat, lon }) => `${lat},${lon}`).join(";") };
+  return parseResponse(runApi.laps.$get({ param, query }));
+}
+
+/** The skipped laps of each run, as a moment in each: a lap keeps its mark when a line moves. */
+export const useSkips = createSharedComposable(() =>
+  useLocalStorage<Record<string, number[]>>("skipped-laps", {}),
+);
+
+/** The laps, with whether each has one of the `skips` moments. */
+export function markSkipped(laps: Omit<Lap, "skipped">[], skips: number[]): Lap[] {
+  const indexes = skips.map((at) => lapAt(laps, at));
+  return laps.map((lap, i) => ({ ...lap, skipped: indexes.includes(i) }));
 }
 
 /** A run, its GPS track and its laps. Nothing loads while `id` is undefined. */
@@ -77,10 +94,7 @@ function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | undefined
   }
   const lapQuery = useQuery({
     queryKey: ["laps", param, lines],
-    queryFn: () => {
-      const query = { lines: lines.value.map(({ lat, lon }) => `${lat},${lon}`).join(";") };
-      return parseResponse(runApi.laps.$get({ param: param.value, query }));
-    },
+    queryFn: () => readLaps(param.value, lines.value),
     enabled: computed(() => lines.value.length > 0),
     // The lines stay on the map, and keep the focus, while one of them moves.
     placeholderData: (previous, query) =>
@@ -94,14 +108,9 @@ function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | undefined
     return [{ line: 0, sector: 1, distance: 0, gate: found.gate }, ...sectors];
   });
 
-  /** The skipped laps of each run, as a moment in each: a lap keeps its mark when a line moves. */
-  const skips = useLocalStorage<Record<string, number[]>>("skipped-laps", {});
+  const skips = useSkips();
   const skipped = computed(() => skips.value[param.value.id] ?? []);
-  const laps = computed((): Lap[] => {
-    const found = lapQuery.data.value?.laps ?? [];
-    const indexes = skipped.value.map((at) => lapAt(found, at));
-    return found.map((lap, i) => ({ ...lap, skipped: indexes.includes(i) }));
-  });
+  const laps = computed(() => markSkipped(lapQuery.data.value?.laps ?? [], skipped.value));
   /** Leaves a lap out of the best times, or counts it again. */
   function toggleLap(lap: Lap) {
     const others = skipped.value.filter((at) => at < lap.start || at >= lap.end);
@@ -128,18 +137,23 @@ export function rangeParam(from: unknown, to: unknown): [number, number] | null 
   return range[1] > range[0] ? range : null;
 }
 
+/** A run's page, showing `range` in seconds from its start, or the whole run. */
+export function runLink(id: number | string, range: Range | null) {
+  return { path: `/runs/${id}`, query: rangeQuery(range) };
+}
+
 /** Seconds to the millisecond, as the address and the API take them. */
 export function secondsParam(seconds: number) {
   return String(Math.round(seconds * 1000) / 1000);
 }
 
-/** Seconds from the start of the run; the whole run when null. */
-function span(range: Range | null) {
+/** `range` in seconds from the start of the run, as the address and the API take it. */
+export function rangeQuery(range: Range | null) {
   return range ? { from: secondsParam(range[0]), to: secondsParam(range[1]) } : {};
 }
 
 export function readSamples(param: Param, names: string[], points: number, range: Range | null) {
-  const query = { signals: names.join(","), points: String(points), ...span(range) };
+  const query = { signals: names.join(","), points: String(points), ...rangeQuery(range) };
   return parseResponse(runApi.samples.$get({ param, query }));
 }
 
@@ -182,6 +196,6 @@ export function useSamples(options: {
 }
 
 export function readStats(param: Param, names: string[], range: Range | null) {
-  const query = { signals: names.join(","), ...span(range) };
+  const query = { signals: names.join(","), ...rangeQuery(range) };
   return parseResponse(runApi.stats.$get({ param, query }));
 }
