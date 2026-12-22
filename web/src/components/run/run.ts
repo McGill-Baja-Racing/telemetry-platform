@@ -1,8 +1,19 @@
 import { formatClock, formatValue, momentFormat } from "../../format.ts";
 import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
+import { indexAt } from "../chart/view.ts";
 
-/** Seconds from the start of the run, and metres driven. */
-export type Lap = { start: number; end: number; distance: number };
+/**
+ * Seconds from the start of the run, and metres driven. `splits` is when the car crossed each
+ * sector line, or null where it left the track around one. A `skipped` lap is left out of the best
+ * times: the first one, or one that cut the track.
+ */
+export type Lap = {
+  start: number;
+  end: number;
+  distance: number;
+  splits: (number | null)[];
+  skipped?: boolean;
+};
 
 /**
  * Values in physical units, aligned with `time` in seconds from the start of the run. `bucket` is
@@ -38,7 +49,10 @@ export function momentsOf({ time, values }: Samples, { signal, above, value }: H
   return moments;
 }
 
+export type Point = { lat: number; lon: number };
 type Fixes = { lat: number[]; lon: number[] };
+/** The fixes in seconds from the start of the run, km/h, and metres driven. */
+export type Track = Fixes & { time: number[]; speed: number[]; distance: number[] };
 
 /** Where a track lies, in degrees: `shrink` turns longitude into degrees of latitude. */
 export function trackExtent({ lat, lon }: Fixes) {
@@ -59,6 +73,15 @@ export function hasDriven(track: Fixes) {
   return track.lat.length > 1 && trackExtent(track).size * METRES_PER_DEGREE > MIN_TRACK_METRES;
 }
 
+/** As far from every fix as the API still takes a line for one of the track. */
+const MAX_PICK_METRES = 30;
+
+export function isOnTrack({ lat, lon }: Fixes, point: Point) {
+  const shrink = Math.cos((point.lat * Math.PI) / 180);
+  const reach = MAX_PICK_METRES / METRES_PER_DEGREE;
+  return lat.some((at, i) => Math.hypot(at - point.lat, (lon[i] - point.lon) * shrink) < reach);
+}
+
 /** The index of the lap that `seconds` falls in, or -1. */
 export function lapAt(laps: Lap[], seconds: number) {
   return laps.findIndex((lap) => lap.start <= seconds && seconds < lap.end);
@@ -75,6 +98,16 @@ export function lapOf(laps: Lap[], [from, to]: [number, number]) {
   return lap ? { index, lap, whole: from - lap.start < ms && lap.end - to < ms } : undefined;
 }
 
+/** The number of the sector of `lap` that a range of seconds is, or 0. */
+export function sectorOf(lap: Lap, [from, to]: [number, number]) {
+  const ms = 0.001;
+  return (
+    sectorsOf(lap).findIndex(
+      (sector) => sector && Math.abs(sector[0] - from) < ms && Math.abs(sector[1] - to) < ms,
+    ) + 1
+  );
+}
+
 /** A part of a run as people name it: "Lap 6" when it is one, else "29:40 to 33:03". */
 export function partLabel(laps: Lap[], range: [number, number]) {
   const lap = lapOf(laps, range);
@@ -83,10 +116,101 @@ export function partLabel(laps: Lap[], range: [number, number]) {
 }
 
 export function bestLap(laps: Lap[]) {
-  return laps.reduce<Lap | undefined>(
-    (best, lap) => (!best || lap.end - lap.start < best.end - best.start ? lap : best),
-    undefined,
-  );
+  return laps
+    .filter((lap) => !lap.skipped)
+    .reduce<Lap | undefined>(
+      (best, lap) => (!best || lap.end - lap.start < best.end - best.start ? lap : best),
+      undefined,
+    );
+}
+
+/** Each sector of a lap as a range of the run, null where it missed a line; none without lines. */
+export function sectorsOf({ start, end, splits }: Lap) {
+  if (splits.length === 0) return [];
+  const edges = [start, ...splits, end];
+  return edges.slice(1).map((to, i): [number, number] | null => {
+    const from = edges[i];
+    return from === null || to === null ? null : [from, to];
+  });
+}
+
+/** The seconds a lap spent in each sector. */
+export function sectorTimes(lap: Lap) {
+  return sectorsOf(lap).map((sector) => sector && sector[1] - sector[0]);
+}
+
+/**
+ * The seconds each sector took more than in the lap `other`, between the times as shown, in tenths;
+ * null without two times to compare.
+ */
+export function sectorGaps(lap: Lap, other: Lap) {
+  const others = sectorTimes(other);
+  return sectorTimes(lap).map((time, sector) => {
+    const least = others[sector];
+    return time && least ? (Math.round(time * 10) - Math.round(least * 10)) / 10 : null;
+  });
+}
+
+/** The lowest time of each sector over the laps. */
+export function bestSectors(laps: Lap[]) {
+  const times = laps.filter((lap) => !lap.skipped).map(sectorTimes);
+  return laps
+    .slice(0, 1)
+    .flatMap(sectorsOf)
+    .map((_, sector) => Math.min(...times.map((lap) => lap[sector] ?? Number.POSITIVE_INFINITY)));
+}
+
+/** Where to put the lines that cut a lap into `count` sectors of the same length. */
+export function equalSectors(track: Track, lap: Lap, count: number): Point[] {
+  const from = track.distance[indexAt(track.time, lap.start)];
+  return Array.from({ length: count - 1 }, (_, i) => {
+    const fix = indexAt(track.distance, from + (lap.distance * (i + 1)) / count);
+    return { lat: track.lat[fix], lon: track.lon[fix] };
+  });
+}
+
+/** Below this, in km/h, the car is stopped: a parked car's GPS speed is not quite zero. */
+const STOPPED_SPEED = 3;
+
+/** The seconds the car spent stopped in a lap. */
+export function stoppedTime({ time, speed }: Track, { start, end }: Lap) {
+  let stopped = 0;
+  for (let i = indexAt(time, start) + 1; time[i] < end; i++) {
+    if (speed[i] < STOPPED_SPEED) stopped += time[i] - time[i - 1];
+  }
+  return stopped;
+}
+
+/** Slow and fast for this run, in km/h: 5 % of its moving fixes are under one and over the other. */
+export function speedScale({ speed }: Track): [number, number] {
+  const moving = speed.filter((value) => value >= STOPPED_SPEED).sort((a, b) => a - b);
+  if (moving.length === 0) return [0, 1];
+  return [moving[Math.floor(moving.length * 0.05)], moving[Math.floor(moving.length * 0.95)]];
+}
+
+const CELL_METRES = 5;
+
+/**
+ * The mean speed at the place of each fix from `from` to `to`, over every time the car drove there
+ * in between: laps lie on top of each other on the map, and the last one must not hide the others.
+ */
+export function speedByPlace({ lat, lon, speed }: Track, from: number, to: number) {
+  const cell = CELL_METRES / METRES_PER_DEGREE;
+  const shrink = Math.cos((lat[from] * Math.PI) / 180);
+  const sums = new Map<string, { sum: number; count: number }>();
+  const places = Array.from({ length: to - from + 1 }, (_, i) => {
+    const fix = from + i;
+    const key = `${Math.round(lat[fix] / cell)},${Math.round((lon[fix] * shrink) / cell)}`;
+    const place = sums.get(key) ?? { sum: 0, count: 0 };
+    sums.set(key, place);
+    // A stop says nothing about how fast the car drives there.
+    if (speed[fix] >= STOPPED_SPEED) {
+      place.sum += speed[fix];
+      place.count += 1;
+    }
+    return place;
+  });
+  return places.map(({ sum, count }) => (count ? sum / count : 0));
 }
 
 /** A run as the API lists it. Without GPS time, it is dated from when the master powered on. */

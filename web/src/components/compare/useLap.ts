@@ -7,7 +7,7 @@ import type { LapData } from "./align.ts";
 /** Lap `number` from 1, or else the best lap that is not `taken`. */
 function pickLap(laps: Lap[], number: number | undefined, taken: Lap | undefined) {
   if (number !== undefined) return laps[number - 1];
-  return bestLap(laps.filter((lap) => lap.start !== taken?.start)) ?? bestLap(laps);
+  return bestLap(laps.filter((lap) => lap.start !== taken?.start)) ?? bestLap(laps) ?? laps[0];
 }
 
 /** Why a run has no lap to compare. */
@@ -15,7 +15,7 @@ function whyNoLap(loaded: ReturnType<typeof useRun>, lap: Lap | undefined, numbe
   if (loaded.track.data.value && !loaded.hasTrack.value) {
     return "No GPS track of the car moving, so no laps";
   }
-  const found = loaded.laps.data.value;
+  const found = loaded.lapQuery.data.value;
   if (!found || lap) return undefined;
   if (!found.gate) return "The start line is not on this run's track";
   return found.laps.length === 0
@@ -35,8 +35,7 @@ export function useLap(options: {
   points: MaybeRefOrGetter<number>;
 }) {
   const loaded = useRun(options.id);
-  const { param } = loaded;
-  const laps = computed(() => loaded.laps.data.value?.laps ?? []);
+  const { param, laps } = loaded;
   const lap = computed(() => pickLap(laps.value, toValue(options.number), toValue(options.taken)));
 
   const range = computed((): [number, number] | null =>
@@ -57,7 +56,7 @@ export function useLap(options: {
   });
 
   const failed = computed(() =>
-    [loaded.run, loaded.track, loaded.laps, samples, stats].some((query) => query.error.value),
+    [loaded.run, loaded.track, loaded.lapQuery, samples, stats].some((query) => query.error.value),
   );
   const problem = computed(() =>
     failed.value
@@ -73,7 +72,7 @@ export function useLap(options: {
 
   /** The run's track, while the start line is not on it. */
   const unlined = computed(() => {
-    const missing = loaded.startLine.value === null || loaded.laps.data.value?.gate === null;
+    const missing = loaded.lines.value.length === 0 || loaded.lapQuery.data.value?.gate === null;
     return loaded.hasTrack.value && missing ? loaded.track.data.value : undefined;
   });
 
@@ -87,6 +86,6 @@ export function useLap(options: {
     data,
     problem,
     unlined,
-    startLine: loaded.startLine,
+    place: loaded.place,
   };
 }

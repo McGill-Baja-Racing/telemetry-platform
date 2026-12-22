@@ -123,7 +123,8 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
           v-for="row in part.rows"
           :key="rowKey(row)"
           :inert="!part.open"
-          :class="{ 'group cursor-pointer': active }"
+          class="group"
+          :class="{ 'cursor-pointer': active }"
           :aria-current="active?.(row) || undefined"
           @click="active && emit('pick', row)"
         >

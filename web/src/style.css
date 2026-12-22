@@ -43,6 +43,8 @@
   --color-warn: #f4cf5c;
   --color-crit: #ff4d61;
   --color-info: #7cc4ff;
+  /* The best lap and sector times, purple as in Formula 1. */
+  --color-best: #cb8cff;
 
   /* Signals: each keeps its colour on every chart. */
   --color-axis-x: #6f9cf5;
@@ -171,6 +173,7 @@
     --color-warn: #a87b00;
     --color-crit: #d9142b;
     --color-info: #1e6fd0;
+    --color-best: #8a1fd1;
     --color-axis-x: #1d5bd6;
     --color-axis-y: #d2680e;
     --color-axis-z: #7a3fc7;

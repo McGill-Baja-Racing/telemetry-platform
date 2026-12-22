@@ -18,7 +18,8 @@ import UiIssue from "../../components/ui/UiIssue.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiTable from "../../components/ui/UiTable.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
-import { formatClock, formatDays, isDay, localDay, testDay } from "../../format.ts";
+import UiValue from "../../components/ui/UiValue.vue";
+import { formatClock, formatDays, formatValue, isDay, localDay, testDay } from "../../format.ts";
 
 const { data: recordings, error, refetch } = useRecordings();
 
@@ -43,16 +44,22 @@ const days = computed({
 });
 const sort = ref<Sort>({ key: "started", descending: true });
 
+/** In km/h: GPS gives a parked car a speed too, and the slowest real run, a pull, reaches 6. */
+const PARKED_SPEED = 5;
 /** Newest first, as the API lists them. Without GPS time, a run counts from 1970 and has no day. */
 const all = computed(() =>
   (recordings.value ?? []).map((run) => ({
     ...run,
     started: Date.parse(run.startedAt),
     duration: durationOf(run),
+    /** km/h, or 0 for a car that stayed parked or had no GPS. */
+    topSpeed: run.topSpeed && run.topSpeed >= PARKED_SPEED ? run.topSpeed : 0,
     day: run.gpsTime ? localDay(run.startedAt) : undefined,
   })),
 );
 type Run = (typeof all.value)[number];
+/** Whether the logger named the run, by number or by date, and nobody since. */
+const unnamed = (run: Run) => /^log_[\d_-]+\.bin$/.test(run.name);
 /** The days with runs, oldest first. */
 const runDays = computed(() => [...new Set(all.value.flatMap((run) => run.day ?? []))].sort());
 
@@ -76,9 +83,9 @@ const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.val
 const columns: Column[] = [
   { key: "select", label: "", optional: true },
   { key: "name", label: "Run", sortable: true, fill: true },
-  { key: "started", label: "Started", optional: true, sortable: true },
+  { key: "topSpeed", label: "Top speed", align: "right", sortable: true },
+  { key: "started", label: "Started", align: "right", optional: true, sortable: true },
   { key: "duration", label: "Duration", align: "right", sortable: true },
-  { key: "sampleCount", label: "Samples", align: "right", optional: true, sortable: true },
 ];
 
 /** Below 80rem the preview would leave the run names a few letters: a row opens its run. */
@@ -195,15 +202,18 @@ function importFiles(input: HTMLInputElement) {
             />
           </template>
           <template #cell-name="{ row }">
-            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" @focus="picked = row.id">
+            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" :class="{ 'text-muted': unnamed(row) }" @focus="picked = row.id">
               {{ row.name }}
             </RouterLink>
+          </template>
+          <template #cell-topSpeed="{ row }">
+            <UiValue v-if="row.topSpeed" :value="formatValue(row.topSpeed, 0)" unit="km/h" />
+            <span v-else class="text-faint">–</span>
           </template>
           <template #cell-started="{ row }">
             {{ byDay ? (row.gpsTime ? time.format(row.started) : "") : formatStarted(row) }}
           </template>
           <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
-          <template #cell-sampleCount="{ row }">{{ row.sampleCount.toLocaleString() }}</template>
         </UiTable>
         <!-- Its place is kept with every day closed, so that the table keeps its width. -->
         <div v-if="hasPreview" class="sticky top-4 w-75 flex-none">

@@ -39,7 +39,6 @@ const emit = defineEmits<{
     :digits
     :time
     :series
-    :height="150"
     :y-range="settings.y"
     :smoothing="settings.smoothing"
     :marks

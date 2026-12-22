@@ -92,7 +92,7 @@ function clear() {
     picking a signal or stepping through moments never moves anything else.
   -->
   <div class="flex flex-wrap items-center gap-2">
-    <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options class="w-full sm:w-60" />
+    <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options class="w-full sm:w-80" />
     <UiSegmented
       v-if="picked"
       v-model="direction"

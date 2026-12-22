@@ -97,7 +97,7 @@ const title = computed(() =>
 );
 
 /** The start line is set on this track, since there are no laps without it. */
-const unlined = computed(() => sides.find((side) => side.unlined)?.unlined);
+const unlined = computed(() => sides.find((side) => side.unlined));
 const comparable = computed(
   () => !unlined.value && sides.every((side) => side.id && !side.problem),
 );
@@ -190,9 +190,9 @@ const { location } = window;
         </UiSection>
       </div>
     </section>
-    <UiSection v-else-if="unlined" title="Set the start line" class="max-w-160">
+    <UiSection v-else-if="unlined?.unlined" title="Set the start line" class="max-w-160">
       <p class="text-faint">Click the track where a lap starts</p>
-      <TrackMap :track="unlined" :range="null" :cursor="null" :gate="null" @pick="first.startLine = $event" />
+      <TrackMap :track="unlined.unlined" @place="unlined.place" />
     </UiSection>
     <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare their laps</p>
   </UiPage>

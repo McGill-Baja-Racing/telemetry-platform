@@ -37,7 +37,7 @@ import UiTextField from "../components/ui/UiTextField.vue";
 const colors = [
   { group: "Surfaces", tokens: ["chrome", "screen", "raised", "sunk", "popover"] },
   { group: "Text", tokens: ["fg", "muted", "faint", "ink", "live"] },
-  { group: "Status", tokens: ["ok", "warn", "crit", "info"] },
+  { group: "Status", tokens: ["ok", "warn", "crit", "info", "best"] },
   { group: "Signals", tokens: ["axis-x", "axis-y", "axis-z", "gearbox", "rear-brake"] },
   {
     group: "Teams",

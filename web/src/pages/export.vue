@@ -68,7 +68,7 @@ const partOptions = computed(() => {
   if (!range) return [];
   return [
     { label: "Whole run", value: "whole" as const },
-    { label: partLabel(laps.data.value?.laps ?? [], range), value: "shown" as const },
+    { label: partLabel(laps.value, range), value: "shown" as const },
   ];
 });
 const span = computed(() => {

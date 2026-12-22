@@ -50,7 +50,7 @@ const bar = computed(() => {
       <AppSidebar class="max-lg:hidden" />
       <div class="flex min-w-0 flex-1 flex-col lg:pt-2 lg:pr-2">
         <PhoneTopBar class="lg:hidden" />
-        <main class="min-h-0 flex-1 overflow-y-auto lg:rounded-2xl lg:bg-screen lg:shadow-screen">
+        <main class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable lg:rounded-2xl lg:bg-screen lg:shadow-screen">
           <RouterView />
         </main>
       </div>

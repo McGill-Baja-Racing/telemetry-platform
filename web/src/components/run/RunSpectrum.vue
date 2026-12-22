@@ -72,7 +72,6 @@ const peak = computed(() => {
     axis="frequency"
     :time="frequencies.hz"
     :series="series.map((line, index) => ({ ...line, values: frequencies?.amplitudes[index] ?? [] }))"
-    :height="150"
     :at="peak"
     sync="spectrum"
     :class="{ 'opacity-50': isFetching }"
@@ -88,7 +87,7 @@ const peak = computed(() => {
       <h3>{{ title }}</h3>
       <slot />
     </div>
-    <p class="grid h-37.5 place-items-center rounded-lg bg-raised px-4 text-center text-faint">
+    <p class="grid h-45 place-items-center rounded-lg bg-raised px-4 text-center text-faint">
       {{ missing }}
     </p>
   </div>
