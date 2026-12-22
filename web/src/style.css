@@ -223,6 +223,17 @@
     outline-offset: 1px;
   }
 
+  /* Numbers are typed: the browser's arrows would only crowd the field. */
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input::-webkit-inner-spin-button,
+  input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   /* Every Lucide icon: 16 px, thin enough to sit next to text. A size-* class overrides it. */
   .lucide {
     width: 1rem;
@@ -252,6 +263,11 @@
 /* What opens over the page from a control: a menu, a list of options, a calendar. */
 @utility popover {
   @apply z-50 rounded-xl bg-popover shadow-popover data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in;
+}
+
+/* A row that scrolls sideways on a small screen, with no scroll bar under it. */
+@utility scrollbar-none {
+  scrollbar-width: none;
 }
 
 /* Room for the iPhone's notch and home bar, or a small margin elsewhere. */

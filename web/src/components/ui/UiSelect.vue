@@ -14,7 +14,11 @@ import {
 import type { Option } from "./types.ts";
 import UiPickerButton from "./UiPickerButton.vue";
 
-/** Picks one value from a list, such as a run or a driver. `label` is shown before the value. */
+/**
+ * Picks one value from a list, such as a run or a driver. `label` is shown before the value. A
+ * class, such as a width, goes on the button: Reka's root renders no element to take it.
+ */
+defineOptions({ inheritAttrs: false });
 const { options, label, placeholder } = defineProps<{
   options: Option<T>[];
   label: string;
@@ -26,7 +30,7 @@ const model = defineModel<T>();
 <template>
   <SelectRoot v-model="model">
     <SelectTrigger as-child :aria-label="label">
-      <UiPickerButton :label>
+      <UiPickerButton :label v-bind="$attrs">
         <SelectValue :placeholder class="flex-1 truncate text-left data-placeholder:font-normal data-placeholder:text-faint" />
       </UiPickerButton>
     </SelectTrigger>

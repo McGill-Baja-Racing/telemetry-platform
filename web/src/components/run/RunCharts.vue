@@ -49,14 +49,14 @@ const charts = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-8 xl:flex-row xl:items-start">
+  <div class="flex flex-col gap-8 @5xl:flex-row @5xl:items-start">
     <RunSignals
       v-model:view="view"
       v-model:shown="shown"
       :groups
-      class="order-last xl:order-first xl:w-48 xl:flex-none"
+      class="order-last @5xl:order-first @5xl:w-48 @5xl:flex-none"
     />
-    <div class="grid min-w-0 flex-1 gap-4">
+    <div class="@container grid min-w-0 flex-1 gap-4">
       <slot />
       <RunChart
         v-for="chart in charts"

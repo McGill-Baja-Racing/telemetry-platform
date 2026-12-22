@@ -166,7 +166,7 @@ function onCursor(index: number | null) {
       ]"
     >
       <template #charts>
-        <div class="flex flex-col gap-8 xl:flex-row xl:items-start">
+        <div class="flex flex-col gap-8 @4xl:flex-row @4xl:items-start">
           <RunCharts
             ref="charts"
             class="min-w-0 flex-1"
@@ -181,7 +181,7 @@ function onCursor(index: number | null) {
             <RunRangeBar :laps :duration :overview />
             <RunHighlight v-model="highlight" :run-id="route.params.id" :signals />
           </RunCharts>
-          <aside class="grid gap-4 xl:w-68 xl:flex-none">
+          <aside class="grid gap-4 @4xl:w-68 @4xl:flex-none">
             <RunCursor :cursor :samples :signals="shown" :laps />
             <template v-if="track && hasTrack">
               <TrackMap :track :range="chartView.view.value" :cursor :gate="lapResult?.gate ?? null" @pick="startLine = $event" />
