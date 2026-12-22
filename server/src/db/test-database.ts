@@ -1,8 +1,6 @@
-import { fileURLToPath } from "node:url";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import type { TestProject } from "vitest/node";
+import { applyMigrations } from "./migrate.ts";
 
 /** Creates the test database if needed and migrates it. Refuses any other database. */
 export default async function setup(project: TestProject) {
@@ -18,8 +16,5 @@ export default async function setup(project: TestProject) {
   if (!exists) await server`create database ${server(name)}`;
   await server.end();
 
-  const client = postgres(url.href, { onnotice: () => {} });
-  const migrationsFolder = fileURLToPath(new URL("migrations", import.meta.url));
-  await migrate(drizzle({ client }), { migrationsFolder });
-  await client.end();
+  await applyMigrations(url.href);
 }

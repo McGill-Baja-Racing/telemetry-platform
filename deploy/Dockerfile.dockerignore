@@ -1,0 +1,6 @@
+.git
+deploy
+**/.env
+**/dist
+**/node_modules
+**/outbox

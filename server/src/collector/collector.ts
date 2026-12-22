@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { debuglog } from "node:util";
 import { db } from "../db/index.ts";
 import { masterLogs } from "../db/schema.ts";
+import { messageOf, RepeatedError } from "../errors.ts";
 import { Master, MasterError, type MasterLog, type SignalInfo } from "../master/client.ts";
 import { importRecording } from "../recordings/import.ts";
 import { type Download, downloadLog } from "./download.ts";
@@ -27,7 +28,7 @@ export const status: CollectorStatus = { master: "offline", current: null, lastE
 
 /** Logs that failed after a complete download. Downloading them again would fail the same way. */
 const rejectedLogs = new Set<string>();
-let printedError: string | null = null;
+const failure = new RepeatedError();
 
 export async function runCollector(masterUrl: string): Promise<never> {
   const master = new Master(masterUrl);
@@ -61,7 +62,7 @@ async function sync(master: Master) {
       const signals = await master.signals();
       for (const log of pending) await collect(master, log, signals);
     }
-    printedError = null;
+    failure.clear();
   } catch (error) {
     report(error);
   }
@@ -75,7 +76,7 @@ async function newLogs(logs: MasterLog[]): Promise<MasterLog[]> {
 }
 
 async function collect(master: Master, log: MasterLog, signals: Map<number, SignalInfo>) {
-  const path = join(DOWNLOAD_DIR, `${randomUUID()}.bin`);
+  const path = join(DOWNLOAD_DIR, randomUUID());
   const current: Task = { log: log.name, step: "downloading", progress: 0 };
   status.current = current;
   debug(`${log.name}: downloading ${log.sampleCount} samples`);
@@ -111,8 +112,8 @@ async function store(
     );
   }
   const startedAt = performance.now();
-  const { sha256, firstUtc } = download;
-  const recording = await importRecording({ name: log.name, path, sha256, signals, firstUtc });
+  const { utcBytes } = download;
+  const recording = await importRecording({ name: log.name, path, utcBytes, signals });
   await db
     .insert(masterLogs)
     .values({ name: log.name, sizeBytes: log.sizeBytes, recordingId: recording.id });
@@ -129,16 +130,7 @@ function setMaster(state: CollectorStatus["master"]) {
   status.master = state;
 }
 
-/** Prints an error once while it repeats round after round, such as a master that is too old. */
 function report(error: unknown) {
-  const message = messageOf(error);
-  if (message !== printedError) console.error(error);
-  printedError = message;
-  status.lastError = { message, at: new Date() };
-}
-
-function messageOf(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  const message = error.message || ("code" in error ? String(error.code) : error.name);
-  return error.cause ? `${message}: ${messageOf(error.cause)}` : message;
+  if (failure.isNew(error)) console.error(error);
+  status.lastError = { message: messageOf(error), at: new Date() };
 }

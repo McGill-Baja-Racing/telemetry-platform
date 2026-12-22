@@ -24,8 +24,41 @@ Join the car's Wi-Fi (`BajaDAQ`) and run `pnpm dev`. The server asks the master 
 - Each hour of running is about 80 MB to download: the `.bin` log and its `.utc` GPS time companion. The master's firmware must serve `.utc` files (`format=utc`).
 - A renamed log is recognized by its content and not imported twice.
 - Without the car's Wi-Fi, copy a log and its `.bin.utc` companion off the SD card and use Import a log file on Runs.
-- The master's address is `MASTER_URL` in `server/.env`. Remove that line to turn the collector off, as on the cloud server.
+- The master's address is `MASTER_URL` in `server/.env`. Remove that line to turn the collector off.
 - To see each check, the download speed and the import time, run `NODE_DEBUG=collector pnpm dev`.
+
+## Sending runs online
+
+Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
+
+- After a cut, the run that was being sent starts over, and the ones already sent do not. A run that is already online is recognized by its content.
+- A run goes online with the name it has on the laptop at that moment. Rename it online after that.
+- Nothing starts being sent while the car's logs are coming in.
+
+## The online server
+
+`deploy/` has all it needs: the database, the app, daily backups and Caddy, which gets the HTTPS certificate. On a server with Docker and Git, whose domain name points to it and whose ports 80 and 443 are open:
+
+```bash
+git clone https://github.com/McGill-Baja-Racing/telemetry-platform.git
+cd telemetry-platform/deploy
+cp .env.example .env                  # then set the domain and the club's password
+docker compose up -d --build --wait
+```
+
+Everything starts again after a reboot. To deploy a new version, which also applies its migrations, run `git pull`, then the last command again.
+
+Members sign in with the club's password. Changing it in `deploy/.env` and running the last command signs everyone out: do it when someone who should no longer have access knows it. The laptop then needs the new one.
+
+**Back up.** The database is saved to `deploy/backups` every day, for two weeks. `docker compose exec backup sh /backup.sh` saves it now. Copy one elsewhere from time to time, since these are lost with the server: `scp <server>:telemetry-platform/deploy/backups/<file> .`
+
+**Restore.** `./restore.sh backups/<file>` in `deploy/`. Nothing changes if it fails.
+
+**Start with the laptop's runs.** Save its database, copy the file to the server and restore it there:
+
+```bash
+docker compose exec -T db pg_dump -U baja --format=custom telemetry > runs.dump
+```
 
 ## Commands
 
@@ -51,6 +84,8 @@ server/src/env.ts       environment variables, checked at startup
 server/src/db/          Drizzle schema and migrations
 server/src/master/      the master board: its HTTP API and the format of its log files
 server/src/collector/   pulls new logs from the master
+server/src/cloud/       sends the laptop's runs to the online server
+server/src/session/     sign-in with the club's password, when the server has one
 server/src/recordings/  imports logs, and serves recordings and their samples to the charts
 server/src/exports/     CSV downloads of runs, and the formats teams save for them
 server/src/formulas/    calculated signals: formulas over the car's signals, for charts and exports
@@ -61,6 +96,7 @@ web/src/style.css       the design's colours, type sizes, radii and shadows
 web/src/overflow.ts     in development, outlines whatever spills out of its parent
 web/src/components/     the building blocks (ui/), the chart (chart/), the sidebar and car bar (shell/)
 web/src/api.ts          typed client for the API
+deploy/                 the online server: its containers, backups and restore
 .claude/rules/          the code standard (reuse, comments) that Claude Code reads
 ```
 

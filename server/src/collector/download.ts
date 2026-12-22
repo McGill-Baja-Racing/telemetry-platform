@@ -1,19 +1,18 @@
-import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { debuglog } from "node:util";
 import { type Master, MasterError, type MasterLog } from "../master/client.ts";
-import { type FirstUtc, firstUtc, RECORD_BYTES, UTC_BYTES } from "../master/log-format.ts";
+import { RECORD_BYTES, UTC_BYTES } from "../master/log-format.ts";
 
 const IDLE_TIMEOUT_MS = 15_000;
 const PROGRESS_LOG_INTERVAL_MS = 5_000;
 
 const debug = debuglog("collector");
 
-export type Download = { sha256: string; sampleCount: number; firstUtc: FirstUtc | null };
+export type Download = { sampleCount: number; utcBytes: number };
 
 /**
- * Reads the `.utc` companion for the GPS time, then saves the `.bin` log to `path`. Together they
+ * Saves the `.utc` companion, which has the GPS time, then the `.bin` log to `path`. Together they
  * are 5× smaller than the master's CSV export, and the master does not have to format any rows.
  * Gives up when the master sends nothing for 15 s: that is how a lost Wi-Fi link shows up.
  */
@@ -23,7 +22,6 @@ export async function downloadLog(
   path: string,
   onProgress: (fraction: number) => void,
 ): Promise<Download> {
-  const hash = createHash("sha256");
   let bytes = 0;
   const total = log.sizeBytes + log.sampleCount * UTC_BYTES;
   const startedAt = performance.now();
@@ -37,7 +35,6 @@ export async function downloadLog(
   async function* track(chunks: AsyncIterable<Uint8Array>) {
     for await (const chunk of chunks) {
       idle.refresh();
-      hash.update(chunk);
       bytes += chunk.length;
       const progress = Math.min(bytes / total, 1);
       onProgress(progress);
@@ -49,22 +46,20 @@ export async function downloadLog(
     }
   }
 
-  let sampleCount: number;
-  let first: FirstUtc | null;
+  let utcBytes = 0;
   try {
     // First, so that a master without `utc` fails before the large `.bin` is downloaded.
     const utc = await master.download(log.name, "utc", controller.signal).catch(withoutCompanion);
-    first = utc ? await firstUtc(track(utc)) : null;
-    const utcBytes = bytes;
-    const body = await master.download(log.name, "bin", controller.signal);
-    await pipeline(body, track, createWriteStream(path));
-    sampleCount = Math.floor((bytes - utcBytes) / RECORD_BYTES);
+    if (utc) await pipeline(utc, track, createWriteStream(path));
+    utcBytes = bytes;
+    const bin = await master.download(log.name, "bin", controller.signal);
+    await pipeline(bin, track, createWriteStream(path, { flags: "a" }));
   } finally {
     clearTimeout(idle);
   }
 
   debug(`${log.name}: downloaded ${transferred(bytes, startedAt)}`);
-  return { sha256: hash.digest("hex"), sampleCount, firstUtc: first };
+  return { sampleCount: Math.floor((bytes - utcBytes) / RECORD_BYTES), utcBytes };
 }
 
 /** Logs recorded before the master stored GPS time have no `.utc` companion. */
