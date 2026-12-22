@@ -62,8 +62,14 @@ function gridTimes(stepMs: number, { fromMs, toMs }: Span) {
   };
 }
 
-/** Text is cut into pieces of this length, so that a long gap or a large batch streams too. */
+/** Text is sent once it is this long, so that a long gap or a large batch streams too. */
 const CHUNK_LENGTH = 1 << 20;
+
+/** A last sample after every other, of no signal, for the rows that wait for the next sample. */
+async function* withEnd(batches: AsyncIterable<Sample[]> | Iterable<Sample[]>) {
+  yield* batches;
+  yield [[Number.POSITIVE_INFINITY, -1, 0] satisfies Sample];
+}
 
 /**
  * One row per time with a column per cell, from a run's samples in time order. Samples before
@@ -80,37 +86,29 @@ export async function* wideRows(
   const latest = new Map<number, Sample>();
   const row = rowWriter(run, cells, latest);
   const before = "stepMs" in rows ? gridTimes(rows.stepMs, span) : () => [];
-  const keyed = ([ms, canId]: Sample) =>
-    "canId" in rows && canId === rows.canId && ms >= span.fromMs;
-  const pieces: string[] = [];
+  let pending: number | null = null;
+  /** `latest` moves on only once the row of the time given is written. */
+  function* rowTimes(batch: Sample[]) {
+    for (const sample of batch) {
+      const [ms, canId] = sample;
+      if (pending !== null && ms > pending) {
+        yield pending;
+        pending = null;
+      }
+      yield* before(ms);
+      latest.set(canId, sample);
+      if ("canId" in rows && canId === rows.canId && ms >= span.fromMs) pending = ms;
+    }
+  }
   let text = "";
-  const write = (at: number) => {
-    text += row(at);
-    if (text.length >= CHUNK_LENGTH) {
-      pieces.push(text);
+  for await (const batch of withEnd(batches)) {
+    for (const at of rowTimes(batch)) {
+      text += row(at);
+      if (text.length < CHUNK_LENGTH) continue;
+      yield text;
       text = "";
     }
-  };
-  let pending: number | null = null;
-  /** Writes the row of the sample waiting for its millisecond to end, once `ms` is past it. */
-  const settle = (ms: number) => {
-    if (pending === null || ms <= pending) return;
-    write(pending);
-    pending = null;
-  };
-  const take = (sample: Sample) => {
-    settle(sample[0]);
-    for (const at of before(sample[0])) write(at);
-    latest.set(sample[1], sample);
-    if (keyed(sample)) pending = sample[0];
-  };
-  for await (const batch of batches) {
-    for (const sample of batch) take(sample);
-    yield* pieces.splice(0);
   }
-  settle(Number.POSITIVE_INFINITY);
-  for (const at of before(Number.POSITIVE_INFINITY)) write(at);
-  yield* pieces.splice(0);
   if (text) yield text;
 }
 

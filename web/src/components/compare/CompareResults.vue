@@ -39,6 +39,7 @@ type Row = {
 
 type Value = number | null | undefined;
 
+/** The change is between the values as shown: 18.1 against 18.1 is no change. */
 function measure(
   label: string,
   [first, second]: Value[],
@@ -46,7 +47,7 @@ function measure(
 ): Row {
   const change =
     typeof first === "number" && typeof second === "number"
-      ? formatChange(first - second, digits)
+      ? formatChange(Number(first.toFixed(digits)) - Number(second.toFixed(digits)), digits)
       : "–";
   const [a, b] = [first, second].map((value) => formatValue(value, digits));
   return { label, first: a, second: b, change, unit, changeUnit: unit };

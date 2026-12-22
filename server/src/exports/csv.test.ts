@@ -39,6 +39,14 @@ test("rows at a fixed rate hold each value up to a second, across batches", asyn
   );
 });
 
+test("a gap streams instead of waiting whole in memory", async () => {
+  const endless = { fromMs: 1000, toMs: Number.MAX_SAFE_INTEGER };
+  const chunks = wideRows(batches([[1000, 1, 1500]]), run, ["time", accel], { stepMs: 1 }, endless);
+  const { value } = await chunks.next();
+  expect(value).toMatch(/^0\.000,1\.5\r\n0\.001,1\.5\r\n/);
+  await chunks.return(undefined);
+});
+
 test("one row per sample of a signal, with earlier samples filling the first one", async () => {
   const samples = batches([
     [900, 1, 3000],

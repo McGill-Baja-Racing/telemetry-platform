@@ -69,6 +69,8 @@ function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | undefined
     },
   });
   function place(line: number, point: Point) {
+    // Until the laps are read, the map does not show the lines there already are.
+    if (lines.value.length > 0 && !lapQuery.data.value) return;
     const next = [...lines.value];
     next[line] = point;
     lines.value = next;

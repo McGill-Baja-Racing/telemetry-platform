@@ -49,8 +49,8 @@ const missing = computed(() => {
 });
 
 /**
- * The first line's strongest frequency, which the legend shows until the cursor moves. Below
- * `LOWEST_HZ`, the course itself shows over a range of minutes, rather than the car.
+ * The first line's strongest frequency, which the legend shows until the cursor moves. A flat line
+ * has none. Below `LOWEST_HZ`, the course itself shows over a range of minutes, rather than the car.
  */
 const LOWEST_HZ = 0.5;
 const peak = computed(() => {
@@ -59,7 +59,8 @@ const peak = computed(() => {
   if (!read || !first) return undefined;
   const from = read.hz.findIndex((hz) => hz >= LOWEST_HZ);
   const above = first.slice(from);
-  return from < 0 ? undefined : from + above.indexOf(Math.max(...above));
+  const strongest = Math.max(...above);
+  return from >= 0 && strongest > 0 ? from + above.indexOf(strongest) : undefined;
 });
 </script>
 
