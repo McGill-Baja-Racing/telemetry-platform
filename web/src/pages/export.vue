@@ -23,6 +23,7 @@ import {
 } from "../components/run/queries.ts";
 import { partLabel } from "../components/run/run.ts";
 import { useRunViews } from "../components/run/views.ts";
+import TeamFold from "../components/shell/TeamFold.vue";
 import type { Column } from "../components/ui/types.ts";
 import UiButton from "../components/ui/UiButton.vue";
 import UiPage from "../components/ui/UiPage.vue";
@@ -138,7 +139,7 @@ watch(formatId, () => {
   draft.value = null;
 });
 
-/** A new format starts from the signals the run page shows, for the team whose view it is. */
+/** A new format starts from the signals the run page shows, for your team. */
 const { view, team } = useRunViews();
 function startNew() {
   const shownSignals = signals.value.filter((signal) => view.value.signals.includes(signal.name));
@@ -197,7 +198,14 @@ const parents = computed(() => {
           <template #actions>
             <UiButton variant="quiet" :disabled="!run.data.value" @click="startNew"><Plus />New format</UiButton>
           </template>
-          <UiRadioList v-model="picked" label="Format" :options />
+          <TeamFold
+            v-slot="{ shown }"
+            :items="options"
+            :team-of="(option) => option.aside"
+            :keep="(option) => option.value === allSignals.id || option.value === picked"
+          >
+            <UiRadioList v-model="picked" label="Format" :options="shown" />
+          </TeamFold>
         </UiSection>
       </div>
 

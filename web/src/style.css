@@ -25,6 +25,8 @@
   --color-line-strong: rgb(255 255 255 / 0.13);
   --color-hover: rgb(255 255 255 / 0.05);
   --color-selected: rgb(255 255 255 / 0.09);
+  /* Dims the page behind a dialog. */
+  --color-scrim: rgb(0 0 0 / 0.55);
 
   /* Text, and the primary button ("ink"). */
   --color-fg: #f2f2f3;
@@ -158,6 +160,7 @@
     --color-line-strong: rgb(14 15 19 / 0.15);
     --color-hover: rgb(14 15 19 / 0.045);
     --color-selected: rgb(14 15 19 / 0.075);
+    --color-scrim: rgb(14 15 19 / 0.3);
     --color-fg: #0f1013;
     --color-muted: #50525a;
     --color-faint: #777982;

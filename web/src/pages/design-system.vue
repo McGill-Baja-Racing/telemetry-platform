@@ -10,6 +10,7 @@ import UiButton from "../components/ui/UiButton.vue";
 import UiCheckbox from "../components/ui/UiCheckbox.vue";
 import UiChip from "../components/ui/UiChip.vue";
 import UiDateRange from "../components/ui/UiDateRange.vue";
+import UiDialog from "../components/ui/UiDialog.vue";
 import UiFigures from "../components/ui/UiFigures.vue";
 import UiFormActions from "../components/ui/UiFormActions.vue";
 import UiFormRow from "../components/ui/UiFormRow.vue";
@@ -57,6 +58,7 @@ const mine = ref(true);
 const powertrain = ref(false);
 const ticked = ref(true);
 const format = ref("all");
+const dialog = ref(false);
 const tab = ref("nodes");
 const nodeSort = ref<Sort>({ key: "name", descending: false });
 const shown = ref({ x: true, y: true, z: true, speed: false });
@@ -196,7 +198,15 @@ const speed = [
           { value: 'power', label: 'Powertrain', detail: '8 columns, a row per Engine speed sample', aside: 'Powertrain' },
         ]"
       />
-      <UiFormActions can-save deletable class="max-w-120" />
+      <div>
+        <UiButton @click="dialog = true">Open a dialog</UiButton>
+        <UiDialog v-model:open="dialog" title="New formula">
+          <form class="grid gap-5" @submit.prevent="dialog = false">
+            <UiFormRow label="Name"><UiTextField placeholder="CVT ratio" /></UiFormRow>
+            <UiFormActions can-save deletable @cancel="dialog = false" @delete="dialog = false" />
+          </form>
+        </UiDialog>
+      </div>
     </UiSection>
 
     <UiSection title="Status and issues">

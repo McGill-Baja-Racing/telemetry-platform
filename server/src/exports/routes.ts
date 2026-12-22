@@ -3,8 +3,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db, sql } from "../db/index.ts";
 import { exportFormats, recordings, signals } from "../db/schema.ts";
+import { calculate, resolveNames } from "../formulas/calculate.ts";
+import { HOLD_MS, type Series } from "../formulas/evaluate.ts";
 import {
-  canIdsOf,
   idParam,
   inOrder,
   MAX_ID,
@@ -20,7 +21,6 @@ import {
   type Cell,
   csvLine,
   type ExportRun,
-  HOLD_MS,
   longHeadings,
   longRows,
   type Sample,
@@ -54,7 +54,7 @@ const formatBody = z
   })
   .refine((format) => signalsOf(format).length > 0, { message: "Add a signal" })
   .superRefine(async (format, context) => {
-    const { error } = await canIdsOf(signalsOf(format));
+    const { error } = await resolveNames(signalsOf(format));
     if (error) context.addIssue({ code: "custom", message: error });
   });
 
@@ -104,22 +104,69 @@ async function* allSignalsCsv(runs: Run[], part: Part) {
   }
 }
 
-async function* formatCsv(runs: Run[], format: Format, canIds: Map<string, number>, part: Part) {
+type Names = Awaited<ReturnType<typeof resolveNames>>;
+
+/**
+ * Merges each calculated signal's samples, as signal `-index - 1` already in physical units, into
+ * the samples read, in time order.
+ */
+async function* withCalculated(batches: AsyncIterable<Sample[]> | Sample[][], outputs: Series[]) {
+  if (outputs.length === 0) return yield* batches;
+  const next = outputs.map(() => 0);
+  const addUntil = (ms: number, merged: Sample[], most = Number.POSITIVE_INFINITY) => {
+    while (merged.length < most) {
+      let earliest = -1;
+      outputs.forEach((output, index) => {
+        const at = output.ms[next[index]];
+        if (at <= ms && (earliest < 0 || at < outputs[earliest].ms[next[earliest]]))
+          earliest = index;
+      });
+      if (earliest < 0) return;
+      const i = next[earliest]++;
+      merged.push([outputs[earliest].ms[i], -earliest - 1, outputs[earliest].values[i]]);
+    }
+  };
+  for await (const batch of batches) {
+    const merged: Sample[] = [];
+    for (const sample of batch) {
+      addUntil(sample[0], merged);
+      merged.push(sample);
+    }
+    yield merged;
+  }
+  for (;;) {
+    const rest: Sample[] = [];
+    addUntil(Number.POSITIVE_INFINITY, rest, CURSOR_ROWS);
+    if (rest.length === 0) return;
+    yield rest;
+  }
+}
+
+async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part) {
   const withRun = runs.length > 1;
   const headings = format.columns.map((column) => column.heading);
   yield csvLine(withRun ? ["Run", ...headings] : headings);
+  const { canIds, plain, calculated } = names;
+  const idOf = (signal: string) => {
+    const index = calculated.findIndex(({ key }) => key === signal);
+    return index < 0 ? (canIds.get(signal) as number) : -index - 1;
+  };
   const cells = format.columns.map(({ signal }): Cell => {
     if (signal === "time" || signal === "utc") return signal;
-    const canId = canIds.get(signal) as number;
-    return { canId, divisor: divisorOf(canId) };
+    const canId = idOf(signal);
+    return { canId, divisor: canId < 0 ? 1 : divisorOf(canId) };
   });
   const rows =
-    "hz" in format.rows
-      ? { stepMs: 1000 / format.rows.hz }
-      : { canId: canIds.get(format.rows.signal) as number };
+    "hz" in format.rows ? { stepMs: 1000 / format.rows.hz } : { canId: idOf(format.rows.signal) };
+  const read = plain.map((name) => canIds.get(name) as number);
   for (const run of runs) {
     const span = msRange(run, part.from, part.to);
-    const samples = readSamples(run.id, [...canIds.values()], span.fromMs - HOLD_MS, span.toMs);
+    const fromMs = span.fromMs - HOLD_MS;
+    const outputs = await calculate(run.id, calculated, canIds, fromMs, span.toMs);
+    const samples = withCalculated(
+      read.length ? readSamples(run.id, read, fromMs, span.toMs) : [],
+      calculated.map(({ key }) => outputs.get(key) as Series),
+    );
     yield* wideRows(samples, run, withRun ? ["run", ...cells] : cells, rows, span);
   }
 }
@@ -202,9 +249,9 @@ export const exportRoutes = new Hono()
     } else {
       const [format] = await db.select().from(exportFormats).where(eq(exportFormats.id, formatId));
       if (!format) return c.json(noFormat, 404);
-      const { canIds, error } = await canIdsOf(signalsOf(format));
-      if (error) return c.json({ error }, 400);
-      body = formatCsv(runs, format, canIds, part);
+      const names = await resolveNames(signalsOf(format));
+      if (names.error) return c.json({ error: names.error }, 400);
+      body = formatCsv(runs, format, names, part);
       name = format.name;
     }
 

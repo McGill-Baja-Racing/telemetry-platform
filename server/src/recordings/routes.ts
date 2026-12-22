@@ -1,9 +1,11 @@
 import { zValidator } from "@hono/zod-validator";
 import { desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { recordings, samples, signals } from "../db/schema.ts";
+import { calculatedFrom, resolveNames } from "../formulas/calculate.ts";
 import { readSeries } from "./series.ts";
 import { findLaps, readTrack } from "./track.ts";
 import { unitsOf } from "./units.ts";
@@ -34,11 +36,15 @@ export const span = {
 };
 
 const range = {
-  /** Signal names, comma-separated. */
+  /** Signal names, comma-separated, read as the car signals and calculated signals they name. */
   signals: z
     .string()
     .min(1)
-    .transform((names) => [...new Set(names.split(","))]),
+    .transform(async (text, context) => {
+      const named = await resolveNames([...new Set(text.split(","))]);
+      if (named.error) context.addIssue({ code: "custom", message: named.error });
+      return named;
+    }),
   ...span,
 };
 
@@ -101,6 +107,14 @@ export async function recordingTimes(id: number): Promise<Times | undefined> {
   return times && { startMs: times.startedAt.getTime(), endMs: times.endedAt.getTime() };
 }
 
+/** After `idParam`: a 404 for a recording that does not exist, else its times in `c.var.times`. */
+export const withTimes = createMiddleware<{ Variables: { times: Times } }>(async (c, next) => {
+  const times = await recordingTimes(Number(c.req.param("id")));
+  if (!times) return c.json(notFound, 404);
+  c.set("times", times);
+  await next();
+});
+
 /** A range in seconds from the start of the recording, in milliseconds since 1970. */
 export function msRange(times: Times, from: number, to: number | undefined) {
   return {
@@ -140,13 +154,17 @@ export const recordingRoutes = new Hono()
       .from(signals)
       .where(inArray(signals.canId, recorded))
       .orderBy(signals.canId);
+    const names = new Set(rows.map((row) => row.name));
     return c.json({
       ...recording,
-      signals: rows.map(({ canId, name, node, units }) => ({
-        name,
-        node,
-        units: unitsOf(canId, units),
-      })),
+      signals: [
+        ...rows.map(({ canId, name, node, units }) => ({
+          name,
+          node,
+          units: unitsOf(canId, units),
+        })),
+        ...(await calculatedFrom(names)),
+      ],
     });
   })
   /**
@@ -168,34 +186,27 @@ export const recordingRoutes = new Hono()
       return recording ? c.json(recording) : c.json(notFound, 404);
     },
   )
-  .get("/:id/samples", idParam, zValidator("query", samplesQuery), async (c) => {
+  .get("/:id/samples", idParam, withTimes, validated("query", samplesQuery), async (c) => {
     const { id } = c.req.valid("param");
-    const { signals: names, from, to, points } = c.req.valid("query");
-    const times = await recordingTimes(id);
-    if (!times) return c.json(notFound, 404);
-
-    const { canIds, error } = await canIdsOf(names);
-    if (error) return c.json({ error }, 400);
-
+    const { signals: named, from, to, points } = c.req.valid("query");
+    const { canIds, plain, calculated } = named;
+    const { times } = c.var;
     return c.json(
       await readSeries({
         recordingId: id,
         startMs: times.startMs,
-        signals: new Map(names.map((name) => [canIds.get(name) as number, name])),
+        signals: new Map(plain.map((name) => [canIds.get(name) as number, name])),
+        calculated,
+        canIds,
         ...msRange(times, from, to),
         points,
       }),
     );
   })
-  .get("/:id/track", idParam, async (c) => {
-    const { id } = c.req.valid("param");
-    const times = await recordingTimes(id);
-    if (!times) return c.json(notFound, 404);
-    return c.json(await readTrack(id, times.startMs));
-  })
-  .get("/:id/laps", idParam, zValidator("query", lapsQuery), async (c) => {
-    const { id } = c.req.valid("param");
-    const times = await recordingTimes(id);
-    if (!times) return c.json(notFound, 404);
-    return c.json(findLaps(await readTrack(id, times.startMs), c.req.valid("query")));
+  .get("/:id/track", idParam, withTimes, async (c) =>
+    c.json(await readTrack(c.req.valid("param").id, c.var.times.startMs)),
+  )
+  .get("/:id/laps", idParam, withTimes, validated("query", lapsQuery), async (c) => {
+    const track = await readTrack(c.req.valid("param").id, c.var.times.startMs);
+    return c.json(findLaps(track, c.req.valid("query")));
   });

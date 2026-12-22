@@ -79,6 +79,15 @@ export const exportFormats = pgTable("export_formats", {
   rows: jsonb().$type<{ hz: number } | { signal: string }>().notNull(),
 });
 
+/** A calculated signal, such as a CVT ratio: a formula over the car's signals, for the whole club. */
+export const formulas = pgTable("formulas", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  name: text().notNull(),
+  expression: text().notNull(),
+  units: text().notNull(),
+  team: text().notNull(),
+});
+
 /** Lets the collector skip logs it already downloaded. */
 export const masterLogs = pgTable(
   "master_logs",

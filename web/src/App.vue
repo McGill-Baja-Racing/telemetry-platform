@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { parseResponse } from "hono/client";
 import { computed, watch } from "vue";
 import { client } from "./api.ts";
+import { useFormulas } from "./components/formulas/formulas.ts";
 import AppSidebar from "./components/shell/AppSidebar.vue";
 import CarBarFull from "./components/shell/CarBarFull.vue";
 import CarBarSmall from "./components/shell/CarBarSmall.vue";
@@ -15,6 +16,9 @@ const { data: collector } = useQuery({
   queryFn: () => parseResponse(client.api.collector.$get()),
   refetchInterval: 2000,
 });
+
+/** Calculated signals are named by their formula on every page. */
+useFormulas();
 
 const queryClient = useQueryClient();
 watch(

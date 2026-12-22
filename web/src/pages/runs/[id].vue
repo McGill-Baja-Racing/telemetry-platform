@@ -170,6 +170,7 @@ function onCursor(index: number | null) {
         <div class="flex flex-col gap-8 @4xl:flex-row @4xl:items-start">
           <RunCharts
             ref="charts"
+            :run-id="route.params.id"
             class="min-w-0 flex-1"
             v-model:view="viewName"
             v-model:shown="view.signals"

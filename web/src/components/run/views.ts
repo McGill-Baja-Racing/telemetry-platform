@@ -1,5 +1,6 @@
 import { useLocalStorage } from "@vueuse/core";
 import { computed } from "vue";
+import { useMyTeam } from "../../composables/useMyTeam.ts";
 import { teamNamed, teamNav } from "../../navigation.ts";
 import type { ChartSettings } from "../chart/types.ts";
 
@@ -32,7 +33,8 @@ export function useRunViews() {
   );
   const name = useLocalStorage("run-view", viewNames[0]);
   const view = computed(() => views.value[name.value] ?? views.value[viewNames[0]]);
-  /** The team whose view it is, which owns what is made from it; the first team for your own. */
-  const team = computed(() => teamNamed(name.value)?.label ?? teamNav[0].label);
+  /** Who owns what is made from here: the team this browser works for, else the view's team. */
+  const myTeam = useMyTeam();
+  const team = computed(() => myTeam.value || (teamNamed(name.value)?.label ?? teamNav[0].label));
   return { name, view, team };
 }
