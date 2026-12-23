@@ -46,6 +46,7 @@ export function zoomAround(
   return within(at - ((at - from) / (to - from)) * span, span, bounds, minSpan);
 }
 
+/** Moves the view by `by` seconds, stopping at `bounds`. It keeps its length. */
 export function panBy([from, to]: Range, by: number, bounds: Range): Range {
   return within(from + by, to - from, bounds, 0);
 }

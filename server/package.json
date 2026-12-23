@@ -10,6 +10,8 @@
     "start": "node src/index.ts",
     "typecheck": "tsc",
     "test": "vitest run",
+    "demo": "PORT=6184 MASTER_URL=http://127.0.0.1:9231 CLOUD_URL= APP_PASSWORD= DATABASE_URL=postgres://baja:baja@localhost:5432/demo_test node src/demo.ts",
+    "bench": "MASTER_URL= CLOUD_URL= APP_PASSWORD= DATABASE_URL=postgres://baja:baja@localhost:5432/bench_test node src/bench.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/db/migrate.ts",
     "db:studio": "drizzle-kit studio"
