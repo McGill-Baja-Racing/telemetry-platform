@@ -334,6 +334,16 @@ test("both servers use the same start line and skip the same laps", async () => 
   await exchange();
   await expectSame();
   expect((await read(online)).skipped[run.there]).toEqual([35]);
+
+  // One found is shared too, and stays apart from those the team placed.
+  const found = [{ lat: 45.7, lon: -73.6 }];
+  await laptop.sql`
+    insert into track_lines (lines, found) values (${JSON.stringify(found)}, true)
+  `;
+  await exchange();
+  await expectSame();
+  expect(await online.sql`select lines from track_lines where found`).toEqual([{ lines: found }]);
+  expect(await linesOf(online)).toEqual([older, newer]);
 });
 
 test("both servers know the same cars, names of signals and team views", async () => {

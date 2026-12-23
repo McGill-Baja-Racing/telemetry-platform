@@ -3,15 +3,17 @@ import { eq } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { db, sql } from "../db/index.ts";
-import { recordings } from "../db/schema.ts";
+import { recordings, signals } from "../db/schema.ts";
 import { record, utc } from "../master/test-logs.ts";
 import { deleteRecordings } from "./test-recordings.ts";
 
 const FIX_MS = Date.parse("2026-11-09T15:00:00.000Z");
+const SENT = 0x124;
 const imported: number[] = [];
 
 afterAll(async () => {
   await deleteRecordings(imported);
+  await db.delete(signals).where(eq(signals.canId, SENT));
   await sql.end();
 });
 
@@ -62,4 +64,15 @@ test("refuses a file without a whole sample", async () => {
   const response = await upload("empty.bin", [Buffer.alloc(10)], 0);
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: "empty.bin has no samples" });
+});
+
+test("stores the signals the laptop knows", async () => {
+  const signal = { canId: SENT, name: "test_sent", node: "test_node", units: "psi" };
+  const response = await app.request("/api/uploads/signals", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify([signal]),
+  });
+  expect(response.status).toBe(204);
+  expect(await db.select().from(signals).where(eq(signals.canId, SENT))).toMatchObject([signal]);
 });

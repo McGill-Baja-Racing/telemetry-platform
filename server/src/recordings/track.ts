@@ -8,7 +8,7 @@ export const CAN_ID_SPEED = 0x700;
 export const CAN_ID_LATITUDE = 0x701;
 export const CAN_ID_LONGITUDE = 0x702;
 
-export const METRES_PER_DEGREE = 111_195;
+const METRES_PER_DEGREE = 111_195;
 /** A line picked further than this from every fix is not on the track. */
 const MAX_PICK_METRES = 30;
 const GATE_HALF_WIDTH_METRES = 15;
