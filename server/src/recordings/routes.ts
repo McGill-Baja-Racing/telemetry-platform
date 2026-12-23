@@ -243,5 +243,5 @@ export const recordingRoutes = new Hono()
     const { lines } = c.req.valid("query");
     const track = await readTrack(id, c.var.times.startMs);
     const asked = lines.length > 0 ? findLaps(track, lines) : null;
-    return c.json(asked?.gate ? { ...asked, lines } : await findCircuitLaps(id, track));
+    return c.json(asked?.gate ? { ...asked, lines } : await findCircuitLaps(track));
   });

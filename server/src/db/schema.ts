@@ -137,6 +137,8 @@ export const marks = pgTable("marks", {
 export const trackLines = pgTable("track_lines", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   lines: jsonb().$type<{ lat: number; lon: number }[]>().notNull(),
+  /** A start line the server found, for the runs that pass none of the team's. */
+  found: boolean().notNull().default(false),
   /** Says which of two tracks is older, the same on the laptop and online, unlike the ids. */
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

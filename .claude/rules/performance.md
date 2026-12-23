@@ -1,6 +1,6 @@
 # Performance
 
-Build for a run of 500 million samples and for more signals every season. Nobody should wait to see data: a page or a chart answers in under a second, however long the run is. What cannot is done once, while the log is imported.
+Build for a run of 50 million samples, four times the longest so far, and for more signals every season. 500 million may come in two or three years: do not build for it yet, but choose nothing that would have to be rebuilt then. Nobody should wait to see data: a page or a chart answers in under a second, however long the run is. What cannot is done once, while the log is imported.
 
 - The work grows with what is on screen, never with the length of the run. A chart asks for about one point per pixel and gets the lowest and highest value of each bucket, so no peak is lost.
 - What a page needs from a whole run is computed at import and stored, as `sample_seconds` is, then deleted with the run.
@@ -13,11 +13,12 @@ Build for a run of 500 million samples and for more signals every season. Nobody
 
 A change on the path of the samples starts and ends with `pnpm bench 20` (20 million samples, 40 seconds). Find what is slow before fixing it, change the biggest cause first, and keep a change only if it is clearly faster and every test passes. Give both times in the pull request.
 
-Reference, on an Apple M5 Pro with 20 signals, 2026-12-22:
+Reference, on an Apple M5 Pro with 20 signals, 2026-12-22 and 23:
 
 | Samples | Import | Whole run | 10 minutes | 10 seconds | Statistics |
 | ------- | ------ | --------- | ---------- | ---------- | ---------- |
 | 5 M     | 8.6 s  | 0.66 s    | 0.30 s     | 0.01 s     | 0.10 s     |
 | 30 M    | 54.6 s | 0.06 s    | 0.58 s     | 0.01 s     | 3.59 s     |
+| 50 M    | 115 s  | 0.08 s    | 0.57 s     | 0.01 s     | 6.61 s     |
 
-Known to be too slow for 500 M: the import, about 15 minutes at this rate, and the statistics. Calculated signals refuse more than 10 M samples (`server/src/formulas/calculate.ts`).
+The slowest today is the statistics of a long run. The import would take about 20 minutes for 500 M. Calculated signals refuse to read more than 10 M samples (`server/src/formulas/calculate.ts`): a few signals over the longest run so far.

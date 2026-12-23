@@ -6,3 +6,6 @@ shellEmulator: true
 allowBuilds:
   esbuild: true
   vue-demi: true
+overrides:
+  # drizzle-kit still asks for a version with a known flaw. Remove this line once it no longer does.
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0

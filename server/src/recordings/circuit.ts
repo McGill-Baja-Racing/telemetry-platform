@@ -1,20 +1,8 @@
-import { and, eq, gte, lt, lte } from "drizzle-orm";
-import { intersect } from "drizzle-orm/pg-core";
+import { eq, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { sampleSeconds } from "../db/schema.ts";
+import { trackLines } from "../db/schema.ts";
 import { DRIVING_SPEED } from "../teams/seconds.ts";
-import {
-  CAN_ID_LATITUDE,
-  CAN_ID_LONGITUDE,
-  findLaps,
-  gateAt,
-  METRES_PER_DEGREE,
-  type Point,
-  planeAt,
-  readTrack,
-  type Track,
-} from "./track.ts";
-import { divisorOf } from "./units.ts";
+import { findLaps, gateAt, type Point, planeAt, type Track } from "./track.ts";
 
 /** Where a circuit is looked for: places of the drive, spread evenly. */
 const SEARCH_PLACES = 24;
@@ -136,56 +124,37 @@ export function findStartLine(track: Track): Point | null {
   return line && circuitAt(track, line) ? line : null;
 }
 
-/** The earlier runs that may have passed `point`, first one first. */
-async function runsBefore(recordingId: number, { lat, lon }: Point) {
-  const passing = (canId: number, degrees: number) => {
-    const reach = SAME_PLACE_METRES / METRES_PER_DEGREE;
-    return db
-      .select({ id: sampleSeconds.recordingId })
-      .from(sampleSeconds)
-      .where(
-        and(
-          lt(sampleSeconds.recordingId, recordingId),
-          eq(sampleSeconds.canId, canId),
-          gte(sampleSeconds.max, (degrees - reach) * divisorOf(canId)),
-          lte(sampleSeconds.min, (degrees + reach) * divisorOf(canId)),
-        ),
-      );
-  };
-  const runs = await intersect(passing(CAN_ID_LATITUDE, lat), passing(CAN_ID_LONGITUDE, lon));
-  return runs.map((run) => run.id).sort((a, b) => a - b);
+/** The line already found for the circuit of a run, or undefined on a new one. */
+async function savedLine(reader: Pick<typeof db, "select">, track: Track) {
+  const saved = await reader
+    .select()
+    .from(trackLines)
+    .where(eq(trackLines.found, true))
+    .orderBy(trackLines.createdAt, trackLines.id);
+  return saved.map(({ lines: [line] }) => line).find((line) => circuitAt(track, line));
 }
-
-/** Kept until the server stops: a run's samples never change once imported. */
-const startLines = new Map<number, Promise<Point | null>>();
 
 /**
- * The start line found for a run, or null when it is not made of laps. The first run on a circuit
- * gives its line to the later ones, so that their laps compare.
+ * The start line found for a run, or null when it is not made of laps. The first run opened on a
+ * circuit gives its line to all the others, on the laptop and online, so that their laps compare.
  */
-function startLineOf(recordingId: number, track?: Track) {
-  const kept = startLines.get(recordingId);
-  if (kept) return kept;
-  const line = searchStartLine(recordingId, track);
-  startLines.set(recordingId, line);
-  line.catch(() => startLines.delete(recordingId));
-  return line;
-}
-
-async function searchStartLine(recordingId: number, loaded?: Track): Promise<Point | null> {
-  const track = loaded ?? (await readTrack(recordingId, 0));
+async function startLineOf(track: Track) {
   const own = findStartLine(track);
   if (!own) return null;
-  for (const earlier of await runsBefore(recordingId, own)) {
-    const line = await startLineOf(earlier);
-    if (line && circuitAt(track, line)) return line;
-  }
-  return own;
+  const saved = await savedLine(db, track);
+  if (saved) return saved;
+  return db.transaction(async (tx) => {
+    // Two runs compared are opened at once: the second one waits for the line of the first.
+    await tx.execute(sql`lock table ${trackLines} in share row exclusive mode`);
+    const first = await savedLine(tx, track);
+    if (!first) await tx.insert(trackLines).values({ lines: [own], found: true });
+    return first ?? own;
+  });
 }
 
 /** The laps of a run from the start line found for it, less those that are not one round. */
-export async function findCircuitLaps(recordingId: number, track: Track) {
-  const line = await startLineOf(recordingId, track);
+export async function findCircuitLaps(track: Track) {
+  const line = await startLineOf(track);
   if (!line) return { lines: [], gate: null, sectors: [], laps: [] };
   const found = findLaps(track, [line]);
   const length = median(found.laps.map((lap) => lap.distance));

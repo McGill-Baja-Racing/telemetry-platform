@@ -91,6 +91,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await deleteRecordings([recordingId, laterId]);
+  await sql`delete from track_lines where found`;
   await sql.end();
 });
 
@@ -204,16 +205,19 @@ test("counts laps from a start line on the track", async () => {
 });
 
 test("finds the start line when none is on the track, the same one for every run", async () => {
-  const { lines, gate, laps: found } = await laps([]);
+  // At once, as the compare page asks for them.
+  const [{ lines, gate, laps: found }, later] = await Promise.all([laps([]), laps([], laterId)]);
   expect(gate).toHaveLength(2);
   expect(found.map(({ start, end }) => end - start)).toEqual(
     [20, 20, 40].map((s) => expect.closeTo(s, 1)),
   );
   expect((await laps([CENTRE])).lines).toEqual(lines);
-
-  const later = await laps([], laterId);
   expect(later.lines).toEqual(lines);
   expect(later.laps).toHaveLength(4);
+
+  // It is not one that the team placed, which would win over the others.
+  const { tracks } = await parseResponse(client.api.tracks.$get());
+  expect(tracks.map((track) => track.lines)).not.toContainEqual(lines);
 });
 
 test("splits laps at the sector lines, in the order the car meets them", async () => {

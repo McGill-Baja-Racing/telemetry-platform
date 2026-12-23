@@ -34,9 +34,13 @@ function skippedAt(recordingId: number, startMs: number, at: number[]) {
   return at.map((second) => ({ recordingId, at: new Date(startMs + second * 1000) }));
 }
 
-/** Oldest first, so that a line added later does not take over a track. */
+/** The lines the team placed, oldest first, so that one added later does not take over a track. */
 export function readTracks() {
-  return db.select().from(trackLines).orderBy(trackLines.createdAt, trackLines.id);
+  return db
+    .select()
+    .from(trackLines)
+    .where(eq(trackLines.found, false))
+    .orderBy(trackLines.createdAt, trackLines.id);
 }
 
 /** What the team shares about its tracks: their lines, and the laps left out of the bests. */

@@ -29,10 +29,21 @@ let cloud: Parameters<typeof sendLogs>[0];
 /** What the online server does with the next upload, before its own work. */
 let onUpload: (bindings: HttpBindings) => unknown = () => {};
 
+/** The names of the signals the laptop last sent. */
+let sentSignals: string[] = [];
+
 const server = serve({
   port: 0,
   fetch: async (request, env) => {
-    if (new URL(request.url).pathname === "/api/uploads") await onUpload(env as HttpBindings);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/api/uploads") await onUpload(env as HttpBindings);
+    // Not stored: both sides share the test database, and it would bring back the signals that
+    // another test deletes in the meantime.
+    if (pathname === "/api/uploads/signals") {
+      const signals = (await request.json()) as { name: string }[];
+      sentSignals = signals.map(({ name }) => name);
+      return new Response(null, { status: 204 });
+    }
     return app.fetch(request);
   },
 });
@@ -81,6 +92,7 @@ test("sends a collected log once, after a cut and when it is sent again", async 
   onUpload = () => deleteRecordings([local.id]);
   await sendLogs(cloud);
   expect((await waitingLogs()).size).toBe(0);
+  expect(sentSignals).toContain("engine_rpm");
   const [online] = await stored();
   expect(online.id).not.toBe(local.id);
   expect(online).toMatchObject({ sampleCount: records.length, gpsTime: true });

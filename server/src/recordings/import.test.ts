@@ -31,13 +31,17 @@ const session = () => [
   unique(),
 ];
 
+const deleteSignals = () => sql`delete from signals where can_id in ${sql([LISTED, UNNAMED])}`;
+
 beforeAll(async () => {
+  // An interrupted run leaves its signals, and a stored name is never replaced by a placeholder.
+  await deleteSignals();
   folder = await mkdtemp(join(tmpdir(), "import-test-"));
 });
 
 afterAll(async () => {
   await deleteRecordings(imported);
-  await sql`delete from signals where can_id in ${sql([LISTED, UNNAMED])}`;
+  await deleteSignals();
   await sql.end();
   await rm(folder, { recursive: true });
 });

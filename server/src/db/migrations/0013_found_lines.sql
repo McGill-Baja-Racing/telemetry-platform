@@ -1,0 +1,1 @@
+ALTER TABLE "track_lines" ADD COLUMN "found" boolean DEFAULT false NOT NULL;
