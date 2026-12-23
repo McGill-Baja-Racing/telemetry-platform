@@ -104,10 +104,12 @@ docker compose exec -T db pg_dump -U baja --format=custom telemetry > runs.dump
 | ---------------------------------- | -------------------------------------------------------------------------- |
 | `pnpm dev`                         | database, then frontend and backend, which reload on save                  |
 | `pnpm db`                          | database only, for migrations or Drizzle Studio                            |
-| `pnpm check`                       | lint, format check, unused code (knip) and type-check (what CI runs)       |
+| `pnpm check`                       | lint, format, unused code (knip), missing docs and types (what CI runs)    |
 | `pnpm dupes`                       | copied blocks of code (jscpd), not yet part of `pnpm check`                |
 | `pnpm fix`                         | format and fix what Biome can                                              |
 | `pnpm test`                        | tests, in their own `telemetry_test` database (needs `pnpm db`)            |
+| `pnpm demo`                        | the app with a fake car on port 6184, to try things safely                 |
+| `pnpm bench 20`                    | times the import and the charts of a run of 20 million samples             |
 | `pnpm build`, then `pnpm start`    | production: one process serves the API and the built frontend on port 3000 |
 | `pnpm --filter server db:generate` | turn changes in `db/schema.ts` into a migration                            |
 | `pnpm --filter server db:migrate`  | apply migrations                                                           |
@@ -148,7 +150,10 @@ web/src/signals.ts      how the car's signals show until someone chooses otherwi
 web/src/search.ts       searching by words, in any order
 laptop/                 the club's laptop: start, update and restore
 deploy/                 the online server, and what the laptop shares with it: the image, backups and restore
-.claude/rules/          the code standard (reuse, comments) that Claude Code reads
+scripts/                checks of the code that no installed tool does
+CLAUDE.md               what Claude Code must know here that the code does not show
+.claude/                the code standard (reuse, docs, speed, layout) and how to try the app, for Claude Code
+REVIEW.md               what a review by Claude looks at first
 ```
 
 Group code by feature, not by layer: everything about recordings is in `server/src/recordings/`.

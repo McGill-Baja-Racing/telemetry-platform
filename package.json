@@ -10,10 +10,12 @@
     "dev": "pnpm db && pnpm -r --parallel dev",
     "build": "pnpm --filter web build",
     "start": "pnpm --filter server start",
-    "check": "biome check && knip && pnpm -r run typecheck",
+    "check": "biome check && knip && node scripts/check-docs.ts && pnpm -r run typecheck",
     "dupes": "jscpd",
     "fix": "biome check --write",
     "test": "pnpm -r test",
+    "demo": "pnpm build && pnpm --filter server demo",
+    "bench": "pnpm --filter server bench",
     "db": "docker compose up -d --wait db"
   },
   "devDependencies": {

@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/typed-router.d.ts", "!**/migrations"]
+    "includes": ["**", "!**/typed-router.d.ts", "!**/migrations", "!.claude/**/*.md"]
   },
   "formatter": {
     "indentStyle": "space",

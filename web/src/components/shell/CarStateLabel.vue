@@ -2,6 +2,7 @@
 import UiStatus from "../ui/UiStatus.vue";
 import type { CarState } from "./car.ts";
 
+/** What the car is doing, in words with a lamp, such as "Recording" with its red dot. */
 const { state } = defineProps<{ state: CarState }>();
 
 const labels: Record<CarState, string> = {

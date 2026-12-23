@@ -61,6 +61,7 @@ export function isDriving({ speed }: Second) {
   return speed !== undefined && speed.max >= DRIVING_SPEED;
 }
 
+/** Halfway between the lowest and highest value of a second, which stands for that second. */
 export const middle = ({ min, max }: Range) => (min + max) / 2;
 
 /** The value that `share` of `values` are under, such as 0.5 for the median, or null for none. */

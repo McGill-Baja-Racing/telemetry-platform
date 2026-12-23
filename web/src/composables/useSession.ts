@@ -16,6 +16,7 @@ export async function signIn(password: string) {
   location.reload();
 }
 
+/** Signs out, then reloads the page, which asks for the password. */
 export async function signOut() {
   await parseResponse(client.api.session.$delete());
   location.reload();
