@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { formatChange, formatClock, formatValue } from "../../format.ts";
+import { formatChange, formatClock, formatLap, formatValue } from "../../format.ts";
 import type { Signal } from "../../signals.ts";
-import { type Lap, sectorTimes } from "../run/run.ts";
+import { type Lap, lapGap, sectorTimes } from "../run/run.ts";
 import type { Column } from "../ui/types.ts";
 import UiTable from "../ui/UiTable.vue";
 import UiValue from "../ui/UiValue.vue";
@@ -10,11 +10,14 @@ import UiValue from "../ui/UiValue.vue";
 type Stats = Record<string, { min: number; max: number; mean: number } | null>;
 
 /**
- * Both laps' time and sectors, then each signal's peak and mean, and the lowest value of a signal
- * that goes below zero. The change is the first lap minus the second.
+ * Both laps' time and sectors, or the duration and distance of two whole runs, then each signal's
+ * peak and mean, and the lowest value of a signal that goes below zero. The change is the first
+ * minus the second.
  */
-const { laps, stats, signals, labels } = defineProps<{
-  laps: [Lap, Lap];
+const { laps, runs, stats, signals, labels } = defineProps<{
+  laps?: [Lap, Lap];
+  /** Without laps: each run's seconds, and metres when the car moved. */
+  runs?: { seconds: number; metres?: number }[];
   stats: [Stats | undefined, Stats | undefined];
   signals: Signal[];
   labels: [string, string];
@@ -58,15 +61,29 @@ function lowerFirst(label: string) {
   return label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 }
 
-const rows = computed((): Row[] => {
-  const [first, second] = laps.map((lap) => lap.end - lap.start);
+function runRows([first, second]: NonNullable<typeof runs>): Row[] {
+  const gap = first.seconds - second.seconds;
+  const duration = {
+    label: "Duration",
+    first: formatClock(first.seconds, false),
+    second: formatClock(second.seconds, false),
+    change: `${gap < 0 ? "−" : "+"}${formatClock(Math.abs(gap), false)}`,
+    changeUnit: "",
+  };
+  const [a, b] = [first, second].map(({ metres }) => metres && metres / 1000);
+  return [duration, measure("Distance", [a, b], { digits: 1, unit: "km" })];
+}
+
+function lapRows(laps: [Lap, Lap]): Row[] {
+  const [first, second] = laps.map((lap) => formatLap(lap.end - lap.start));
+  const gap = lapGap(...laps);
   const lapTime = {
     label: "Lap time",
-    first: formatClock(first),
-    second: formatClock(second),
-    change: formatChange(first - second, 3),
+    first,
+    second,
+    change: formatChange(gap, 1),
     changeUnit: "s",
-    faster: first < second,
+    faster: gap < 0,
   };
   const [own, other] = laps.map(sectorTimes);
   // Without a sector line on one of the tracks, the others would not cut both laps alike.
@@ -74,6 +91,11 @@ const rows = computed((): Row[] => {
     own.length === other.length
       ? own.map((time, i) => measure(`Sector ${i + 1}`, [time, other[i]], { digits: 1, unit: "s" }))
       : [];
+  return [lapTime, ...sectors];
+}
+
+const rows = computed((): Row[] => {
+  const head = laps ? lapRows(laps) : runs ? runRows(runs) : [];
   const measures = signals.flatMap((signal) => {
     const of = (key: "min" | "max" | "mean") => stats.map((list) => list?.[signal.name]?.[key]);
     const name = lowerFirst(signal.label);
@@ -85,7 +107,7 @@ const rows = computed((): Row[] => {
       measure(`Mean ${name}`, of("mean"), signal),
     ];
   });
-  return [lapTime, ...sectors, ...measures];
+  return [...head, ...measures];
 });
 </script>
 

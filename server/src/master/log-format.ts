@@ -1,4 +1,5 @@
 /** The master's log files, as described in ESP32DataLogger `docs/LOG_FORMAT.md`. */
+import { isEventOrDiagnostics } from "../health/decode.ts";
 
 export const RECORD_BYTES = 16;
 export const UTC_BYTES = 8;
@@ -20,6 +21,7 @@ export type FirstUtc = { index: number; utcMs: number };
 
 type Summary = {
   sampleCount: number;
+  /** Of what was recorded: health events can be older, and count only in a log of nothing else. */
   firstTimestampMs: number;
   lastTimestampMs: number;
   /** GPS time minus master clock: constant within a log, it also dates samples before the fix. */
@@ -50,10 +52,15 @@ export function decodedValue(canId: number, value: number) {
   return canId === CAN_ID_GPS_SPEED ? value / 100 : value;
 }
 
+/** The unit of `decodedValue`: the one the car names, except for the GPS speed. */
 export function decodedUnits(canId: number, units: string): string {
   return canId === CAN_ID_GPS_SPEED ? "km/h" : units;
 }
 
+/**
+ * The first GPS time of a `.utc` companion, and the `index` of the sample it was taken with, or null
+ * when the GPS never had a fix. Reads no further than that one.
+ */
 export async function firstUtc(input: AsyncIterable<Uint8Array>): Promise<FirstUtc | null> {
   let index = 0;
   for await (const entries of wholeRecords(input, UTC_BYTES)) {
@@ -70,20 +77,22 @@ export async function summarize(
   firstUtc: FirstUtc | null,
 ): Promise<Summary> {
   let sampleCount = 0;
-  let firstTimestampMs = Number.POSITIVE_INFINITY;
-  let lastTimestampMs = Number.NEGATIVE_INFINITY;
+  const recorded = { first: Number.POSITIVE_INFINITY, last: Number.NEGATIVE_INFINITY };
+  const events = { ...recorded };
   let clockOffsetMs: number | null = null;
   const canIds = new Set<number>();
 
   for await (const sample of samples) {
     if (sample.index === firstUtc?.index) clockOffsetMs = firstUtc.utcMs - sample.timestampMs;
     sampleCount++;
-    firstTimestampMs = Math.min(firstTimestampMs, sample.timestampMs);
-    lastTimestampMs = Math.max(lastTimestampMs, sample.timestampMs);
+    const times = isEventOrDiagnostics(sample.canId) ? events : recorded;
+    times.first = Math.min(times.first, sample.timestampMs);
+    times.last = Math.max(times.last, sample.timestampMs);
     canIds.add(sample.canId);
   }
 
-  return { sampleCount, firstTimestampMs, lastTimestampMs, clockOffsetMs, canIds };
+  const { first, last } = Number.isFinite(recorded.first) ? recorded : events;
+  return { sampleCount, firstTimestampMs: first, lastTimestampMs: last, clockOffsetMs, canIds };
 }
 
 async function* wholeRecords(input: AsyncIterable<Uint8Array>, size: number) {

@@ -6,12 +6,14 @@ import { connectCar, filled, patience } from "./test-live.ts";
 const LONG = 30_000;
 
 test.concurrent(
-  "two pages watch through one reader, which stops with the last one",
+  "two pages watch through one reader, which slows down after the last one",
   async (context) => {
     const { master, pages, until, open, countOf } = await connectCar(context, {
       logger: "running",
     });
     await until("recording");
+    // The server follows the car on its own first.
+    await vi.waitFor(() => expect(master.hasViewer).toBe(true), patience);
     const [fast, slow] = await Promise.all([open(20), open(5)]);
     await vi.waitFor(() => expect(filled(slow).length).toBeGreaterThan(5), patience);
 
@@ -30,10 +32,11 @@ test.concurrent(
     expect(gps_speed).toBeLessThan(50);
 
     pages.abort();
-    await vi.waitFor(() => expect(master.hasViewer).toBe(false), { timeout: 2000 });
+    await sleep(500);
     const reads = countOf("GET /api/live/samples");
-    await sleep(300);
-    expect(countOf("GET /api/live/samples")).toBe(reads);
+    await sleep(1000);
+    expect(countOf("GET /api/live/samples") - reads).toBeGreaterThan(0);
+    expect(countOf("GET /api/live/samples") - reads).toBeLessThan(8);
   },
   LONG,
 );
@@ -54,6 +57,24 @@ test.concurrent(
     await master.listen(Number(new URL(masterUrl).port));
     await until("recording");
     await vi.waitFor(() => expect(filled(rows).length).toBeGreaterThan(before + 3), patience);
+  },
+  LONG,
+);
+
+test.concurrent(
+  "says that a node went silent while it records, until it is back",
+  async (context) => {
+    const { master, read, until } = await connectCar(context, { logger: "running" });
+    await until("recording");
+    const problems = (list: string[]) =>
+      vi.waitFor(async () => expect((await read()).problems).toEqual(list), patience);
+    await problems([]);
+    master.silence("engine_node_5");
+    master.silence("aim_evo4s");
+    const silent = ["engine_node_5", "aim_evo4s"];
+    await problems(silent.map((node) => `critical: ${node}: not responding`));
+    master.silent.clear();
+    await problems([]);
   },
   LONG,
 );
@@ -102,8 +123,10 @@ test.concurrent(
 test.concurrent(
   "says when another viewer holds the live data",
   async (context) => {
-    const { masterUrl, until, read, open } = await connectCar(context, { logger: "running" });
-    await fetch(`${masterUrl}/api/live/start`, { method: "POST" });
+    const { until, read, open } = await connectCar(context, {
+      logger: "running",
+      hasOtherViewer: true,
+    });
     await until("recording");
     await open(10);
     const problem = "Another live viewer is active";
@@ -113,7 +136,7 @@ test.concurrent(
 );
 
 test("a server without a car has no live", async () => {
-  const online = carRoutes(undefined);
+  const online = carRoutes(null);
   expect(await (await online.request("/")).json()).toBeNull();
   expect((await online.request("/stop", { method: "POST" })).status).toBe(404);
 });

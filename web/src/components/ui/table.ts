@@ -1,5 +1,9 @@
 import type { Sort } from "./types.ts";
 
+/** Rows drawn at a time, see UiMore. */
+export const ROWS_AT_ONCE = 100;
+
+/** The value of a row under the column `key`, for tables whose rows can be of any type. */
 export function cellOf(row: object, key: string) {
   return (row as Record<string, unknown>)[key];
 }

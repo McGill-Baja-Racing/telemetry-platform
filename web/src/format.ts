@@ -10,6 +10,11 @@ export function formatClock(seconds: number, milliseconds = true) {
   return milliseconds ? `${minutes}:${secs}.${rest}` : `${minutes}:${secs}`;
 }
 
+/** A lap time, such as "1:02.3": at 5 GPS fixes a second, a finer one would be made up. */
+export function formatLap(seconds: number) {
+  return formatClock(seconds).slice(0, -2);
+}
+
 /** A measured value with `digits` decimals, such as "2,823" or "42.6", or a dash without one. */
 export function formatValue(value: number | null | undefined, digits: number) {
   if (value === null || value === undefined) return "–";
@@ -55,14 +60,13 @@ export function formatDays([from, to]: [string, string]) {
 /** A time of day, such as "2:31 PM". */
 export const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
+const weekday = { weekday: "long", month: "long", day: "numeric" } as const;
+const weekdayFormat = new Intl.DateTimeFormat(undefined, weekday);
+const pastFormat = new Intl.DateTimeFormat(undefined, { ...weekday, year: "numeric" });
+
 /** The day of a run as the team names test days, such as "Saturday, November 8". */
 export function testDay(iso: string) {
   const date = new Date(iso);
   const thisYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: thisYear ? undefined : "numeric",
-  });
+  return (thisYear ? weekdayFormat : pastFormat).format(date);
 }

@@ -5,13 +5,10 @@ import { db } from "../db/index.ts";
 import { notes, recordings } from "../db/schema.ts";
 import { idParam, MAX_ID, notFound, recordingTimes, validated } from "../recordings/routes.ts";
 
-/** A list gives this many of the latest notes; a search still looks through all of them. */
-const LISTED = 200;
-
 const id = z.number().int().positive().max(MAX_ID);
 
 /** What someone writes, in a note as in a reply. */
-const written = z.object({
+export const written = z.object({
   text: z
     .string()
     .trim()
@@ -71,8 +68,7 @@ export const noteRoutes = new Hono()
           q ? holding(q) : undefined,
         ),
       )
-      .orderBy(desc(notes.createdAt), desc(notes.id))
-      .limit(LISTED);
+      .orderBy(desc(notes.createdAt), desc(notes.id));
     const replies = await db
       .select()
       .from(notes)

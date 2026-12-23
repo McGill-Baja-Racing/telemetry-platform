@@ -57,3 +57,15 @@ test("dates the samples recorded before the GPS fix", async () => {
     canIds: new Set([0x0b1, 0x700, 0x123]),
   });
 });
+
+test("starts a run with what it recorded, not with a health event kept from before", async () => {
+  const kept = [record(0xe4, 1000, 0x00800c0e), record(0xf0, 9000, 0)];
+  const recorded = [record(0xd0, 5000, 0x00080000), record(0x0b1, 5200, 1500)];
+  const timesOf = async (records: Buffer[]) => {
+    const summary = await summarize(readSamples(Readable.from([Buffer.concat(records)])), null);
+    return [summary.sampleCount, summary.firstTimestampMs, summary.lastTimestampMs];
+  };
+
+  expect(await timesOf([...kept, ...recorded])).toEqual([4, 5000, 5200]);
+  expect(await timesOf(kept)).toEqual([2, 1000, 9000]);
+});

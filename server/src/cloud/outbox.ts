@@ -6,16 +6,11 @@ import { inArray } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { recordings, signals } from "../db/schema.ts";
 import { messageOf, RepeatedError } from "../errors.ts";
+import { exchangeSavedWork } from "./exchange.ts";
+import { type Cloud, request, signIn } from "./online.ts";
 
 const OUTBOX_DIR = "outbox";
 const SEND_INTERVAL_MS = 30_000;
-
-type Cloud = {
-  url: string;
-  password: string;
-  /** While the car sends its logs, nothing starts being sent online. */
-  isCarBusy: () => boolean;
-};
 
 /** A log waits as `<sha256>-<utcBytes>`: its `.utc` then its `.bin`, the body of an upload. */
 const fileOf = (sha256: string, utcBytes: number) => join(OUTBOX_DIR, `${sha256}-${utcBytes}`);
@@ -39,16 +34,23 @@ export async function waitingLogs() {
   return new Map(waiting);
 }
 
-/** Sends the logs that wait, whenever the online server answers. */
-export async function runOutbox(cloud: Cloud): Promise<never> {
+/** Keeps the online server up to date, whenever it answers. */
+export function runOutbox(cloud: Cloud) {
   console.info(`Sending runs to ${cloud.url}`);
+  // Side by side: a long log must not hold the notes, nor a refused note the logs.
+  keepSending("Runs", () => sendLogs(cloud));
+  keepSending("Notes and other saved work", () => exchangeSavedWork(cloud));
+}
+
+async function keepSending(what: string, send: () => Promise<void>): Promise<never> {
   const failure = new RepeatedError();
   while (true) {
     try {
-      await sendLogs(cloud);
+      await send();
       failure.clear();
     } catch (error) {
-      if (failure.isNew(error)) console.error(`Runs wait to be sent online: ${messageOf(error)}`);
+      if (failure.isNew(error))
+        console.error(`${what} wait to be sent online: ${messageOf(error)}`);
     }
     await sleep(SEND_INTERVAL_MS);
   }
@@ -83,22 +85,4 @@ export async function sendLogs(cloud: Cloud) {
     await rm(file);
     console.info(`Sent ${name}`);
   }
-}
-
-async function signIn(cloud: Cloud) {
-  const response = await request(cloud, "/api/session", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ password: cloud.password }),
-  });
-  return response.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(";")[0])
-    .join("; ");
-}
-
-async function request(cloud: Cloud, path: string, init: RequestInit) {
-  const response = await fetch(new URL(path, cloud.url), init);
-  if (response.ok) return response;
-  throw new Error(`${cloud.url} answered ${response.status}: ${await response.text()}`);
 }

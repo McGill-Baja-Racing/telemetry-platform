@@ -14,6 +14,7 @@ const conversions = new Map<number, { divisor: number; units: string }>([
   [0x702, { divisor: 1e7, units: "°" }], // gps_longitude
 ]);
 
+/** What to divide a stored value of this signal by to get it in `unitsOf`, 1 for most signals. */
 export function divisorOf(canId: number) {
   return conversions.get(canId)?.divisor ?? 1;
 }

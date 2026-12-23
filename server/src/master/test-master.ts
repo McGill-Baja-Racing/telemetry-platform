@@ -2,10 +2,14 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
+import { record } from "./test-logs.ts";
 
 const LEASE_MS = 10_000;
+/** A node is offline this long after its last sample. */
+const OFFLINE_MS = 3_000;
 const CHUNK_BYTES = 16_384;
 const bootedAt = performance.now();
+const masterClock = () => Math.floor(performance.now() - bootedAt);
 
 type FakeSignal = { id: number; name: string; node: string; units: string; hz: number };
 
@@ -40,14 +44,38 @@ const shapes: Record<string, [middle: number, swing: number]> = {
   mdps: [0, 90_000],
   rpm: [2700, 900],
   mm: [95, 60],
-  "km/h_x100": [3400, 1500],
   event: [1, 0],
-  deg_e7: [454_000_000, 9000],
 };
+
+const METRES_PER_DEGREE = 111_195;
+const CENTRE = { lat: 45.4, lon: -73.94 };
+const eastPerDegree = METRES_PER_DEGREE * Math.cos((CENTRE.lat * Math.PI) / 180);
+
+/** A point of the circuit the car laps, for a start line. */
+export const startLine = placeAt(0, 1);
+
+/** Where the car is, in degrees: a bent circle of about 400 m, no lap taking quite the same time. */
+function placeAt(ms: number, lapSeconds: number) {
+  const laps = ms / 1000 / lapSeconds;
+  const angle = 2 * Math.PI * (laps + 0.04 * Math.sin(laps * 2.3));
+  const radius = 60 + 8 * Math.cos(3 * angle);
+  return {
+    lat: CENTRE.lat + (radius * Math.sin(angle)) / METRES_PER_DEGREE,
+    lon: CENTRE.lon + (radius * Math.cos(angle)) / eastPerDegree,
+  };
+}
+
+/** In km/h. */
+function speedAt(ms: number, lapSeconds: number) {
+  const [from, to] = [placeAt(ms - 50, lapSeconds), placeAt(ms + 50, lapSeconds)];
+  const north = (to.lat - from.lat) * METRES_PER_DEGREE;
+  return (Math.hypot(north, (to.lon - from.lon) * eastPerDegree) / 0.1) * 3.6;
+}
 
 /**
  * A car for tests: the answers of `web_server.c`, one request at a time as its single task gives
- * them, even to a client that has left. A recording leaves an empty file in `logs`.
+ * them, even to a client that has left. A recording started here leaves a log in `logs`, on the
+ * same clock as its live samples; one that was `running` from the start leaves an empty file.
  */
 export class FakeMaster {
   logger: "idle" | "running" | "stopping" = "idle";
@@ -56,8 +84,12 @@ export class FakeMaster {
   logs = new Map<string, Buffer>();
   gpsWaitMs = 0;
   bytesPerSecond = Number.POSITIVE_INFINITY;
-  /** Nodes that send nothing, such as `engine_node_5`. */
-  silent = new Set<string>();
+  /** Nodes that stopped sending, such as `engine_node_5`, and when on the car's clock. */
+  silent = new Map<string, number>();
+  /** Someone has the car's own live page open. */
+  hasOtherViewer = false;
+  /** How long the car takes to go round its circuit, about 400 m. */
+  lapSeconds = 40;
   /** What was asked, such as "GET /api/status", in the order it was answered. */
   requests: string[] = [];
   /** How many times live data was given to a viewer. */
@@ -67,7 +99,8 @@ export class FakeMaster {
     this.#task = this.#task.then(() => this.#answer(request, response)).catch(() => {});
   });
   #task: Promise<unknown> = Promise.resolve();
-  #lease: { token: string; startedAt: number; expiresAt: number } | null = null;
+  #startedMs = 0;
+  #lease: { token: string; startedMs: number; expiresAt: number } | null = null;
 
   async listen(port = 0) {
     this.#server.listen(port, "127.0.0.1");
@@ -80,6 +113,11 @@ export class FakeMaster {
     this.#server.close();
     this.#server.closeAllConnections();
     await once(this.#server, "close");
+  }
+
+  /** Cuts a node off, or a sensor that is not a node: `aim_evo4s`. */
+  silence(node: string) {
+    this.silent.set(node, masterClock());
   }
 
   get hasViewer() {
@@ -134,7 +172,29 @@ export class FakeMaster {
   #nodeState(id: string) {
     if (id === "6") return "disabled";
     if (this.logger !== "running") return "off";
-    return [...this.silent].some((node) => node.endsWith(`_${id}`)) ? "offline" : "active";
+    return this.#offline().some((node) => node.endsWith(`_${id}`)) ? "offline" : "active";
+  }
+
+  #offline() {
+    const isOffline = (ms: number) => masterClock() - ms > OFFLINE_MS;
+    return [...this.silent].filter(([, ms]) => isOffline(ms)).map(([node]) => node);
+  }
+
+  /** What a signal reads at `ms` on the car's clock. */
+  #valueAt({ id, name, units }: FakeSignal, ms: number) {
+    if (name === "gps_speed") return Math.round(speedAt(ms, this.lapSeconds) * 100);
+    if (name === "gps_latitude") return Math.round(placeAt(ms, this.lapSeconds).lat * 1e7);
+    if (name === "gps_longitude") return Math.round(placeAt(ms, this.lapSeconds).lon * 1e7);
+    const [middle, swing] = shapes[units];
+    return Math.round(middle + swing * Math.sin(ms / 1500 + id));
+  }
+
+  /** The times of the samples of `signal` recorded up to `endMs`, the same in the log and live. */
+  #times({ node, hz }: FakeSignal, endMs: number) {
+    const lastMs = Math.min(endMs, this.silent.get(node) ?? endMs);
+    const count = Math.floor(((lastMs - this.#startedMs) * hz) / 1000) + 1;
+    const at = (i: number) => this.#startedMs + Math.round((i * 1000) / hz);
+    return { count: hz > 0 ? Math.max(count, 0) : 0, at };
   }
 
   #status() {
@@ -150,7 +210,7 @@ export class FakeMaster {
       live_enabled: this.hasViewer,
       nodes: Object.fromEntries(nodes),
       aim: {
-        state: "receiving",
+        state: this.silent.has("aim_evo4s") ? "stale" : "receiving",
         last_frame_age_ms: 12,
         valid_frames: 5120,
         malformed_frames: 0,
@@ -160,7 +220,8 @@ export class FakeMaster {
   }
 
   #problems() {
-    return [...this.silent].map((node) => `critical: ${node}: not responding\n`).join("");
+    const nodes = this.#offline().filter((node) => node.includes("_node_"));
+    return nodes.map((node) => `critical: ${node}: not responding\n`).join("");
   }
 
   async #start(name: string | null, response: ServerResponse) {
@@ -174,6 +235,7 @@ export class FakeMaster {
     const second = new Date().toISOString().slice(0, 19);
     this.file = name ?? `log_${second.replace("T", "_").replaceAll(":", "-")}.bin`;
     this.logger = "running";
+    this.#startedMs = masterClock();
     json(response, this.#status());
   }
 
@@ -183,11 +245,25 @@ export class FakeMaster {
     }
     this.#lease = null;
     this.logger = "stopping";
+    const log = this.#recorded(masterClock());
     setTimeout(() => {
       this.logger = "idle";
-      if (!this.logs.has(this.file)) this.logs.set(this.file, Buffer.alloc(0));
+      if (!this.logs.has(this.file)) this.logs.set(this.file, log);
     }, 200);
     json(response, this.#status());
+  }
+
+  /** The records of the recording that ends at `endMs`. */
+  #recorded(endMs: number) {
+    const startMs = this.#startedMs;
+    if (startMs === 0) return Buffer.alloc(0);
+    const records = signals.flatMap((signal) => {
+      const { count, at } = this.#times(signal, endMs);
+      return Array.from({ length: count }, (_, i) =>
+        record(signal.id, at(i), this.#valueAt(signal, at(i))),
+      );
+    });
+    return Buffer.concat(records);
   }
 
   #listLogs() {
@@ -230,27 +306,28 @@ export class FakeMaster {
     if (this.logger !== "running") {
       return fail(response, 409, "Live data is available only while recording");
     }
-    if (this.hasViewer) return fail(response, 503, "Another live viewer is active");
+    if (this.hasViewer || this.hasOtherViewer)
+      return fail(response, 503, "Another live viewer is active");
     this.leases++;
     const token = this.leases.toString(16).padStart(8, "0");
-    const startedAt = performance.now();
-    this.#lease = { token, startedAt, expiresAt: startedAt + LEASE_MS };
+    const expiresAt = performance.now() + LEASE_MS;
+    this.#lease = { token, startedMs: masterClock(), expiresAt };
     json(response, { token, lease_seconds: LEASE_MS / 1000 });
   }
 
   #samples(token: string | null, response: ServerResponse) {
     if (!this.hasViewer || !this.#lease) return fail(response, 409, "Live data is disabled");
     if (token !== this.#lease.token) return fail(response, 403, "Invalid live viewer token");
-    const now = performance.now();
-    const elapsed = (now - this.#lease.startedAt) / 1000;
-    this.#lease.expiresAt = now + LEASE_MS;
-    const samples = signals.flatMap(({ id, node, units, hz }) => {
-      const sequence = Math.floor(elapsed * hz);
-      if (sequence === 0 || this.silent.has(node)) return [];
-      const [middle, swing] = shapes[units];
-      const value = Math.round(middle + swing * Math.sin(now / 1500 + id));
-      const timestamp_ms = Math.floor(now - bootedAt);
-      return [{ can_id: id, value, timestamp_ms, sequence, stale: false }];
+    const now = masterClock();
+    this.#lease.expiresAt = performance.now() + LEASE_MS;
+    const samples = signals.flatMap((signal) => {
+      const { count, at } = this.#times(signal, now);
+      // Those from before live started were not kept for it.
+      const sequence = count - this.#times(signal, this.#lease?.startedMs ?? 0).count;
+      if (sequence <= 0) return [];
+      const timestamp_ms = at(count - 1);
+      const value = this.#valueAt(signal, timestamp_ms);
+      return [{ can_id: signal.id, value, timestamp_ms, sequence, stale: false }];
     });
     json(response, { samples });
   }

@@ -4,6 +4,7 @@ import { parseResponse } from "hono/client";
 import { nextTick, ref, useTemplateRef } from "vue";
 import { client, errorText, useSend } from "../../api.ts";
 import { previewKey } from "../export/formats.ts";
+import { logTitle } from "../live/logName.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 
 /**
@@ -27,13 +28,11 @@ const { mutate, error, isPending, reset } = useSend(
   ["recordings", "recording", previewKey],
 );
 
-/** Opens with the name selected up to `.bin`, as a file manager does. */
 async function edit() {
-  name.value = run.name;
+  name.value = logTitle(run.name);
   editing.value = true;
   await nextTick();
-  input.value?.focus();
-  input.value?.setSelectionRange(0, run.name.replace(/\.bin$/, "").length);
+  input.value?.select();
 }
 
 /**
@@ -49,8 +48,7 @@ function close() {
 
 function save() {
   if (!editing.value || isPending.value) return;
-  const typed = name.value.trim();
-  const renamed = typed.endsWith(".bin") ? typed : `${typed}.bin`;
+  const renamed = `${logTitle(name.value.trim())}.bin`;
   if (renamed === run.name) close();
   else mutate(renamed, { onSuccess: close });
 }
@@ -83,7 +81,7 @@ function save() {
             @blur="save"
           />
         </span>
-        <template v-else>{{ run.name }}</template>
+        <template v-else>{{ logTitle(run.name) }}</template>
       </component>
       <UiIconButton label="Rename this run" size="sm" :class="{ invisible: editing }" @click="edit">
         <Pencil class="size-3.5" />

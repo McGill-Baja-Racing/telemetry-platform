@@ -107,6 +107,20 @@ test("imports the same content once, and counts from power-on without a GPS fix"
   expect(recording).toEqual({ startedAt: new Date(800), gpsTime: false });
 });
 
+test("starts a run after the health events kept from before it, and stores them", async () => {
+  const boot = record(0xe0, 300, 0x00800c0e);
+  const { id } = await importLog([boot, ...session()], utc(0, 0, FIX_MS));
+
+  const [recording] = await db.select().from(recordings).where(eq(recordings.id, id));
+  expect(recording).toMatchObject({ startedAt: new Date(FIX_MS), sampleCount: 4 });
+  const [first] = await db
+    .select({ time: samples.time, canId: samples.canId })
+    .from(samples)
+    .where(eq(samples.recordingId, id))
+    .orderBy(asc(samples.time));
+  expect(first).toEqual({ time: new Date(FIX_MS - 500), canId: 0xe0 });
+});
+
 test("skips records without a master time, which old firmware logged", async () => {
   const stateReport = record(0x0c1, 0, 1);
   const ecvtFrame = record(0x181, 0xff00_0000, 2);

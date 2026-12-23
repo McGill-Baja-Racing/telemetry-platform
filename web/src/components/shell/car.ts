@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { createSharedComposable } from "@vueuse/core";
-import { type InferResponseType, parseResponse } from "hono/client";
-import { computed, watch } from "vue";
+import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
+import { computed, type Ref, watch } from "vue";
 import { client, signedOut } from "../../api.ts";
 
 const api = client.api.live;
@@ -14,6 +14,9 @@ type Car = NonNullable<InferResponseType<typeof api.$get>>;
 export type CarState = Car["state"];
 
 export type CarValue = { label: string; value: string; unit?: string };
+
+/** While it records, in range or not: a moment can be marked. */
+export const isMarkable = (state: CarState) => state === "recording" || state === "reconnecting";
 
 /**
  * The car as the server last heard it, read every 2 s for the whole app. `hasCar` is false on the
@@ -58,12 +61,25 @@ export function useStart() {
 }
 
 /** A refusal shows for a while, then the car's state again. */
-export function useStop() {
-  const command = useCommand(() => parseResponse(api.stop.$post()), "stopping");
+function passing<Command extends { error: Ref<Error | null>; reset: () => void }>(
+  command: Command,
+) {
   watch(command.error, (error) => {
     if (error) setTimeout(command.reset, REFUSAL_MS);
   });
   return command;
+}
+
+/** Stops the car's recording. The page shows "stopping" at once, before the car answers. */
+export function useStop() {
+  return passing(useCommand(() => parseResponse(api.stop.$post()), "stopping"));
+}
+
+/** Marks this instant of the recording: a note of its run, once the log is imported. */
+export function useMark() {
+  type Mark = InferRequestType<typeof api.marks.$post>["json"];
+  const send = (json: Mark) => parseResponse(api.marks.$post({ json }));
+  return passing(useMutation({ mutationFn: send }));
 }
 
 /** Renames a finished log on the car, and the run it became here. */

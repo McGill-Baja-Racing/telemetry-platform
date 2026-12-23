@@ -85,6 +85,7 @@ function call(name: string, args: Node[]): Node {
   return { kind: "call", fn, args };
 }
 
+/** Reads a formula as typed. Throws a `FormulaError`, to be shown as it is, when it cannot. */
 export function parseFormula(text: string): Node {
   const tokens = tokenize(text);
   let index = 0;
@@ -160,4 +161,10 @@ export function reachMs(node: Node): number {
   const window = node.kind === "call" && node.fn === "smooth" ? node.args[1] : undefined;
   const own = window?.kind === "number" ? window.value * 500 : 0;
   return own + Math.max(0, ...children(node).map(reachMs));
+}
+
+/** Whether one sample of each signal is enough: `derivative` and `smooth` read the ones around. */
+export function isInstant(node: Node): boolean {
+  const readsAround = node.kind === "call" && (node.fn === "derivative" || node.fn === "smooth");
+  return !readsAround && children(node).every(isInstant);
 }

@@ -15,7 +15,7 @@ const { run } = defineProps<{
 }>();
 
 const loaded = useRun(() => String(run.id));
-const { hasTrack, distance, laps, gates, place } = loaded;
+const { hasTrack, distance, laps, lapsRead, gates, place } = loaded;
 const { data: track, isError: trackFailed } = loaded.track;
 const facts = computed(() => runFacts(run, distance.value, laps.value));
 const { data: formats } = useFormats();
@@ -34,7 +34,7 @@ const trackState = computed(() => {
     </div>
     <RunName :run tag="h2" />
     <UiKeyValues :items="facts" />
-    <p v-if="hasTrack && gates.length === 0" class="text-sm text-faint">Click the track to set the start line</p>
+    <p v-if="hasTrack && lapsRead && gates.length === 0" class="text-sm text-faint">Click the track to set the start line</p>
     <UiButton variant="primary" :to="`/runs/${run.id}`" class="justify-center">Open run</UiButton>
     <div class="grid gap-0.5">
       <span class="pb-1 text-sm text-faint">Download</span>

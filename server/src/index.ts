@@ -6,6 +6,7 @@ import { app } from "./app.ts";
 import { runOutbox } from "./cloud/outbox.ts";
 import { runCollector, status } from "./collector/collector.ts";
 import { env } from "./env.ts";
+import { followCar } from "./live/routes.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -30,6 +31,7 @@ serve(
 );
 
 if (env.MASTER_URL) runCollector(env.MASTER_URL);
+followCar();
 if (env.CLOUD_URL) {
   runOutbox({
     url: env.CLOUD_URL,

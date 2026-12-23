@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import {
+  CURRENT_STATUS,
   decodeDiagnostics,
   decodeEvent,
   decodeStatus,
-  isCurrentStatus,
   offlineNodes,
   subjectCanId,
 } from "./decode.ts";
@@ -28,7 +28,7 @@ test("decodes a status", () => {
     health: 2,
     sensors: [3, 2, 0, 0, 0, 0],
   });
-  expect(isCurrentStatus(FRAMES.statusBad)).toBe(true);
+  expect(FRAMES.statusBad & CURRENT_STATUS).toBeTruthy();
 });
 
 test("decodes each kind of event, whatever the sign of its int32", () => {
@@ -134,6 +134,26 @@ test("reports the resets counted before the run, and no start as a restart", () 
     SIGNALS,
   );
   expect(problems).toMatchObject([{ title: "Restarted before the run", count: 4, from: null }]);
+});
+
+test("says what last happened before the run, without a moment in it", () => {
+  const { problems } = buildReport(
+    [
+      frame(0xd0, FRAMES.statusOk, 1),
+      frame(0xe0, FRAMES.dropped, -8, { count: 500 }),
+      frame(0xe0, FRAMES.dropped, 5, { count: 2 }),
+      frame(0xe1, FRAMES.dropped, -8, { count: 3 }),
+      frame(0xe1, FRAMES.uncalibrated, -8, { count: 1 }),
+      frame(0xe1, FRAMES.boot, -9, { count: 1 }),
+    ],
+    RUN,
+    SIGNALS,
+  );
+  expect(problems.map(({ title, count, from, to }) => [title, count, from, to])).toEqual([
+    ["Readings lost", 2, 5, 5],
+    ["Readings lost before the run", 3, null, null],
+    ["Analog input not calibrated", 1, null, null],
+  ]);
 });
 
 test("keeps apart what a node's sensors, or two nodes, do not share", () => {

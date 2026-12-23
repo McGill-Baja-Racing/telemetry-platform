@@ -18,6 +18,7 @@ import UiMenu from "../ui/UiMenu.vue";
 import UiPickerButton from "../ui/UiPickerButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
+import LapFigures from "./LapFigures.vue";
 import { useLiveSignals } from "./liveSignals.ts";
 import { liveSamples } from "./rows.ts";
 import { useLiveRows } from "./useLiveRows.ts";
@@ -54,6 +55,7 @@ const menu = computed(() =>
 const { show } = provideChartView(ref(null), () => [-Number(history.value), 0], 0.5);
 watch(history, () => show(null));
 
+const laps = computed(() => rows.value.at(-1)?.laps);
 const samples = computed(() =>
   liveSamples(
     rows.value,
@@ -123,6 +125,7 @@ onKeyStroke(" ", (event) => {
     </div>
   </div>
 
+  <LapFigures v-if="laps" :laps class="md:auto-cols-fr" :class="{ 'opacity-45': lost && !paused }" />
   <UiFigures v-if="figures.length" :items="figures" :class="{ 'opacity-45': stale }" />
   <div
     class="grid grid-cols-1 gap-x-8 gap-y-5 @2xl:grid-cols-2 lg:flex-1 lg:auto-rows-fr"

@@ -1,20 +1,27 @@
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
-import { createSharedComposable, useLocalStorage } from "@vueuse/core";
 import { parseResponse } from "hono/client";
 import { type ComputedRef, computed, type MaybeRefOrGetter, toValue } from "vue";
-import { client } from "../../api.ts";
+import { client, useSend } from "../../api.ts";
 import { loadedRange, type Range } from "../chart/view.ts";
-import { hasDriven, isOnTrack, type Lap, lapAt, type Point, type Track } from "./run.ts";
+import { bringOver, keptInBrowser } from "./bringOver.ts";
+import { hasDriven, isOnTrack, type Lap, lapAt, type Point, type Track, trackOf } from "./run.ts";
 
 const runApi = client.api.recordings[":id"];
+const tracksApi = client.api.tracks;
 
 type Param = { id: string };
 
 /**
  * A line across the track where `sector` starts, `distance` metres into the lap. `line` is its
- * place among the lines of `useLaps`.
+ * place among the lines of `useLaps`, and `auto` says that it was found, not placed by someone.
  */
-export type Gate = { line: number; sector: number; distance: number; gate: Point[] };
+export type Gate = {
+  line: number;
+  sector: number;
+  distance: number;
+  gate: Point[];
+  auto?: boolean;
+};
 
 /** Every run, newest first, read again on coming back: another computer may have added some. */
 export function useRecordings() {
@@ -25,16 +32,67 @@ export function useRecordings() {
   });
 }
 
-/** The laps of a run between `lines`: the start line, then the sector lines. */
+/**
+ * The laps of a run between `lines`: the start line, then the sector lines. Without one on its
+ * track, they start at a line found there, if the run is made of laps.
+ */
 export function readLaps(param: Param, lines: Point[]) {
   const query = { lines: lines.map(({ lat, lon }) => `${lat},${lon}`).join(";") };
   return parseResponse(runApi.laps.$get({ param, query }));
 }
 
-/** The skipped laps of each run, as a moment in each: a lap keeps its mark when a line moves. */
-export const useSkips = createSharedComposable(() =>
-  useLocalStorage<Record<string, number[]>>("skipped-laps", {}),
-);
+type SharedLaps = {
+  tracks: { id?: number; lines: Point[] }[];
+  skipped: Record<string, number[]>;
+};
+
+/** Gives the server what this browser still keeps, then reads what the team shares. */
+async function readSharedLaps() {
+  // Tried again at the next read when it fails: the browser keeps them until then.
+  await bringOver(localStorage, (json) => parseResponse(tracksApi.browser.$post({ json }))).catch(
+    () => {},
+  );
+  return parseResponse(tracksApi.$get());
+}
+
+/**
+ * The lines of each track and the skipped laps of each run, as a moment in each, which the team
+ * shares, and the ways to change them. `shared` is undefined until read.
+ */
+export function useSharedLaps() {
+  const key = "shared-laps";
+  const { data, error } = useQuery({
+    queryKey: [key],
+    queryFn: readSharedLaps,
+    staleTime: 0,
+    retry: 1,
+  });
+  const shared = computed((): SharedLaps | undefined => {
+    if (data.value) return data.value;
+    if (!error.value) return undefined;
+    // A server without the tables yet: the browser still shows what it kept.
+    const { tracks, skipped } = keptInBrowser(localStorage);
+    return { tracks: tracks.map((lines) => ({ lines })), skipped };
+  });
+  const saveLines = useSend(
+    async ({ id, lines }: { id?: number; lines: Point[] }) => {
+      if (id === undefined) return parseResponse(tracksApi.$post({ json: { lines } }));
+      return parseResponse(tracksApi[":id"].$put({ param: { id: String(id) }, json: { lines } }));
+    },
+    [key],
+  );
+  const saveSkip = useSend(
+    ({ id, ...json }: { id: string; from: number; to: number; skipped: boolean }) =>
+      parseResponse(tracksApi.skipped[":id"].$put({ param: { id }, json })),
+    [key],
+  );
+  const failure = computed(() => {
+    if (error.value) return "The team's lines could not be read";
+    const refused = saveLines.error.value ?? saveSkip.error.value;
+    return refused ? "The team's lines were not saved" : null;
+  });
+  return { shared, saveLines, saveSkip, failure };
+}
 
 /** The laps, with whether each has one of the `skips` moments. */
 export function markSkipped(laps: Omit<Lap, "skipped">[], skips: number[]): Lap[] {
@@ -67,58 +125,82 @@ export function useRun(id: MaybeRefOrGetter<string | undefined>) {
   return { param, run, track, hasTrack, distance, ...useLaps(param, driven) };
 }
 
-/** The laps of a run between the lines placed on its track, and the ones left out of the bests. */
-function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | undefined>) {
-  /** The lines of every track driven, each found again by its start line. */
-  const tracks = useLocalStorage<Point[][]>("track-lines", []);
-  const own = computed(() => {
-    const fixes = track.value;
-    return fixes ? tracks.value.findIndex(([start]) => isOnTrack(fixes, start)) : -1;
-  });
-  /**
-   * The start line, then the sector lines, each as a point of the track. Every run on the same
-   * track shares them.
-   */
-  const lines = computed({
-    get: () => tracks.value[own.value] ?? [],
-    set: (next) => {
-      tracks.value = own.value < 0 ? [...tracks.value, next] : tracks.value.with(own.value, next);
+/** What the map draws: the start line, then where each next sector starts. */
+function gatesOf(found: Awaited<ReturnType<typeof readLaps>> | undefined, auto: boolean): Gate[] {
+  if (!found?.gate) return [];
+  const sectors = found.sectors.map((sector, i) => ({ ...sector, sector: i + 2 }));
+  return [{ line: 0, sector: 1, distance: 0, gate: found.gate, auto }, ...sectors];
+}
+
+/**
+ * The start line, then the sector lines of the track driven, each as a point of it. Every run on the
+ * same track shares them. While they are saved, the ones just placed.
+ */
+function usePlacedLines(
+  track: ComputedRef<Track | undefined>,
+  { shared, saveLines }: ReturnType<typeof useSharedLaps>,
+) {
+  const own = computed(() => track.value && trackOf(shared.value?.tracks ?? [], track.value));
+  return computed({
+    get: () =>
+      (saveLines.isPending.value ? saveLines.variables.value?.lines : own.value?.lines) ?? [],
+    set: (lines) => {
+      // A new track on its way has no id yet: saving again would add a second one.
+      if (saveLines.isPending.value && !own.value) return;
+      saveLines.mutate({ id: own.value?.id, lines });
     },
   });
+}
+
+/**
+ * The laps of a run between the lines placed on its track, or else from the start line found there,
+ * and the ones left out of the bests.
+ */
+function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | undefined>) {
+  const team = useSharedLaps();
+  const placed = usePlacedLines(track, team);
   function place(line: number, point: Point) {
     // Until the laps are read, the map does not show the lines there already are.
-    if (lines.value.length > 0 && !lapQuery.data.value) return;
+    if (!lapQuery.data.value) return;
+    // Beside the track, it would be a start line that no run passes.
+    if (!track.value || !isOnTrack(track.value, point)) return;
     const next = [...lines.value];
     next[line] = point;
     lines.value = next;
   }
   const lapQuery = useQuery({
-    queryKey: ["laps", param, lines],
-    queryFn: () => readLaps(param.value, lines.value),
-    enabled: computed(() => lines.value.length > 0),
+    queryKey: ["laps", param, placed],
+    queryFn: () => readLaps(param.value, placed.value),
+    enabled: computed(() => track.value !== undefined && team.shared.value !== undefined),
     // The lines stay on the map, and keep the focus, while one of them moves.
     placeholderData: (previous, query) =>
       (query?.queryKey[1] as Param | undefined)?.id === param.value.id ? previous : undefined,
   });
-  /** What the map draws: the start line, then where each next sector starts. */
-  const gates = computed((): Gate[] => {
-    const found = lapQuery.data.value;
-    if (!found?.gate) return [];
-    const sectors = found.sectors.map((sector, i) => ({ ...sector, sector: i + 2 }));
-    return [{ line: 0, sector: 1, distance: 0, gate: found.gate }, ...sectors];
+  /** Changing the one found places it for the team. */
+  const lines = computed({
+    get: () => (placed.value.length > 0 ? placed.value : (lapQuery.data.value?.lines ?? [])),
+    set: (next) => {
+      placed.value = next;
+    },
   });
+  /** Whether the laps are all read, or there are none to read. */
+  const lapsRead = computed(
+    () =>
+      team.shared.value !== undefined &&
+      (track.value === undefined || lapQuery.data.value !== undefined || lapQuery.isError.value),
+  );
+  const gates = computed(() => gatesOf(lapQuery.data.value, placed.value.length === 0));
 
-  const skips = useSkips();
-  const skipped = computed(() => skips.value[param.value.id] ?? []);
-  const laps = computed(() => markSkipped(lapQuery.data.value?.laps ?? [], skipped.value));
-  /** Leaves a lap out of the best times, or counts it again. */
-  function toggleLap(lap: Lap) {
-    const others = skipped.value.filter((at) => at < lap.start || at >= lap.end);
-    const next = lap.skipped ? others : [...others, (lap.start + lap.end) / 2];
-    skips.value = { ...skips.value, [param.value.id]: next };
+  const laps = computed(() =>
+    markSkipped(lapQuery.data.value?.laps ?? [], team.shared.value?.skipped[param.value.id] ?? []),
+  );
+  /** Leaves a lap out of the best times, or counts it again, for the whole team. */
+  function toggleLap({ start, end, skipped }: Lap) {
+    team.saveSkip.mutate({ id: param.value.id, from: start, to: end, skipped: !skipped });
   }
 
-  return { lines, place, lapQuery, gates, laps, toggleLap };
+  const linesFailure = team.failure;
+  return { placed, lines, place, lapQuery, lapsRead, gates, laps, toggleLap, linesFailure };
 }
 
 /** About one point per pixel of `width`, in steps, so that resizing the window rarely reloads. */
@@ -152,6 +234,10 @@ export function rangeQuery(range: Range | null) {
   return range ? { from: secondsParam(range[0]), to: secondsParam(range[1]) } : {};
 }
 
+/**
+ * Asks the server for about `points` values of each signal of `names`, over `range` in seconds of
+ * the run, or all of it when null. In a component, `useSamples` also caches them and loads ahead.
+ */
 export function readSamples(param: Param, names: string[], points: number, range: Range | null) {
   const query = { signals: names.join(","), points: String(points), ...rangeQuery(range) };
   return parseResponse(runApi.samples.$get({ param, query }));

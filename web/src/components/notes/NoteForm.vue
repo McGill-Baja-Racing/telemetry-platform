@@ -13,11 +13,12 @@ import UiTextField from "../ui/UiTextField.vue";
 import { type NoteDraft, type Reply, useDeleteNote, useSaveNote } from "./notes.ts";
 
 /**
- * Writes a note at a moment of a run or a reply to a note, or edits one of them. Emits `done` once
- * saved, deleted or given up, with the id of what was saved.
+ * Writes a note at a moment of a run or a reply to a note, edits one of them, or says something
+ * about a moment marked on the car, which is saved already. Emits `done` once saved, deleted or
+ * given up, with the id of what was saved.
  */
 const { target } = defineProps<{
-  target: { runId: number; at: number } | { replyTo: number } | { edit: Reply };
+  target: { runId: number; at: number } | { replyTo: number } | { edit: Reply } | { mark: number };
 }>();
 const emit = defineEmits<{ done: [id?: number] }>();
 
@@ -34,10 +35,15 @@ const about = ref<"moment" | "run">("moment");
 const save = useSaveNote();
 const remove = useDeleteNote();
 const error = useFailure(save.error, remove.error);
-const complete = computed(() => text.value.trim() !== "" && author.value.trim() !== "");
+const isMark = "mark" in target;
+/** A mark can be given a name and a team without a word. */
+const complete = computed(
+  () => author.value.trim() !== "" && (isMark || text.value.trim() !== ""),
+);
 
 function draft(): NoteDraft {
   const written = { text: text.value, team: team.value, author: author.value };
+  if ("mark" in target) return { ...written, text: text.value.trim() || undefined, ...target };
   const at = about.value === "moment" ? moment : null;
   if ("edit" in target) return { ...written, id: target.edit.id, at };
   if ("replyTo" in target) return { ...written, replyTo: target.replyTo };
@@ -92,6 +98,7 @@ function deleteEdited() {
     </div>
     <UiFormActions
       :can-save="complete && !save.isPending.value"
+      :cancel-label="isMark ? 'Skip' : undefined"
       :deletable="edited !== undefined"
       :error
       @cancel="emit('done')"

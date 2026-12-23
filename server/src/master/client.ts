@@ -37,7 +37,15 @@ const statusSchema = z
   }));
 const leaseSchema = z.object({ token: z.string() });
 const samplesSchema = z.object({
-  samples: z.array(z.object({ can_id: z.number(), value: z.number(), sequence: z.number() })),
+  samples: z.array(
+    z.object({
+      can_id: z.number(),
+      value: z.number(),
+      timestamp_ms: z.number(),
+      sequence: z.number(),
+      stale: z.boolean(),
+    }),
+  ),
 });
 const errorSchema = z.object({ error: z.string() });
 
@@ -47,9 +55,19 @@ export type SignalInfo = { name: string; node: string; units: string };
 
 export type MasterStatus = z.infer<typeof statusSchema>;
 
-/** The latest value of a signal, as logged. `sequence` counts its samples since live started. */
-export type LiveSample = { canId: number; value: number; sequence: number };
+/**
+ * The latest value of a signal, as logged. `timestampMs` is on the car's clock, as in the log, and
+ * `stale` says it is over 500 ms old. `sequence` counts its samples since live started.
+ */
+export type LiveSample = {
+  canId: number;
+  value: number;
+  timestampMs: number;
+  sequence: number;
+  stale: boolean;
+};
 
+/** The car answered with an error: `status` is its HTTP status, `message` what it said. */
 export class MasterError extends Error {
   readonly status: number;
 
@@ -119,7 +137,11 @@ export class Master {
 
   async readLive(token: string): Promise<LiveSample[]> {
     const { samples } = await this.read(samplesSchema, `/api/live/samples?token=${token}`);
-    return samples.map(({ can_id, value, sequence }) => ({ canId: can_id, value, sequence }));
+    return samples.map(({ can_id, timestamp_ms, ...sample }) => ({
+      canId: can_id,
+      timestampMs: timestamp_ms,
+      ...sample,
+    }));
   }
 
   async stopLive(token: string) {

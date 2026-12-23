@@ -1,5 +1,6 @@
 /** Turns the health frames of a run into how each node did and what failed, when. */
 import {
+  CURRENT_STATUS,
   DIAGNOSTICS_ID,
   decodeDiagnostics,
   decodeEvent,
@@ -7,7 +8,6 @@ import {
   ERRORS,
   EVENT_ID,
   FAULTS,
-  isCurrentStatus,
   NODES,
   offlineNodes,
   SENSOR_IDS,
@@ -86,21 +86,31 @@ type Seen = {
 };
 
 type Tally = Required<Omit<Seen, "signal">> & {
+  /** Whether it last happened before the run. */
+  before: boolean;
   node: number;
   code: ProblemCode;
   signals: Set<string>;
 };
 
+/** What stays true during the run when a node reported it before. */
+const LASTING: ProblemCode[] = ["absent", "sensor_init", "adc_uncalibrated"];
+
 const isSensor = (code: ProblemCode) => code === "sensor_init" || code === "sensor_read";
 
-/** One tally per node and code, and per sensor for theirs, however many times it happened. */
-function tallies() {
+/**
+ * One tally per node and code, and per sensor for theirs, however many times it happened. Takes the
+ * latest first: once something happened during the run, what came before it is left out.
+ */
+function tallies({ startMs }: Run) {
   const found = new Map<string, Tally>();
   function add(node: number, code: Tally["code"], seen: Seen) {
     const key = `${node} ${code} ${isSensor(code) ? seen.signal : ""}`;
+    const before = seen.lastMs < startMs;
     const tally = found.get(key) ?? {
       node,
       code,
+      before,
       signals: new Set<string>(),
       count: 0,
       capped: false,
@@ -110,11 +120,12 @@ function tallies() {
       firstMs: seen.firstMs,
       lastMs: seen.lastMs,
     };
+    if (before && !tally.before) return;
     tally.count += seen.count ?? 0;
     tally.seconds += seen.seconds ?? 0;
     tally.capped ||= seen.capped ?? false;
     tally.noReadings ||= seen.noReadings ?? false;
-    tally.error = seen.error || tally.error;
+    tally.error ||= seen.error ?? 0;
     tally.firstMs = Math.min(tally.firstMs, seen.firstMs);
     tally.lastMs = Math.max(tally.lastMs, seen.lastMs);
     if (seen.signal) tally.signals.add(seen.signal);
@@ -171,8 +182,8 @@ function namer(signals: Map<number, string>): Names {
 }
 
 function toProblem(tally: Tally, run: Run): Problem {
-  const { node, code, count, capped, seconds, error, noReadings } = tally;
-  const timed = code !== "absent";
+  const { node, code, before, count, capped, seconds, error, noReadings } = tally;
+  const timed = code !== "absent" && !before;
   const explanation = EXPLANATIONS[code];
   const sensor = isSensor(code);
   return {
@@ -180,13 +191,18 @@ function toProblem(tally: Tally, run: Run): Problem {
     ...(noReadings && { tone: "crit", title: "Sensor gives no readings" }),
     ...(sensor && SENSOR_CHECKS[NODES[node]] && { check: SENSOR_CHECKS[NODES[node]] }),
     ...(sensor && error && { cause: `${explanation.cause} (${ERRORS[error]})` }),
+    ...(before &&
+      !LASTING.includes(code) && {
+        title: `${explanation.title} before the run`,
+        effect: "It did not happen again during the run.",
+      }),
     nodes: [NODES[node]],
     code,
     signals: [...tally.signals],
     count,
     atLeast: capped,
     seconds,
-    from: timed ? (tally.firstMs - run.startMs) / 1000 : null,
+    from: timed ? Math.max(0, tally.firstMs - run.startMs) / 1000 : null,
     to: timed ? (tally.lastMs - run.startMs) / 1000 : null,
   };
 }
@@ -327,14 +343,16 @@ export function buildReport(
 ) {
   const statuses = frames.filter((frame) => frame.canId < EVENT_ID);
   if (statuses.length === 0) return { firmware: "none" as const, nodes: [], problems: [] };
-  if (!statuses.some((frame) => isCurrentStatus(frame.word))) {
+  if (!statuses.some((frame) => frame.word & CURRENT_STATUS)) {
     return { firmware: "older" as const, nodes: [], problems: [] };
   }
 
   const names = namer(signals);
-  const { found, add } = tallies();
+  const { found, add } = tallies(run);
   for (const frame of statuses) readStatus(frame, add, names);
-  const events = frames.filter((frame) => frame.canId >= EVENT_ID && frame.canId < DIAGNOSTICS_ID);
+  const events = frames
+    .filter((frame) => frame.canId >= EVENT_ID && frame.canId < DIAGNOSTICS_ID)
+    .toSorted((a, b) => b.lastMs - a.lastMs);
   for (const frame of events) readEvent(frame, add, names);
 
   const heard = new Set(statuses.map((frame) => frame.canId - STATUS_ID));

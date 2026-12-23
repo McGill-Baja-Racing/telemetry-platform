@@ -29,28 +29,22 @@ function onCircle(degrees: number) {
 }
 
 let recordingId: number;
+/** The same circle, joined on its other side. */
+let laterId: number;
 
-/**
- * 100 s of engine RPM at 100 Hz, steady at 3000 except a spike then a dip 130 ms apart, and GPS
- * at 5 Hz that drops out between 60 and 80 s.
- */
-beforeAll(async () => {
-  const samples: { ms: number; canId: number; value: number }[] = [];
-  for (let ms = 0; ms <= 100_000; ms += 10) {
-    const value = ms === 42_370 ? 6000 : ms === 42_500 ? 1000 : 3000;
-    samples.push({ ms, canId: ENGINE_RPM, value });
-  }
-  for (let ms = 0; ms <= 100_000; ms += 200) {
-    if (ms > 60_000 && ms < 80_000) continue;
-    const { lat, lon } = onCircle((ms / 20_000) * 360);
-    samples.push(
-      { ms, canId: GPS_SPEED, value: 20 },
-      { ms, canId: GPS_LATITUDE, value: Math.round(lat * 1e7) },
-      { ms, canId: GPS_LONGITUDE, value: Math.round(lon * 1e7) },
-    );
-  }
+type Logged = { ms: number; canId: number; value: number };
 
-  [{ id: recordingId }] = await sql<{ id: number }[]>`
+function fixAt(ms: number, degrees: number): Logged[] {
+  const { lat, lon } = onCircle(degrees);
+  return [
+    { ms, canId: GPS_SPEED, value: 20 },
+    { ms, canId: GPS_LATITUDE, value: Math.round(lat * 1e7) },
+    { ms, canId: GPS_LONGITUDE, value: Math.round(lon * 1e7) },
+  ];
+}
+
+async function record(samples: Logged[]) {
+  const [{ id }] = await sql<{ id: number }[]>`
     insert into recordings ${sql({
       name: "test.bin",
       sha256: randomUUID(),
@@ -65,17 +59,38 @@ beforeAll(async () => {
     insert into samples ${sql(
       samples.map(({ ms, canId, value }) => ({
         time: new Date(START_MS + ms).toISOString(),
-        recording_id: recordingId,
+        recording_id: id,
         can_id: canId,
         value,
       })),
     )}
   `;
-  await sql.begin((tx) => writeSeconds(tx, recordingId));
+  await sql.begin((tx) => writeSeconds(tx, id));
+  return id;
+}
+
+/**
+ * 100 s of engine RPM at 100 Hz, steady at 3000 except a spike then a dip 130 ms apart, and GPS
+ * at 5 Hz that drops out between 60 and 80 s.
+ */
+beforeAll(async () => {
+  const samples: Logged[] = [];
+  for (let ms = 0; ms <= 100_000; ms += 10) {
+    const value = ms === 42_370 ? 6000 : ms === 42_500 ? 1000 : 3000;
+    samples.push({ ms, canId: ENGINE_RPM, value });
+  }
+  const later: Logged[] = [];
+  for (let ms = 0; ms <= 100_000; ms += 200) {
+    const degrees = (ms / 20_000) * 360;
+    if (ms <= 60_000 || ms >= 80_000) samples.push(...fixAt(ms, degrees));
+    later.push(...fixAt(ms, degrees + 180));
+  }
+  recordingId = await record(samples);
+  laterId = await record(later);
 });
 
 afterAll(async () => {
-  await deleteRecordings([recordingId]);
+  await deleteRecordings([recordingId, laterId]);
   await sql.end();
 });
 
@@ -145,7 +160,9 @@ test("lists the signals a recording has", async () => {
     client.api.recordings[":id"].$get({ param: { id: String(recordingId) } }),
   );
   expect(name).toBe("test.bin");
-  expect(signals.map((signal) => signal.name)).toEqual([
+  // The calculated ones come from the formulas of the other tests, which run at the same time.
+  const recorded = signals.filter((signal) => !signal.name.startsWith("calc_"));
+  expect(recorded.map((signal) => signal.name)).toEqual([
     "engine_rpm",
     "gps_speed",
     "gps_latitude",
@@ -167,29 +184,40 @@ test("returns the GPS track in degrees with the distance driven", async () => {
   expect(distance.at(-1)).toBeCloseTo(4 * 2 * Math.PI * RADIUS_M, -1);
 });
 
-function laps(...lines: { lat: number; lon: number }[]) {
+function laps(lines: { lat: number; lon: number }[], id = recordingId) {
   return parseResponse(
     client.api.recordings[":id"].laps.$get({
-      param: { id: String(recordingId) },
+      param: { id: String(id) },
       query: { lines: lines.map(({ lat, lon }) => `${lat},${lon}`).join(";") },
     }),
   );
 }
 
 test("counts laps from a start line on the track", async () => {
-  const { gate, laps: found } = await laps(onCircle(90));
+  const { gate, laps: found } = await laps([onCircle(90)]);
   expect(gate).toHaveLength(2);
   const distance = expect.closeTo(314, -1);
   expect(found.slice(0, 2)).toEqual([
     { start: expect.closeTo(5, 1), end: expect.closeTo(25, 1), distance, splits: [] },
     { start: expect.closeTo(25, 1), end: expect.closeTo(45, 1), distance, splits: [] },
   ]);
+});
 
-  expect(await laps(CENTRE)).toEqual({ gate: null, sectors: [], laps: [] });
+test("finds the start line when none is on the track, the same one for every run", async () => {
+  const { lines, gate, laps: found } = await laps([]);
+  expect(gate).toHaveLength(2);
+  expect(found.map(({ start, end }) => end - start)).toEqual(
+    [20, 20, 40].map((s) => expect.closeTo(s, 1)),
+  );
+  expect((await laps([CENTRE])).lines).toEqual(lines);
+
+  const later = await laps([], laterId);
+  expect(later.lines).toEqual(lines);
+  expect(later.laps).toHaveLength(4);
 });
 
 test("splits laps at the sector lines, in the order the car meets them", async () => {
-  const { sectors, laps: found } = await laps(onCircle(90), onCircle(0), CENTRE, onCircle(180));
+  const { sectors, laps: found } = await laps([onCircle(90), onCircle(0), CENTRE, onCircle(180)]);
   expect(sectors).toEqual([
     { line: 3, distance: expect.closeTo(78.5, -1), gate: expect.any(Array) },
     { line: 1, distance: expect.closeTo(235.6, -1), gate: expect.any(Array) },

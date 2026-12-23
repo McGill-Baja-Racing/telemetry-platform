@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "../db/index.ts";
 import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
 import { calculatedFrom, resolveNames } from "../formulas/calculate.ts";
+import { findCircuitLaps } from "./circuit.ts";
 import { readSeries } from "./series.ts";
 import { CAN_ID_SPEED, findLaps, readTrack } from "./track.ts";
 import { unitsOf } from "./units.ts";
@@ -30,6 +31,7 @@ export function validated<Target extends "json" | "query", T extends z.ZodType>(
 
 /** Seconds from the start of the recording, at most 100 days; the whole recording by default. */
 const SECONDS_MOST = 8_640_000;
+export const seconds = z.number().min(0).max(SECONDS_MOST);
 export const span = {
   from: z.coerce.number().min(0).max(SECONDS_MOST).default(0),
   to: z.coerce.number().min(0).max(SECONDS_MOST).optional(),
@@ -48,6 +50,7 @@ const range = {
   ...span,
 };
 
+/** Makes a query that has `from` and `to` refuse a range that ends before it starts. */
 export function inOrder<T extends z.ZodType<{ from: number; to?: number }>>(schema: T) {
   return schema.refine((query) => query.to === undefined || query.from < query.to, {
     message: "from must be before to",
@@ -79,21 +82,25 @@ const samplesQuery = inOrder(
   }),
 );
 
-/** `?lines=45.52,-73.42;45.53,-73.41`: a point of the start line, then of each sector line. */
+/** A point of the start line, then of each sector line. */
+export const linePoints = z
+  .array(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
+  .max(10);
+
+/** `?lines=45.52,-73.42;45.53,-73.41`, or `?lines=` for a run without any. */
 const lapsQuery = z.object({
   lines: z
     .string()
     .transform((text) =>
-      text.split(";").map((point) => {
-        const [lat, lon] = point.split(",").map(Number);
-        return { lat, lon };
-      }),
+      text
+        .split(";")
+        .filter(Boolean)
+        .map((point) => {
+          const [lat, lon] = point.split(",").map(Number);
+          return { lat, lon };
+        }),
     )
-    .pipe(
-      z
-        .array(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
-        .max(10),
-    ),
+    .pipe(linePoints),
 });
 
 /** The logger's own rule for a log's file name, so a run keeps a name the car could give it. */
@@ -105,11 +112,14 @@ const listed = {
   startedAt: recordings.startedAt,
   endedAt: recordings.endedAt,
   gpsTime: recordings.gpsTime,
+  importedAt: recordings.importedAt,
   sampleCount: recordings.sampleCount,
+  driver: recordings.driver,
 };
 
 type Times = { startMs: number; endMs: number };
 
+/** When a recording starts and ends, or undefined if there is none with this `id`. */
 export async function recordingTimes(id: number): Promise<Times | undefined> {
   const [times] = await db
     .select({ startedAt: recordings.startedAt, endedAt: recordings.endedAt })
@@ -227,7 +237,11 @@ export const recordingRoutes = new Hono()
   .get("/:id/track", idParam, withTimes, async (c) =>
     c.json(await readTrack(c.req.valid("param").id, c.var.times.startMs)),
   )
+  /** From the start line asked for, or one found in the track when the car did not pass it. */
   .get("/:id/laps", idParam, withTimes, validated("query", lapsQuery), async (c) => {
-    const track = await readTrack(c.req.valid("param").id, c.var.times.startMs);
-    return c.json(findLaps(track, c.req.valid("query").lines));
+    const { id } = c.req.valid("param");
+    const { lines } = c.req.valid("query");
+    const track = await readTrack(id, c.var.times.startMs);
+    const asked = lines.length > 0 ? findLaps(track, lines) : null;
+    return c.json(asked?.gate ? { ...asked, lines } : await findCircuitLaps(id, track));
   });

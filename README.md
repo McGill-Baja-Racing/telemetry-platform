@@ -56,12 +56,14 @@ Join the car's Wi-Fi (`BajaDAQ`) with the app running, on the laptop or with `pn
 - The master's address is `MASTER_URL` in `server/.env`. Remove that line on a computer that never sees the car: the app then collects nothing and hides the live view.
 - To see each check, the download speed and the import time, run `NODE_DEBUG=collector pnpm dev`.
 
-## Sending runs online
+## Sharing with the online server
 
 Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop, then start the app again. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
 
 - After a cut, the run that was being sent starts over, and the ones already sent do not. A run that is already online is recognized by its content.
-- A run goes online with the name it has on the laptop at that moment. Rename it online after that.
+- Notes, drivers, run names, formulas, export formats, track lines and skipped laps go both ways, so anyone can write on the laptop or online.
+- When both changed the same note, formula or format before they met, the last version stays and the other is kept beside it. Anything else, such as a driver or a track line, is the last one saved. A deletion never removes what the other side changed or answered since.
+- Set `CLOUD_URL` right after restoring the laptop's database online. Notes on a run that is not online stay on the laptop, and the car bar counts them.
 - Nothing starts being sent while the car's logs are coming in.
 
 ## The online server
@@ -113,15 +115,16 @@ server/src/env.ts       environment variables, checked at startup
 server/src/db/          Drizzle schema and migrations
 server/src/master/      the master board: its HTTP API and the format of its log files
 server/src/collector/   pulls new logs from the master
-server/src/cloud/       sends the laptop's runs to the online server
+server/src/cloud/       sends the laptop's runs to the online server, and exchanges notes and other saved work with it
 server/src/session/     sign-in with the club's password, when the server has one
-server/src/recordings/  imports logs, and serves recordings and their samples to the charts
+server/src/recordings/  imports logs, serves recordings and their samples to the charts, and finds a start line for laps when the team set none
 server/src/exports/     CSV downloads of runs, and the formats teams save for them
 server/src/formulas/    calculated signals: formulas over the car's signals, for charts and exports
-server/src/live/        the car right now: its state, its samples as they come, and recording from here
+server/src/live/        the car right now: its state, samples, laps and calculated signals as they come, and recording from here
 server/src/health/      the health frames of a run: how each node did, and what failed
-server/src/notes/       notes on a run or one of its moments, and their replies
+server/src/notes/       notes on a run or one of its moments, their replies, and moments marked while the car records
 server/src/teams/       what each team reads in the runs of a day
+server/src/tracks/      the start and sector lines of each track, and the laps left out of the bests
 server/src/upkeep/      what the car bar says when the backups stop or the disk fills up
 web/src/main.ts         starts the frontend
 web/src/pages/          one file per page; the routes are generated from the file names

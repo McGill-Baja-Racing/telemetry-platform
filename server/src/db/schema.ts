@@ -19,6 +19,7 @@ export const recordings = pgTable("recordings", {
   name: text().notNull(),
   /** Identifies a log even after it is renamed on the master. */
   sha256: text().notNull().unique(),
+  /** Health events that the car kept from before the run have samples earlier than this. */
   startedAt: timestamp({ withTimezone: true }).notNull(),
   endedAt: timestamp({ withTimezone: true }).notNull(),
   /** False without a GPS fix: times then count from 1970-01-01, when the master powered on. */
@@ -91,6 +92,14 @@ export const formulas = pgTable("formulas", {
   team: text().notNull(),
 });
 
+/** What someone writes, and when: a mark holds it for the note it becomes. */
+const writtenColumns = () => ({
+  text: text().notNull(),
+  team: text().notNull(),
+  author: text().notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
 /** What someone saw at a moment of a run, or about the whole of it, and the replies to that. */
 export const notes = pgTable(
   "notes",
@@ -106,12 +115,67 @@ export const notes = pgTable(
      * whole run, and for a reply.
      */
     at: doublePrecision(),
-    text: text().notNull(),
-    team: text().notNull(),
-    author: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    ...writtenColumns(),
   },
   (table) => [index().on(table.recordingId), index().on(table.replyTo)],
+);
+
+/** A moment marked while the car was recording, which its log's import turns into a note. */
+export const marks = pgTable("marks", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  /** The log's name on the car. */
+  log: text().notNull(),
+  /** The car's clock then, which the log counts with: milliseconds since it powered on. */
+  carMs: integer().notNull(),
+  ...writtenColumns(),
+  /** Set once the note is made, so a mark never gives two. */
+  noteId: integer().references(() => notes.id, { onDelete: "cascade" }),
+});
+
+/** The lines of a track, the start line first: every run that passes its start line uses them. */
+export const trackLines = pgTable("track_lines", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  lines: jsonb().$type<{ lat: number; lon: number }[]>().notNull(),
+  /** Says which of two tracks is older, the same on the laptop and online, unlike the ids. */
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * A moment inside a lap left out of the best times, so that the lap keeps its mark when a line
+ * moves. A time like the samples', which stays right when the start of the run is corrected.
+ * Nothing is unique: the same lap skipped on the laptop and online before they meet makes two rows.
+ */
+export const skippedLaps = pgTable(
+  "skipped_laps",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    recordingId: integer()
+      .notNull()
+      .references(() => recordings.id, { onDelete: "cascade" }),
+    at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [index().on(table.recordingId)],
+);
+
+/**
+ * What the laptop and the online server know of each thing people save, so that both end up with
+ * the same: see `src/cloud/exchange.ts`. Triggers fill it, whatever changes a row.
+ */
+export const savedWork = pgTable(
+  "saved_work",
+  {
+    /** A kind of `src/cloud/kinds.ts`. */
+    kind: text().notNull(),
+    /** The same on both servers, where a row's id is not: a run's `sha256`, or a `key`. */
+    uid: text().notNull(),
+    /** Null once deleted. */
+    rowId: integer(),
+    /** The last change, in ms since 1970, always above the one before whatever the clock says. */
+    version: bigint({ mode: "number" }).notNull(),
+    /** On the laptop, the version last settled with the online server, or 0. */
+    settled: bigint({ mode: "number" }).notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.uid] })],
 );
 
 /** Lets the collector skip logs it already downloaded. */

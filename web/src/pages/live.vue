@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ChartLine, Pencil } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { useCardLogs } from "../components/live/cardLogs.ts";
 import LiveCharts from "../components/live/LiveCharts.vue";
 import { logTitle } from "../components/live/logName.ts";
 import RenameLog from "../components/live/RenameLog.vue";
@@ -12,6 +14,7 @@ import UiSection from "../components/ui/UiSection.vue";
 const { car, state } = useCar();
 const records = computed(() => ["recording", "stopping", "reconnecting"].includes(state.value));
 const file = computed(() => car.value?.status?.file);
+const { lastRun } = useCardLogs();
 const renaming = ref<string | null>(null);
 </script>
 
@@ -31,7 +34,10 @@ const renaming = ref<string | null>(null);
       </UiSection>
       <UiSection v-if="file" title="Last recording">
         <p class="font-mono text-sm wrap-anywhere">{{ logTitle(file) }}</p>
-        <UiButton class="justify-self-start" @click="renaming = file">Rename</UiButton>
+        <div class="flex gap-2.5">
+          <UiButton variant="primary" :to="lastRun" :disabled="!lastRun"><ChartLine />Open run</UiButton>
+          <UiButton @click="renaming = file"><Pencil />Rename</UiButton>
+        </div>
       </UiSection>
     </div>
     <RenameLog v-model:file="renaming" />

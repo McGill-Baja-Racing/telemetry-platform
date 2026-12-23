@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
 import { computed, onMounted, ref, useTemplateRef } from "vue";
-import { formatClock } from "../../format.ts";
+import { formatClock, formatLap } from "../../format.ts";
 import { bindWheel } from "../chart/gestures.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
 import { panBy, type Range } from "../chart/view.ts";
@@ -161,7 +161,7 @@ onMounted(() => {
       class="num absolute inset-y-0 overflow-hidden border-l border-line-strong px-1.5 pt-1 text-left text-2xs leading-none font-medium whitespace-pre transition-colors hover:bg-hover"
       :class="[cursor, index === picked ? 'text-fg' : 'text-faint']"
       :style="{ left: percent(lap.start), width: percent(lap.end - lap.start) }"
-      :title="`Lap ${index + 1}, ${formatClock(lap.end - lap.start)}`"
+      :title="`Lap ${index + 1}, ${formatLap(lap.end - lap.start)}`"
       @click="view.show([lap.start, lap.end])"
     >
       {{ lapLabel(lap, index) }}
