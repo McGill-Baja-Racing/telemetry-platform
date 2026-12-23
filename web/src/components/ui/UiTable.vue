@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="Row extends object">
 import { ArrowDown, ArrowUp, ChevronDown } from "@lucide/vue";
-import { computed } from "vue";
-import { cellOf, groupRows } from "./table.ts";
+import { computed, ref } from "vue";
+import { cellOf, groupRows, ROWS_AT_ONCE } from "./table.ts";
 import type { Column, Sort } from "./types.ts";
+import UiMore from "./UiMore.vue";
 
 /**
  * Rows of runs, nodes, laps or events. A cell shows `row[column.key]` unless a slot named
@@ -29,12 +30,17 @@ const emit = defineEmits<{ pick: [row: Row] }>();
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown>>();
 
-const groups = computed(() =>
-  groupRows(rows, sort.value, group).map((part) => ({
-    ...part,
-    open: !collapsed.value?.includes(part.name),
-  })),
-);
+const drawn = ref(ROWS_AT_ONCE);
+const groups = computed(() => {
+  let left = drawn.value;
+  return groupRows(rows, sort.value, group).flatMap((part) => {
+    if (left <= 0) return [];
+    const some = part.rows.slice(0, left);
+    left -= some.length;
+    const open = !collapsed.value?.includes(part.name);
+    return [{ name: part.name, rows: some, count: part.rows.length, open }];
+  });
+});
 
 function toggle(name: string, open: boolean) {
   const others = (collapsed.value ?? []).filter((other) => other !== name);
@@ -65,7 +71,7 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
 
 <template>
   <!-- Sideways only: a checkbox's touch area passes the last row by a pixel, which must not scroll. -->
-  <div class="overflow-x-auto overflow-y-hidden" :class="{ '-mx-2.5': active }">
+  <div class="relative overflow-x-auto overflow-y-hidden" :class="{ '-mx-2.5': active }">
     <table class="w-full text-left whitespace-nowrap">
       <thead>
         <tr>
@@ -80,7 +86,7 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
               {
                 'text-right': column.align === 'right',
                 'hidden sm:table-cell': column.optional,
-                'w-full max-w-0': column.fill,
+                'w-full max-w-0 min-w-32': column.fill,
               },
             ]"
           >
@@ -113,7 +119,7 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
             >
               {{ part.name }}
               <ChevronDown class="size-3.5 text-faint transition-transform" :class="{ '-rotate-90': !part.open }" />
-              <span v-if="!part.open" class="num font-normal text-faint">{{ part.rows.length }}</span>
+              <span v-if="!part.open" class="num font-normal text-faint">{{ part.count }}</span>
             </button>
             <template v-else>{{ part.name }}</template>
           </th>
@@ -138,7 +144,7 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
                 'border-t border-line py-2.5': part.open,
                 'num text-right': column.align === 'right',
                 'hidden sm:table-cell': column.optional,
-                'w-full max-w-0': column.fill,
+                'w-full max-w-0 min-w-32': column.fill,
                 'border-transparent bg-selected': active?.(row),
                 'group-hover:bg-hover': active && !active(row),
               },
@@ -152,5 +158,6 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
         </tr>
       </tbody>
     </table>
+    <UiMore v-model="drawn" :total="rows.length" />
   </div>
 </template>

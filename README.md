@@ -56,12 +56,19 @@ Join the car's Wi-Fi (`BajaDAQ`) with the app running, on the laptop or with `pn
 - The master's address is `MASTER_URL` in `server/.env`. Remove that line on a computer that never sees the car: the app then collects nothing and hides the live view.
 - To see each check, the download speed and the import time, run `NODE_DEBUG=collector pnpm dev`.
 
+## CSV files
+
+An export opens by double-click in Excel. **Decimals 1,5** makes the file that Excel expects on a computer set to French: `;` between columns and `,` in numbers. For a script:
+
+- pandas: `pd.read_csv(file)`, or `pd.read_csv(file, sep=";", decimal=",")` for a `1,5` file.
+- Python's `csv` module: open the file with `encoding="utf-8-sig"`, since it starts with a byte order mark.
+
 ## Sharing with the online server
 
 Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop, then start the app again. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
 
 - After a cut, the run that was being sent starts over, and the ones already sent do not. A run that is already online is recognized by its content.
-- Notes, drivers, run names, formulas, export formats, track lines and skipped laps go both ways, so anyone can write on the laptop or online.
+- Notes, drivers, run names, formulas, export formats, track lines, skipped laps, cars, names of signals and team views go both ways, so anyone can write on the laptop or online.
 - When both changed the same note, formula or format before they met, the last version stays and the other is kept beside it. Anything else, such as a driver or a track line, is the last one saved. A deletion never removes what the other side changed or answered since.
 - Set `CLOUD_URL` right after restoring the laptop's database online. Notes on a run that is not online stay on the laptop, and the car bar counts them.
 - Nothing starts being sent while the car's logs are coming in.
@@ -125,14 +132,20 @@ server/src/health/      the health frames of a run: how each node did, and what 
 server/src/notes/       notes on a run or one of its moments, their replies, and moments marked while the car records
 server/src/teams/       what each team reads in the runs of a day
 server/src/tracks/      the start and sector lines of each track, and the laps left out of the bests
+server/src/cars/        each season's car, and from which day it is the one driven
+server/src/views/       signal names and what each team's view shows, as members set them
 server/src/upkeep/      what the car bar says when the backups stop or the disk fills up
 web/src/main.ts         starts the frontend
 web/src/pages/          one file per page; the routes are generated from the file names
 web/src/navigation.ts   the sidebar; an entry appears once its page exists
 web/src/style.css       the design's colours, type sizes, radii and shadows
 web/src/overflow.ts     in development, outlines whatever spills out of its parent
-web/src/components/     the building blocks (ui/), the chart (chart/), the sidebar and car bar (shell/)
+web/src/components/     the building blocks (ui/), the chart (chart/), the sidebar and car bar (shell/), and one folder per feature
+web/src/composables/    small shared state: your name and team, the theme, the address
 web/src/api.ts          typed client for the API
+web/src/format.ts       how times, values and days read
+web/src/signals.ts      how the car's signals show until someone chooses otherwise
+web/src/search.ts       searching by words, in any order
 laptop/                 the club's laptop: start, update and restore
 deploy/                 the online server, and what the laptop shares with it: the image, backups and restore
 .claude/rules/          the code standard (reuse, comments) that Claude Code reads

@@ -7,7 +7,7 @@ import type { Option } from "./types.ts";
  * at the end of an option, such as who it belongs to.
  */
 const { options, label } = defineProps<{
-  options: (Option<T> & { detail: string; aside?: string })[];
+  options: (Option<T> & { detail: string })[];
   label: string;
 }>();
 const model = defineModel<T>();

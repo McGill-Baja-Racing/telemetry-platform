@@ -1,13 +1,13 @@
-import { desc, eq } from "drizzle-orm";
+import { and, between, eq, inArray, sql as raw } from "drizzle-orm";
 import { Hono } from "hono";
 import { db, sql } from "../db/index.ts";
-import { recordings, signals } from "../db/schema.ts";
+import { recordings, sampleSeconds, signals } from "../db/schema.ts";
 import { idParam, notFound } from "../recordings/routes.ts";
-import { EVENT_COUNT_MAX } from "./decode.ts";
+import { CURRENT_STATUS, EVENT_COUNT_MAX, EVENT_ID, STATUS_ID } from "./decode.ts";
 import { buildReport, type Frame } from "./report.ts";
 
-/** The runs the Car page lists. */
-const LATEST_RUNS = 30;
+/** Runs read to say for how long a node has been in trouble. */
+const LOOK_BACK = 10;
 
 /**
  * The health frames of runs, one row per node, content and `bucket` of time. The IDs and masks are
@@ -42,33 +42,32 @@ function timesOf(run: { startedAt: Date; endedAt: Date }) {
   return { startMs: run.startedAt.getTime(), endMs: run.endedAt.getTime() };
 }
 
+/** Without GPS time a run starts in 1970, so its import dates it. */
+const datedAt = (run: { gpsTime: boolean; startedAt: Date; importedAt: Date }) =>
+  (run.gpsTime ? run.startedAt : run.importedAt).getTime();
+
+async function readableRuns() {
+  const readable = db
+    .selectDistinct({ id: sampleSeconds.recordingId })
+    .from(sampleSeconds)
+    .where(
+      and(
+        between(sampleSeconds.canId, STATUS_ID, EVENT_ID - 1),
+        raw`${sampleSeconds.max}::bigint & ${raw.raw(String(CURRENT_STATUS))} <> 0`,
+      ),
+    );
+  const runs = await db.select().from(recordings).where(inArray(recordings.id, readable));
+  return runs.toSorted((a, b) => datedAt(b) - datedAt(a));
+}
+
 async function signalNames() {
   const rows = await db.select({ canId: signals.canId, name: signals.name }).from(signals);
   return new Map(rows.map((row) => [row.canId, row.name]));
 }
 
 export const diagnosticsRoutes = new Hono()
-  /**
-   * The last runs to arrive, and what failed in each. Not by their start: without GPS time, it is
-   * in 1970, and these are often the runs with a problem to look at.
-   */
-  .get("/", async (c) => {
-    const runs = await db.select().from(recordings).orderBy(desc(recordings.id)).limit(LATEST_RUNS);
-    if (runs.length === 0) return c.json([]);
-    const ids = runs.map((run) => run.id);
-    const read = Map.groupBy(await readFrames(ids, "1 day"), (frame) => frame.recordingId);
-    const names = await signalNames();
-    return c.json(
-      runs.map((run) => {
-        const { firmware, problems } = buildReport(read.get(run.id) ?? [], timesOf(run), names);
-        return {
-          ...run,
-          firmware,
-          problems: problems.map(({ nodes, tone, title }) => ({ nodes, tone, title })),
-        };
-      }),
-    );
-  })
+  /** The runs whose health frames can be read, newest first. */
+  .get("/", async (c) => c.json(await readableRuns()))
   /** One run: how each node did over it, and what failed. */
   .get("/:id", idParam, async (c) => {
     const { id } = c.req.valid("param");
@@ -83,4 +82,24 @@ export const diagnosticsRoutes = new Hono()
     ]);
     const canIds = recorded.map((row) => row.canId);
     return c.json({ run, ...buildReport(frames, timesOf(run), names, canIds) });
+  })
+  /** For how many runs each node has been as it was in this one, up to `LOOK_BACK`. */
+  .get("/:id/streaks", idParam, async (c) => {
+    const { id } = c.req.valid("param");
+    const readable = await readableRuns();
+    const at = readable.findIndex((run) => run.id === id);
+    if (at < 0) return c.json(notFound, 404);
+    const runs = readable.slice(at, at + LOOK_BACK);
+    const ids = runs.map((run) => run.id);
+    const read = Map.groupBy(await readFrames(ids, "1 day"), (frame) => frame.recordingId);
+    const states = runs.map((run) => {
+      const { nodes } = buildReport(read.get(run.id) ?? [], timesOf(run), new Map());
+      return new Map(nodes.map(({ node, state }) => [node, state]));
+    });
+    return c.json(
+      [...states[0]].map(([node, state]) => {
+        const change = states.findIndex((run) => run.get(node) !== state);
+        return { node, runs: change < 0 ? states.length : change };
+      }),
+    );
   });

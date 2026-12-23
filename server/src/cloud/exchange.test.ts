@@ -53,7 +53,15 @@ beforeAll(async () => {
   cloud = { url: `http://localhost:${port}`, password: "", isCarBusy: () => false };
 });
 
-const tables = ["recordings", "formulas", "export_formats", "track_lines"];
+const tables = [
+  "recordings",
+  "formulas",
+  "export_formats",
+  "track_lines",
+  "cars",
+  "signal_names",
+  "team_views",
+];
 beforeEach(async () => {
   for (const { sql } of [laptop, online]) {
     for (const table of [...tables, "saved_work"]) await sql`delete from ${sql(table)}`;
@@ -326,6 +334,47 @@ test("both servers use the same start line and skip the same laps", async () => 
   await exchange();
   await expectSame();
   expect((await read(online)).skipped[run.there]).toEqual([35]);
+});
+
+test("both servers know the same cars, names of signals and team views", async () => {
+  const next = { number: "", name: "2027 car", since: "2027-05-01" };
+  const car = await parseResponse(laptop.api.cars.$post({ json: next }));
+  const hub = { key: "hub_temp_fl", chart: "Hub temperature", digits: 1 };
+  // Named on both before they meet: one name stays, not two.
+  await laptop.api.views.names.$put({ json: { ...hub, label: "Hub" } });
+  await sleep(5);
+  await online.api.views.names.$put({ json: { ...hub, label: "Front left hub" } });
+  await addFormula(online, "Made at home");
+  const ratio = await addFormula(laptop, "Gear ratio");
+  const gone = await addFormula(laptop, "Deleted later");
+  const charts = { "Gear ratio": { smoothing: 2 } };
+  const signals = [ratio.key, "engine_rpm", gone.key];
+  await laptop.api.views.teams.$put({ json: { key: "Powertrain", signals, charts } });
+  await laptop.api.formulas[":id"].$delete({ param: { id: `${gone.id}` } });
+  await exchange();
+
+  expect(laptop.waitingChanges()).toBe(0);
+  expect(await parseResponse(online.api.cars.$get())).toMatchObject([next]);
+  const views = ({ api }: Server) => parseResponse(api.views.$get());
+  for (const server of [laptop, online]) {
+    expect((await views(server)).names).toMatchObject([{ ...hub, label: "Front left hub" }]);
+  }
+  const there = (await parseResponse(online.api.formulas.$get())).find(
+    ({ name }) => name === ratio.name,
+  );
+  expect(there?.key).not.toBe(ratio.key);
+  expect((await views(online)).teams).toMatchObject([
+    { key: "Powertrain", signals: [there?.key, "engine_rpm"], charts },
+  ]);
+
+  const param = { id: `${car.id}` };
+  await laptop.api.cars[":id"].$put({ param, json: { ...next, number: "31" } });
+  await online.api.views.names.$put({
+    json: { key: hub.key, label: null, chart: null, digits: null },
+  });
+  await exchange();
+  expect(await parseResponse(online.api.cars.$get())).toMatchObject([{ ...next, number: "31" }]);
+  expect((await views(laptop)).names).toEqual([]);
 });
 
 test("an online server put back from an old backup gets the rest again", async () => {

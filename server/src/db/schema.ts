@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -156,6 +157,42 @@ export const skippedLaps = pgTable(
   },
   (table) => [index().on(table.recordingId)],
 );
+
+/** A season's car. A run belongs to the car in use on its day: the last one to start by then. */
+export const cars = pgTable("cars", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  /** Empty until the car gets one. */
+  number: text().notNull(),
+  name: text().notNull(),
+  /** The first day of its runs. The oldest car has those before it too. */
+  since: date().notNull(),
+});
+
+/**
+ * How people chose to show a signal or name a board, for everyone. Null leaves it to
+ * `web/src/signals.ts`.
+ */
+export const signalNames = pgTable("signal_names", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  /** The signal's name on the car, or `node/` then the board's. */
+  key: text().notNull().unique(),
+  label: text(),
+  /** Signals with the same one share a chart. */
+  chart: text(),
+  digits: smallint(),
+});
+
+/** What a team's view shows, over the one in `web/src/components/run/views.ts`. */
+export const teamViews = pgTable("team_views", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  /** The team. */
+  key: text().notNull().unique(),
+  signals: jsonb().$type<string[]>().notNull(),
+  /** How each chart is drawn, by its title. */
+  charts: jsonb()
+    .$type<Record<string, { y?: [number, number]; smoothing?: number; frequency?: boolean }>>()
+    .notNull(),
+});
 
 /**
  * What the laptop and the online server know of each thing people save, so that both end up with

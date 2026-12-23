@@ -11,18 +11,29 @@ export type Cell = "run" | "time" | "utc" | { canId: number; divisor: number };
 /** A row `stepMs` apart, or one per sample of the signal `canId`. */
 export type Rows = { stepMs: number } | { canId: number };
 
-function csvField(text: string) {
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+/** The decimal mark of the computer that opens the file. With a comma, its Excel parts fields with ";". */
+export type Decimal = "." | ",";
+
+function csvOf(decimal: Decimal) {
+  const separator = decimal === "," ? ";" : ",";
+  const field = (text: string) =>
+    text.includes(separator) || /["\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return {
+    separator,
+    field,
+    number: (text: string) => (decimal === "," ? text.replace(".", ",") : text),
+    line: (fields: string[]) => `${fields.map(field).join(separator)}\r\n`,
+  };
 }
 
-export function csvLine(fields: string[]) {
-  return `${fields.map(csvField).join(",")}\r\n`;
+export function csvLine(fields: string[], decimal: Decimal) {
+  return csvOf(decimal).line(fields);
 }
 
 /** Seconds from the start of the run, and the time of day when the run has GPS time. */
-function times(run: ExportRun) {
+function times(run: ExportRun, number: (text: string) => string) {
   return {
-    time: (ms: number) => ((ms - run.startMs) / 1000).toFixed(3),
+    time: (ms: number) => number(((ms - run.startMs) / 1000).toFixed(3)),
     utc: run.gpsTime ? (ms: number) => new Date(ms).toISOString() : () => "",
   };
 }
@@ -30,19 +41,20 @@ function times(run: ExportRun) {
 type Span = { fromMs: number; toMs: number };
 
 /** Writes the row at a time: a signal's cell holds its last value up to `HOLD_MS`. */
-function rowWriter(run: ExportRun, cells: Cell[], latest: Map<number, Sample>) {
-  const { time, utc } = times(run);
-  const name = csvField(run.name);
+function rowWriter(run: ExportRun, cells: Cell[], latest: Map<number, Sample>, decimal: Decimal) {
+  const { separator, field, number } = csvOf(decimal);
+  const { time, utc } = times(run, number);
+  const name = field(run.name);
   const write = cells.map((cell) => {
     if (cell === "run") return () => name;
     if (cell === "time") return time;
     if (cell === "utc") return utc;
     return (ms: number) => {
       const sample = latest.get(cell.canId);
-      return sample && ms - sample[0] <= HOLD_MS ? String(sample[2] / cell.divisor) : "";
+      return sample && ms - sample[0] <= HOLD_MS ? number(String(sample[2] / cell.divisor)) : "";
     };
   });
-  return (ms: number) => `${write.map((cell) => cell(ms)).join(",")}\r\n`;
+  return (ms: number) => `${write.map((cell) => cell(ms)).join(separator)}\r\n`;
 }
 
 /**
@@ -82,9 +94,10 @@ export async function* wideRows(
   cells: Cell[],
   rows: Rows,
   span: Span,
+  decimal: Decimal,
 ): AsyncGenerator<string> {
   const latest = new Map<number, Sample>();
-  const row = rowWriter(run, cells, latest);
+  const row = rowWriter(run, cells, latest, decimal);
   const before = "stepMs" in rows ? gridTimes(rows.stepMs, span) : () => [];
   let pending: number | null = null;
   /** `latest` moves on only once the row of the time given is written. */
@@ -122,21 +135,24 @@ export async function* longRows(
   run: ExportRun,
   signals: Map<number, SignalInfo>,
   withRun: boolean,
+  decimal: Decimal,
 ): AsyncGenerator<string> {
-  const { time, utc } = times(run);
-  const start = withRun ? `${csvField(run.name)},` : "";
+  const { separator, field, number, line } = csvOf(decimal);
+  const { time, utc } = times(run, number);
+  const start = withRun ? `${field(run.name)}${separator}` : "";
   const parts = new Map(
-    [...signals].map(([canId, { name, node, units, divisor }]) => [
-      canId,
-      { middle: `,${csvField(name)},${csvField(node)},`, end: `,${csvField(units)}\r\n`, divisor },
-    ]),
+    [...signals].map(([canId, { name, node, units, divisor }]) => {
+      const middle = `${separator}${field(name)}${separator}${field(node)}${separator}`;
+      return [canId, { middle, end: `${separator}${line([units])}`, divisor }];
+    }),
   );
   for await (const batch of batches) {
     let text = "";
     for (const [ms, canId, value] of batch) {
       const part = parts.get(canId);
-      if (part)
-        text += `${start}${time(ms)},${utc(ms)}${part.middle}${value / part.divisor}${part.end}`;
+      if (!part) continue;
+      const shown = number(String(value / part.divisor));
+      text += `${start}${time(ms)}${separator}${utc(ms)}${part.middle}${shown}${part.end}`;
     }
     if (text) yield text;
   }

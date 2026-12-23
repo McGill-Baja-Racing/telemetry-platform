@@ -20,6 +20,7 @@ import { divisorOf, unitsOf } from "../recordings/units.ts";
 import {
   type Cell,
   csvLine,
+  type Decimal,
   type ExportRun,
   longHeadings,
   longRows,
@@ -65,6 +66,7 @@ const csvQuery = inOrder(
     runs: runIds(100),
     /** A saved format's id, or `all` for every sample of every signal. */
     format: z.union([z.literal("all"), z.coerce.number().int().positive().max(MAX_ID)]),
+    decimal: z.enum([".", ","]).default("."),
     ...span,
   }),
 ).refine(...partOfOneRun);
@@ -88,9 +90,9 @@ function readSamples(id: number, canIds: number[] | null, fromMs: number, toMs: 
 type Run = ExportRun & { id: number; endMs: number };
 type Part = { from: number; to?: number };
 
-async function* allSignalsCsv(runs: Run[], part: Part) {
+async function* allSignalsCsv(runs: Run[], part: Part, decimal: Decimal) {
   const withRun = runs.length > 1;
-  yield csvLine(withRun ? ["run", ...longHeadings] : longHeadings);
+  yield csvLine(withRun ? ["run", ...longHeadings] : longHeadings, decimal);
   const rows = await db.select().from(signals);
   const info = new Map(
     rows.map(({ canId, units, ...row }) => [
@@ -100,7 +102,7 @@ async function* allSignalsCsv(runs: Run[], part: Part) {
   );
   for (const run of runs) {
     const { fromMs, toMs } = msRange(run, part.from, part.to);
-    yield* longRows(readSamples(run.id, null, fromMs, toMs), run, info, withRun);
+    yield* longRows(readSamples(run.id, null, fromMs, toMs), run, info, withRun, decimal);
   }
 }
 
@@ -142,10 +144,10 @@ async function* withCalculated(batches: AsyncIterable<Sample[]> | Sample[][], ou
   }
 }
 
-async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part) {
+async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part, decimal: Decimal) {
   const withRun = runs.length > 1;
   const headings = format.columns.map((column) => column.heading);
-  yield csvLine(withRun ? ["Run", ...headings] : headings);
+  yield csvLine(withRun ? ["Run", ...headings] : headings, decimal);
   const { canIds, plain, calculated } = names;
   const idOf = (signal: string) => {
     const index = calculated.findIndex(({ key }) => key === signal);
@@ -167,13 +169,17 @@ async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part)
       read.length ? readSamples(run.id, read, fromMs, span.toMs) : [],
       calculated.map(({ key }) => outputs.get(key) as Series),
     );
-    yield* wideRows(samples, run, withRun ? ["run", ...cells] : cells, rows, span);
+    yield* wideRows(samples, run, withRun ? ["run", ...cells] : cells, rows, span, decimal);
   }
 }
 
 /** Reads the next chunk only when the download wants it, and stops reading if it is cancelled. */
 function streamOf(chunks: AsyncGenerator<string>) {
   return new ReadableStream<string>({
+    // A byte order mark: without it, Excel reads the file as ANSI and turns "°" into "Â°".
+    start(controller) {
+      controller.enqueue("\uFEFF");
+    },
     async pull(controller) {
       const next = await chunks.next();
       if (next.done) controller.close();
@@ -229,7 +235,7 @@ export const exportRoutes = new Hono()
    * midway aborts the download, rather than leave a file that looks complete.
    */
   .get("/csv", validated("query", csvQuery), async (c) => {
-    const { runs: ids, format: formatId, ...part } = c.req.valid("query");
+    const { runs: ids, format: formatId, decimal, ...part } = c.req.valid("query");
     const found = await db
       .select()
       .from(recordings)
@@ -245,13 +251,13 @@ export const exportRoutes = new Hono()
     let body: AsyncGenerator<string>;
     let name = "All signals";
     if (formatId === "all") {
-      body = allSignalsCsv(runs, part);
+      body = allSignalsCsv(runs, part, decimal);
     } else {
       const [format] = await db.select().from(exportFormats).where(eq(exportFormats.id, formatId));
       if (!format) return c.json(noFormat, 404);
       const names = await resolveNames(signalsOf(format));
       if (names.error) return c.json({ error: names.error }, 400);
-      body = formatCsv(runs, format, names, part);
+      body = formatCsv(runs, format, names, part, decimal);
       name = format.name;
     }
 

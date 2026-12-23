@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { client, useSend } from "../../api.ts";
+import { useDecimal } from "../../composables/useDecimal.ts";
 import { signalLabel } from "../../signals.ts";
 
 const api = client.api.exports;
@@ -19,6 +20,7 @@ export const allSignals = {
   detail: "Every sample of every signal, one per row, as the logger writes it",
 } as const;
 
+/** The export formats that teams have saved, for the CSV dialog. */
 export function useFormats() {
   return useQuery({ queryKey: [formatsKey], queryFn: () => parseResponse(api.formats.$get()) });
 }
@@ -43,9 +45,12 @@ export function useDeleteFormat() {
   );
 }
 
-/** Downloads `runs` as CSV, or a part of a single run from `from` to `to` seconds. */
+/**
+ * Downloads `runs` as CSV, or a part of a single run from `from` to `to` seconds, written for the
+ * spreadsheet of this computer.
+ */
 export function csvPath(query: InferRequestType<typeof api.csv.$get>["query"]) {
-  return api.csv.$path({ query });
+  return api.csv.$path({ query: { decimal: useDecimal().value, ...query } });
 }
 
 /** Such as "100 rows a second", or "a row per Engine speed sample". */
@@ -71,9 +76,11 @@ export function newColumn(signal: string, unit?: string) {
   return { signal, heading };
 }
 
-/** The fields of a CSV line, quotes removed. */
-export function csvFields(line: string) {
-  return [...line.matchAll(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)].map(([, field]) =>
+/** The fields of a CSV line, quotes removed. With a decimal comma, ";" parts them. */
+export function csvFields(line: string, decimal: "." | "," = ".") {
+  const fields =
+    decimal === "," ? /(?:^|;)("(?:[^"]|"")*"|[^;]*)/g : /(?:^|,)("(?:[^"]|"")*"|[^,]*)/g;
+  return [...line.matchAll(fields)].map(([, field]) =>
     field.startsWith('"') ? field.slice(1, -1).replaceAll('""', '"') : field,
   );
 }
@@ -82,7 +89,7 @@ export function csvFields(line: string) {
  * The name the server gives the CSV and its first `count` lines, read from the start of its
  * download, which is then cancelled.
  */
-async function firstLines(path: string, count: number, signal: AbortSignal) {
+async function firstLines(path: string, count: number, decimal: "." | ",", signal: AbortSignal) {
   const response = await fetch(path, { signal });
   if (!response.ok || !response.body) {
     const { error } = await response.json().catch(() => ({}));
@@ -97,14 +104,18 @@ async function firstLines(path: string, count: number, signal: AbortSignal) {
     text += value;
   }
   await reader.cancel();
-  return { file, lines: text.split("\r\n").slice(0, count).filter(Boolean).map(csvFields) };
+  const lines = text.split("\r\n").slice(0, count).filter(Boolean);
+  return { file, lines: lines.map((line) => csvFields(line, decimal)) };
 }
 
 /** The file name, heading and first rows of the CSV at `path`, exactly as it downloads. */
-export function useCsvPreview(path: MaybeRefOrGetter<string | undefined>) {
+export function useCsvPreview(
+  path: MaybeRefOrGetter<string | undefined>,
+  decimal: MaybeRefOrGetter<"." | ",">,
+) {
   return useQuery({
     queryKey: [previewKey, path],
-    queryFn: ({ signal }) => firstLines(toValue(path) as string, 13, signal),
+    queryFn: ({ signal }) => firstLines(toValue(path) as string, 13, toValue(decimal), signal),
     enabled: computed(() => toValue(path) !== undefined),
     placeholderData: keepPreviousData,
     staleTime: Number.POSITIVE_INFINITY,

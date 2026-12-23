@@ -3,11 +3,12 @@ import { Download, GitCompare, Search, Upload, X } from "@lucide/vue";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, ref, useTemplateRef } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import { logTitle } from "../../components/live/logName.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
 import RunPreview from "../../components/run/RunPreview.vue";
-import { durationOf, formatStarted, PARKED_SPEED } from "../../components/run/run.ts";
+import { durationOf, formatStarted, PARKED_SPEED, RUN_SEARCH, runDay, runLabel } from "../../components/run/run.ts";
 import type { Column, DayRange, Sort } from "../../components/ui/types.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiCheckbox from "../../components/ui/UiCheckbox.vue";
@@ -18,8 +19,10 @@ import UiPage from "../../components/ui/UiPage.vue";
 import UiTable from "../../components/ui/UiTable.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
 import UiValue from "../../components/ui/UiValue.vue";
+import { useCars } from "../../composables/useCars.ts";
 import { useQueryParam } from "../../composables/useQueryParam.ts";
-import { formatClock, formatDays, formatValue, isDay, localDay, testDay } from "../../format.ts";
+import { formatClock, formatDays, formatValue, isDay, localDay, timeFormat } from "../../format.ts";
+import { matches } from "../../search.ts";
 
 const { data: recordings, error, refetch } = useRecordings();
 
@@ -41,9 +44,11 @@ const days = computed({
 });
 const sort = ref<Sort>({ key: "started", descending: true });
 
+const { shown: car, picked: pickedCar, isNarrowed, isShown } = useCars();
+
 /** Newest first, as the API lists them. Without GPS time, a run counts from 1970 and has no day. */
 const all = computed(() =>
-  (recordings.value ?? []).map((run) => ({
+  (recordings.value ?? []).filter(isShown).map((run) => ({
     ...run,
     started: Date.parse(run.startedAt),
     duration: durationOf(run),
@@ -59,20 +64,26 @@ const unnamed = (run: Run) => /^log_[\d_-]+\.bin$/.test(run.name);
 const runDays = computed(() => [...new Set(all.value.flatMap((run) => run.day ?? []))].sort());
 
 const runs = computed(() => {
-  const text = search.value.trim().toLowerCase();
   const range = days.value;
   const inRange = (day?: string) => day !== undefined && range !== null && range[0] <= day && day <= range[1];
-  return all.value.filter((run) => run.name.toLowerCase().includes(text) && (!range || inRange(run.day)));
+  return all.value.filter((run) => {
+    const text = [run.name, runLabel(run), runDay(run), run.driver].join(" ");
+    return matches(text, search.value) && (!range || inRange(run.day));
+  });
 });
 
 /** By date, runs are grouped by test day; those without GPS time go last. */
 const byDay = computed(() => sort.value.key === "started");
-const dayName = (run: Run) => (run.day ? testDay(run.startedAt) : "No GPS time");
-const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+
+/** The day is in the heading of its group. */
+function startedText(run: Run) {
+  if (!byDay.value) return formatStarted(run);
+  return run.gpsTime ? timeFormat.format(run.started) : "";
+}
 
 /** The days closed in the list, kept on this computer. */
 const collapsed = useLocalStorage<string[]>("runs-collapsed-days", []);
-const dayNames = computed(() => [...new Set(runs.value.map(dayName))]);
+const dayNames = computed(() => [...new Set(runs.value.map(runDay))]);
 const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.value.includes(name)));
 
 const columns: Column[] = [
@@ -88,13 +99,18 @@ const hasPreview = useMediaQuery("(min-width: 80rem)");
 const picked = ref<number>();
 /** The preview follows the list: it never shows a run of a closed day. */
 const listed = computed(() =>
-  byDay.value ? runs.value.filter((run) => !collapsed.value.includes(dayName(run))) : runs.value,
+  byDay.value ? runs.value.filter((run) => !collapsed.value.includes(runDay(run))) : runs.value,
 );
 const previewed = computed(() => listed.value.find((run) => run.id === picked.value) ?? listed.value[0]);
 
 function pick(run: Run) {
   if (hasPreview.value) picked.value = run.id;
   else router.push(`/runs/${run.id}`);
+}
+
+function open(event: Event) {
+  const onRow = (event.target as HTMLElement).closest("tr[aria-current]");
+  if (onRow && previewed.value) router.push(`/runs/${previewed.value.id}`);
 }
 
 /** Up and down move from run to run, past closed days, and the preview follows. */
@@ -148,7 +164,7 @@ function importFiles(input: HTMLInputElement) {
       </template>
 
       <div class="flex flex-wrap items-center gap-2.5">
-        <UiTextField v-model="search" type="search" label="Search runs" placeholder="Name or file" class="w-full sm:w-65">
+        <UiTextField v-model="search" type="search" label="Search runs" :placeholder="RUN_SEARCH" class="w-full sm:w-65">
           <Search />
         </UiTextField>
         <UiDateRange v-model="days" label="Date" :marked="runDays" />
@@ -166,9 +182,12 @@ function importFiles(input: HTMLInputElement) {
       <UiLoading v-if="error || !recordings" what="the runs" :error @retry="refetch()" />
       <p v-else-if="recordings.length === 0" class="text-faint">No runs yet</p>
       <p v-else-if="runs.length === 0" class="text-faint">
-        {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}.
-        <button type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: {} })">
+        {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}.
+        <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: {} })">
           {{ days ? "Clear the filters" : "Clear the search" }}
+        </button>
+        <button v-if="isNarrowed" type="button" class="ml-3 cursor-pointer text-fg hover:underline" @click="pickedCar = 'all'">
+          Show all cars
         </button>
       </p>
 
@@ -180,30 +199,35 @@ function importFiles(input: HTMLInputElement) {
           :columns
           :rows="runs"
           :row-key="(row) => row.id"
-          :group="byDay ? dayName : undefined"
+          :group="byDay ? runDay : undefined"
           :active="(row) => hasPreview && row.id === previewed?.id"
           @pick="pick"
           @keydown="step"
+          @dblclick="open"
         >
           <template #cell-select="{ row }">
             <UiCheckbox
               :model-value="selected.includes(row.id)"
-              :label="`Select ${row.name}`"
+              :label="`Select ${logTitle(row.name)}`"
               @update:model-value="select(row.id, $event)"
               @click.stop
             />
           </template>
           <template #cell-name="{ row }">
             <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" :class="{ 'text-muted': unnamed(row) }" @focus="picked = row.id">
-              {{ row.name }}
+              {{ logTitle(row.name) }}
             </RouterLink>
+            <span class="block text-sm text-faint sm:hidden">
+              {{ [startedText(row), row.driver].filter(Boolean).join(", ") }}
+            </span>
+            <span v-if="row.driver" class="ml-2.5 text-sm text-faint max-sm:hidden">{{ row.driver }}</span>
           </template>
           <template #cell-topSpeed="{ row }">
             <UiValue v-if="row.topSpeed" :value="formatValue(row.topSpeed, 0)" unit="km/h" />
             <span v-else class="text-faint">–</span>
           </template>
           <template #cell-started="{ row }">
-            {{ byDay ? (row.gpsTime ? time.format(row.started) : "") : formatStarted(row) }}
+            {{ startedText(row) }}
           </template>
           <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
         </UiTable>

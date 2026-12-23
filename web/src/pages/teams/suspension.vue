@@ -39,25 +39,43 @@ const figuresOf = ({ shocks }: Suspension) =>
     unit: "mm",
   }));
 
+type Run = Suspension["runs"][number];
 const byRun = computed(() =>
-  (day.data?.shocks ?? []).map(
-    ({ shock }, i): TeamColumn<Suspension["runs"][number]> => ({
+  (day.data?.shocks ?? []).map(({ shock }, i): TeamColumn<Run> => {
+    const label = signalLabel(shock);
+    const part = (what: "usual" | "low" | "high", name: string) => ({
+      label: `${label} ${name} (mm)`,
+      digits: 0,
+      value: (row: Run) => row.shocks[i]?.[what],
+    });
+    return {
       key: shock,
-      label: `${signalLabel(shock)} (mm)`,
+      label: `${label} (mm)`,
       text: ({ shocks: { [i]: read } }) =>
         read ? `${formatValue(read.usual, 0)} (${rangeOf(read)})` : "–",
-    }),
-  ),
+      parts: [part("usual", "usual"), part("low", "lowest"), part("high", "highest")],
+    };
+  }),
 );
-const moves: TeamColumn<Suspension["moves"][number]>[] = [
-  { key: "shock", label: "Shock", align: "left", text: (row) => signalLabel(row.shock) },
-  { key: "range", label: "Between (mm)", text: rangeOf },
+type Move = Suspension["moves"][number];
+const moves: TeamColumn<Move>[] = [
+  { key: "shock", label: "Shock", align: "left", value: (row) => signalLabel(row.shock) },
+  {
+    key: "range",
+    label: "Between (mm)",
+    text: rangeOf,
+    parts: [
+      { label: "Lowest (mm)", digits: 0, value: (row) => row.low },
+      { label: "Highest (mm)", digits: 0, value: (row) => row.high },
+    ],
+  },
 ];
 const hits = (["x", "y", "z"] as const).map(
   (axis): TeamColumn<Suspension["hits"][number]> => ({
     key: axis,
     label: `${axis.toUpperCase()} (g)`,
-    text: (row) => formatValue(row[axis], 2),
+    digits: 2,
+    value: (row) => row[axis],
   }),
 );
 

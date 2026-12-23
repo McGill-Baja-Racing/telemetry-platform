@@ -1,10 +1,13 @@
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
+  cars,
   exportFormats,
   formulas,
   notes,
   recordings,
+  signalNames,
   skippedLaps,
+  teamViews,
   trackLines,
 } from "../db/schema.ts";
 import { formulaKey } from "../formulas/calculate.ts";
@@ -32,9 +35,20 @@ function signalRef(name: string, to: Translate) {
   return name.replace(/^calc_(.+)$/, (_, id) => formulaKey(to("formulas", id)));
 }
 
+/** The signals of a view: one whose formula is deleted leaves it, rather than hold the view back. */
+function viewSignals(names: string[], to: Translate) {
+  return names.flatMap((name) => {
+    try {
+      return signalRef(name, to);
+    } catch {
+      return [];
+    }
+  });
+}
+
 /**
  * What the laptop and the online server exchange. One more takes an entry here, after the kinds its
- * rows refer to, and a trigger as in migration 0011.
+ * rows refer to, and a trigger as in migration 0012.
  */
 export const kinds: Record<string, Kind> = {
   formulas: {
@@ -66,5 +80,11 @@ export const kinds: Record<string, Kind> = {
   skipped_laps: {
     table: skippedLaps,
     refs: ({ recordingId, ...row }, to) => ({ ...row, recordingId: to("recordings", recordingId) }),
+  },
+  cars: { table: cars },
+  signal_names: { table: signalNames },
+  team_views: {
+    table: teamViews,
+    refs: ({ signals, ...row }, to) => ({ ...row, signals: viewSignals(signals, to) }),
   },
 };

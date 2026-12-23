@@ -14,6 +14,7 @@ import {
   useCsvPreview,
   useFormats,
 } from "../components/export/formats.ts";
+import { logTitle } from "../components/live/logName.ts";
 import {
   listParam,
   rangeParam,
@@ -31,7 +32,8 @@ import UiRadioList from "../components/ui/UiRadioList.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
 import UiTable from "../components/ui/UiTable.vue";
-import { localDay, momentFormat } from "../format.ts";
+import { useDecimal } from "../composables/useDecimal.ts";
+import { formatValue, localDay, momentFormat } from "../format.ts";
 import { signalLabel } from "../signals.ts";
 
 /** `?runs=20,21`, or one run and the part of it shown on its page: `?runs=20&from=512&to=601`. */
@@ -80,7 +82,7 @@ const names = new Intl.ListFormat(undefined, { type: "conjunction" });
 /** A few runs by name, more by how many and when, such as "14 runs, Sep 25, 2026, 12:36 – 8:54 PM". */
 const runsText = computed(() => {
   const list = runs.value;
-  if (list.length <= 3) return names.format(list.map((each) => each.name));
+  if (list.length <= 3) return names.format(list.map((each) => logTitle(each.name)));
   const [first, last] = [list[0], list[list.length - 1]];
   if (!list.every((each) => each.gpsTime)) return `${list.length} runs`;
   return `${list.length} runs, ${momentFormat.formatRange(Date.parse(first.startedAt), Date.parse(last.endedAt))}`;
@@ -107,18 +109,38 @@ const options = computed(() => [
   })),
 ]);
 
+const decimal = useDecimal();
+const decimals = [
+  { label: "1.5", value: "." as const },
+  { label: "1,5", value: "," as const },
+];
 const href = computed(() => {
   const list = runs.value.map((each) => each.id).join(",");
   return list ? csvPath({ runs: list, format: picked.value, ...span.value }) : undefined;
 });
 
+/** The most rows a sheet of Excel holds under its heading. */
+const EXCEL_ROWS = 1_048_575;
+/** About how many rows the file has, when they can be known before reading it. */
+const rowCount = computed(() => {
+  const rows = format.value?.rows;
+  if (rows && !("hz" in rows)) return 0;
+  const { from, to } = span.value;
+  return runs.value.reduce((sum, run) => {
+    const whole = (Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000;
+    const seconds = from === undefined ? whole : Number(to) - Number(from);
+    return sum + (rows ? seconds * rows.hz : run.sampleCount * (seconds / whole || 1));
+  }, 0);
+});
+
 /** The CSV's heading and first rows, as cells keyed by their column's position. */
-const preview = useCsvPreview(href);
+const preview = useCsvPreview(href, decimal);
 const previewColumns = computed(() => {
   const [heading = [], ...rows] = preview.data.value?.lines ?? [];
   return heading.map((label, index): Column => {
     const cells = rows.map((row) => row[index]).filter(Boolean);
-    const numbers = cells.length > 0 && cells.every((cell) => Number.isFinite(Number(cell)));
+    const numbers =
+      cells.length > 0 && cells.every((cell) => Number.isFinite(Number(cell?.replace(",", "."))));
     return { key: String(index), label, align: numbers ? "right" : "left" };
   });
 });
@@ -164,7 +186,7 @@ const parents = computed(() => {
   const list = { label: "Runs", to: "/runs" };
   if (!one) return [list];
   const { from, to } = route.query;
-  return [list, { label: one.name, to: { path: `/runs/${one.id}`, query: { from, to } } }];
+  return [list, { label: logTitle(one.name), to: { path: `/runs/${one.id}`, query: { from, to } } }];
 });
 </script>
 
@@ -205,6 +227,10 @@ const parents = computed(() => {
           >
             <UiRadioList v-model="picked" label="Format" :options="shown" />
           </TeamFold>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted">Decimals</span>
+            <UiSegmented v-model="decimal" label="Decimals" :options="decimals" />
+          </div>
         </UiSection>
       </div>
 
@@ -224,6 +250,10 @@ const parents = computed(() => {
           <p v-if="preview.error.value" class="py-4 text-crit">{{ preview.error.value.message }}</p>
           <p v-else-if="!previewRows" class="py-4 text-faint">Reading the first rows…</p>
           <div v-else :class="{ 'opacity-50': preview.isPlaceholderData.value }">
+            <p v-if="rowCount > EXCEL_ROWS" class="py-4 text-crit">
+              About {{ formatValue(rowCount / 1e6, 1) }} million rows: Excel stops at about 1 million. Pick a
+              format with fewer rows a second
+            </p>
             <UiTable class="font-mono text-xs" :columns="previewColumns" :rows="previewRows" :row-key="(row) => row.line" />
             <p v-if="previewRows.length === 0" class="border-t border-line py-4 text-faint">{{ noRows }}</p>
           </div>

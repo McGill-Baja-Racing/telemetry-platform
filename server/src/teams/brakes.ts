@@ -89,6 +89,8 @@ function balanceOf(brakings: Braking[]) {
   const third = Math.floor(ratios.length / 3);
   const enough = third >= FEWEST_TO_COMPARE;
   return {
+    /** Whether enough brakings tell the ratio to set it against another day's. */
+    comparable: ratios.length >= FEWEST_TO_COMPARE,
     ratio: quantile(ratios, 0.5),
     ratioAtStart: enough ? quantile(ratios.slice(0, third), 0.5) : null,
     ratioAtEnd: enough ? quantile(ratios.slice(-third), 0.5) : null,
@@ -99,9 +101,11 @@ const force = ({ front, rear }: Braking) => (front ?? 0) + (rear ?? 0);
 
 export function brakesOf(seconds: Second[]) {
   const brakings = brakingsOf(seconds);
+  const { ratio, comparable } = balanceOf(brakings);
   return {
     count: brakings.length,
-    ratio: balanceOf(brakings).ratio,
+    ratio,
+    comparable,
     highestFront: largest(brakings, 1, ({ front }) => front ?? 0).at(0),
     highestRear: largest(brakings, 1, ({ rear }) => rear ?? 0).at(0),
     hardest: largest(brakings, 10, force),

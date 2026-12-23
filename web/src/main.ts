@@ -6,13 +6,16 @@ import { createRouter, createWebHistory } from "vue-router";
 import { handleHotUpdate, routes } from "vue-router/auto-routes";
 import App from "./App.vue";
 import { loadSession } from "./composables/useSession.ts";
+import { keepPlace, scrollBehavior } from "./pageScroll.ts";
 import "./style.css";
 
 // Runs is the first page until Home exists.
 const router = createRouter({
   history: createWebHistory(),
   routes: [{ path: "/", redirect: "/runs" }, ...routes],
+  scrollBehavior,
 });
+router.beforeEach((_to, from) => keepPlace(from));
 if (import.meta.hot) handleHotUpdate(router);
 if (import.meta.env.DEV) import("./overflow.ts");
 

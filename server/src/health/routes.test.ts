@@ -28,6 +28,7 @@ beforeAll(async () => {
   `;
   // A log stores the payload as a signed int32.
   const frames = [
+    { s: -8, canId: 0xe0, word: FRAMES.sensorRead },
     { s: 1, canId: 0xd0, word: FRAMES.statusOk },
     { s: 2, canId: 0xd0, word: FRAMES.statusOk },
     { s: 3, canId: 0xe0, word: FRAMES.dropped },
@@ -57,20 +58,18 @@ test("a run's problems come from its frames, grouped by the database", async () 
   expect(report.nodes).toMatchObject([{ node: "master", state: "warning" }]);
   expect(report.problems).toMatchObject([
     { title: "Readings lost", count: 1022, atLeast: true, from: 3, to: 4 },
+    { title: "Sensor reads failed before the run", count: 7, from: null },
     { title: "Restarted before the run", count: 4, from: null },
   ]);
 });
 
-test("the latest runs say what failed in each", async () => {
-  const runs = await parseResponse(run.$get());
+test("a run with readable health is listed, with how long its nodes have been so", async () => {
   // Other tests import runs at the same time.
-  expect(runs.find((each) => each.id === recordingId)).toMatchObject({
-    firmware: "current",
-    problems: [
-      { title: "Readings lost", nodes: ["master"] },
-      { title: "Restarted before the run" },
-    ],
-  });
+  expect((await parseResponse(run.$get())).map(({ id }) => id)).toContain(recordingId);
+  const param = { id: String(recordingId) };
+  expect(await parseResponse(run[":id"].streaks.$get({ param }))).toEqual([
+    { node: "master", runs: expect.any(Number) },
+  ]);
 });
 
 test("an unknown run is a 404", async () => {

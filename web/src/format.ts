@@ -45,6 +45,14 @@ export function isDay(value: unknown): value is string {
 }
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const shortFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** A day in as few words as it takes, such as "Nov 8", or "Nov 8, 2025" for another year. */
+export function shortDay(day: string) {
+  const date = new Date(`${day}T00:00`);
+  const thisYear = date.getFullYear() === new Date().getFullYear();
+  return (thisYear ? shortFormat : dayFormat).format(date);
+}
 
 /** A moment, or a range of them with `formatRange`, such as "Nov 8, 2026, 2:31 PM". */
 export const momentFormat = new Intl.DateTimeFormat(undefined, {
