@@ -2,9 +2,38 @@
 
 Car telemetry, live in the pits and stored in the cloud: a Vue + Tailwind frontend and a Hono API in TypeScript, on PostgreSQL with TimescaleDB.
 
+## The club's laptop
+
+At the track, the app runs on the laptop in Docker and starts with it. Nothing here needs to be typed every day.
+
+**Install, once.** The laptop needs Docker ([Docker Desktop](https://www.docker.com/products/docker-desktop/), or OrbStack) and Git.
+
+1. In Docker's settings, turn on **Start Docker Desktop when you sign in** (OrbStack: **Start at login**).
+2. If the laptop already has this folder with the club's runs, keep it. If not, open Terminal and type `git clone https://github.com/McGill-Baja-Racing/telemetry-platform.git`.
+3. Open the folder, then `laptop`, and double-click **`Start.command`**. The first time takes a few minutes and needs internet. The app then opens at <http://localhost>.
+
+Do not rename the folder: Docker keeps the runs under its name, and a renamed one starts empty. Phones on the same Wi-Fi as the laptop open `http://<the laptop's name>.local`.
+
+**Start.** It starts by itself once you sign in after a reboot. If the app does not answer, double-click `Start.command`.
+
+**Update.** On a Wi-Fi with internet, double-click **`Update.command`**. It saves the data, gets the new version and updates the database. If it fails, the version you had keeps working and the data is as before.
+
+**Back up.** The data is saved by itself every day into `deploy/backups`, and two weeks are kept. The bar at the bottom of the app says when that stops working, or when the disk is nearly full. These copies are on the laptop only: now and then, copy the newest file to a USB stick or the club's Drive.
+
+**Restore.** Double-click **`Restore.command`** and type the number of a backup. The data as it is now is saved first, so a wrong pick is undone the same way. A restore that fails changes nothing.
+
+**When it does not start**, read the last lines of the window.
+
+- "Docker did not start": open Docker, wait until it says it is running, then double-click `Start.command` again.
+- "port is already allocated": something else uses the app's address. In Terminal, in the folder, type `echo APP_PORT=8080 > .env`, then start again: the app is at <http://localhost:8080>.
+- The app is there but never finds the car: join the car's Wi-Fi, and on a Mac allow Docker or OrbStack in System Settings, Privacy & Security, Local Network.
+- Anything else: copy all the text of the window and send it to a developer, or to Claude.
+
+These files are for the laptop at the track. On a computer where you develop, use `pnpm dev`: `Start.command` updates the database and replaces its container.
+
 ## Setup
 
-You need Node 26 (`fnm install` reads `.node-version`), pnpm and Docker (OrbStack or Docker Desktop).
+For developing the app. You need Node 26 (`fnm install` reads `.node-version`), pnpm and Docker (OrbStack or Docker Desktop).
 
 ```bash
 pnpm install
@@ -18,7 +47,7 @@ Install the editor extensions VS Code suggests (Vue, Biome, Tailwind CSS): files
 
 ## Collecting logs from the car
 
-Join the car's Wi-Fi (`BajaDAQ`) and run `pnpm dev`. The server asks the master board for its logs every 10 seconds, downloads each new one once, and imports it into the database. The app lists the imported recordings and shows the download in progress.
+Join the car's Wi-Fi (`BajaDAQ`) with the app running, on the laptop or with `pnpm dev`. The server asks the master board for its logs every 10 seconds, downloads each new one once, and imports it into the database. The app lists the imported recordings and shows the download in progress.
 
 - Only completed logs are collected: the one being recorded shows up after Stop.
 - Each hour of running is about 80 MB to download: the `.bin` log and its `.utc` GPS time companion. The master's firmware must serve `.utc` files (`format=utc`).
@@ -29,7 +58,7 @@ Join the car's Wi-Fi (`BajaDAQ`) and run `pnpm dev`. The server asks the master 
 
 ## Sending runs online
 
-Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
+Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop, then start the app again. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
 
 - After a cut, the run that was being sent starts over, and the ones already sent do not. A run that is already online is recognized by its content.
 - A run goes online with the name it has on the laptop at that moment. Rename it online after that.
@@ -93,6 +122,7 @@ server/src/live/        the car right now: its state, its samples as they come, 
 server/src/health/      the health frames of a run: how each node did, and what failed
 server/src/notes/       notes on a run or one of its moments, and their replies
 server/src/teams/       what each team reads in the runs of a day
+server/src/upkeep/      what the car bar says when the backups stop or the disk fills up
 web/src/main.ts         starts the frontend
 web/src/pages/          one file per page; the routes are generated from the file names
 web/src/navigation.ts   the sidebar; an entry appears once its page exists
@@ -100,7 +130,8 @@ web/src/style.css       the design's colours, type sizes, radii and shadows
 web/src/overflow.ts     in development, outlines whatever spills out of its parent
 web/src/components/     the building blocks (ui/), the chart (chart/), the sidebar and car bar (shell/)
 web/src/api.ts          typed client for the API
-deploy/                 the online server: its containers, backups and restore
+laptop/                 the club's laptop: start, update and restore
+deploy/                 the online server, and what the laptop shares with it: the image, backups and restore
 .claude/rules/          the code standard (reuse, comments) that Claude Code reads
 ```
 

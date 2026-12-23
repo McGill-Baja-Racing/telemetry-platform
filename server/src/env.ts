@@ -15,5 +15,7 @@ export const env = z
     APP_PASSWORD: z.string().min(16).optional(),
     CLOUD_URL: z.url().optional(),
     CLOUD_PASSWORD: z.string().default(""),
+    /** Where the daily backups go. Without it, as in development, nothing is said about them. */
+    BACKUP_DIR: z.string().optional(),
   })
   .parse(given);
