@@ -1,0 +1,24 @@
+# The club's laptop: the root compose.yaml plus the app and its daily backups. laptop.sh runs the two
+# files together, so the paths here start at the root of the repository.
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+
+  app:
+    extends:
+      file: deploy/base.yaml
+      service: app
+    # laptop.sh builds `next`, and names it `latest` only once its migrations have passed.
+    image: ${COMPOSE_PROJECT_NAME}-app:${APP_TAG:-latest}
+    env_file: server/.env
+    # Every device on the laptop's network reaches it, as phones in the pits do.
+    ports:
+      - "${APP_PORT:-80}:3000"
+    volumes:
+      - ./server/outbox:/app/server/outbox
+
+  backup:
+    extends:
+      file: deploy/base.yaml
+      service: backup

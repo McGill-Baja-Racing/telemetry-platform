@@ -10,26 +10,11 @@ services:
     restart: unless-stopped
 
   app:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    init: true
+    extends:
+      file: base.yaml
+      service: app
     environment:
-      DATABASE_URL: postgres://baja:baja@db:5432/telemetry
       APP_PASSWORD: ${APP_PASSWORD:?set it in deploy/.env}
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test:
-        [
-          CMD,
-          node,
-          -e,
-          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1))",
-        ]
-      interval: 5s
-    restart: unless-stopped
 
   # Gets and renews the certificate of the domain, and sends HTTP to HTTPS.
   https:
@@ -48,27 +33,10 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Runs backup.sh when it starts, then every day. A failure stops it, and it starts again.
   backup:
     extends:
-      file: ../compose.yaml
-      service: db
-    command: sh -c "while sh /backup.sh; do sleep 86400; done"
-    environment:
-      PGHOST: db
-      PGUSER: baja
-      PGPASSWORD: baja
-      PGDATABASE: telemetry
-    ports: !reset []
-    volumes: !override
-      - ./backup.sh:/backup.sh:ro
-      - ./backups:/backups
-    healthcheck:
-      test: find /backups -name '*.dump' -mtime -2 | grep -q .
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
+      file: base.yaml
+      service: backup
 
 volumes:
   db:

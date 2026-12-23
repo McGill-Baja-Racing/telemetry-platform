@@ -10,6 +10,7 @@ import { logTitle } from "../live/logName.ts";
 import RenameLog from "../live/RenameLog.vue";
 import StartRecording from "../live/StartRecording.vue";
 import UiDialog from "../ui/UiDialog.vue";
+import UiStatus from "../ui/UiStatus.vue";
 import CarBarFull from "./CarBarFull.vue";
 import CarBarSmall from "./CarBarSmall.vue";
 import { useCar, useStop } from "./car.ts";
@@ -81,6 +82,10 @@ const shared = computed(() => ({ number: shownCar.number, state: state.value, de
 </script>
 
 <template>
+  <!-- Something wrong with this computer: its backups or its disk. -->
+  <p v-if="collector?.alert" class="px-4.5 py-1.5 text-sm">
+    <UiStatus tone="warn">{{ collector.alert }}</UiStatus>
+  </p>
   <CarBarSmall class="pt-2 lg:hidden" v-bind="shared" to="/live" />
   <CarBarFull
     class="max-lg:hidden"

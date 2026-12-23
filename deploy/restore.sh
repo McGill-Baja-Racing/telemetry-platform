@@ -21,3 +21,6 @@ in_db dropdb -U baja --if-exists --force telemetry_replaced
 # In one transaction: both databases change names, or neither.
 query postgres -c "alter database telemetry rename to telemetry_replaced;
   alter database telemetry_restored rename to telemetry"
+# The rename stops TimescaleDB's scheduler, which compresses old days, and nothing starts it again
+# before the database server restarts.
+query telemetry -c "select _timescaledb_functions.start_background_workers()"
