@@ -3,8 +3,16 @@ import type { Lap, Samples } from "../run/run.ts";
 
 export type Axis = "distance" | "time";
 
-/** A lap, the samples loaded for it, and its run's GPS track in seconds and metres. */
-export type LapData = { lap: Lap; samples: Samples; track: { time: number[]; distance: number[] } };
+/**
+ * A lap, the samples loaded for it, and its run's GPS track in seconds and metres. A `whole` run
+ * stands for a lap without a start line: from when the car moves to the end of the run.
+ */
+export type LapData = {
+  lap: Lap;
+  samples: Samples;
+  track: { time: number[]; distance: number[] };
+  whole?: boolean;
+};
 
 type Values = Record<string, (number | null)[]>;
 
@@ -12,8 +20,11 @@ type Values = Record<string, (number | null)[]>;
 export type Aligned = {
   x: number[];
   values: [Values, Values];
-  /** Seconds the first lap is behind the second there, negative when it is ahead. */
-  delta: (number | null)[];
+  /**
+   * Seconds the first lap is behind the second there, negative when it is ahead. None for whole
+   * runs, which start at no common place.
+   */
+  delta?: (number | null)[];
 };
 
 /** `ys` at `x` on the line through the points of the sorted `xs`, flat past either end. */
@@ -65,15 +76,16 @@ function resample(positions: number[], values: (number | null)[], cells: number,
   });
 }
 
-/** Where the axis ends: the first lap's length, or the longer lap's time. */
+/** Where the axis ends: the first lap's length, or the longer one's time, or whole run. */
 export function axisEnd(axis: Axis, [first, second]: [LapData, LapData]) {
-  if (axis === "distance") return first.lap.distance;
-  return Math.max(first.lap.end - first.lap.start, second.lap.end - second.lap.start);
+  if (axis === "time")
+    return Math.max(first.lap.end - first.lap.start, second.lap.end - second.lap.start);
+  return first.whole ? Math.max(first.lap.distance, second.lap.distance) : first.lap.distance;
 }
 
 /**
  * Puts two laps on one axis of about `points` positions across `range`, all of it by default. By
- * distance, the second lap is stretched to the first one's length.
+ * distance, the second lap is stretched to the first one's length, but not a whole run.
  */
 export function align(
   axis: Axis,
@@ -81,8 +93,8 @@ export function align(
   points: number,
   range: Range = [0, axisEnd(axis, laps)],
 ): Aligned {
-  const length = laps[0].lap.distance;
-  const [a, b] = laps.map((lap) => fixesOf(lap, length));
+  const { whole } = laps[0];
+  const [a, b] = laps.map((side) => fixesOf(side, (whole ? side : laps[0]).lap.distance));
   const durations = laps.map(({ lap }) => lap.end - lap.start);
   const cells = Math.max(Math.floor(points / 2), 1);
   const [start, end] = range;
@@ -105,6 +117,7 @@ export function align(
     );
   });
 
+  if (whole) return { x, values: [first, second] };
   const delta = x.map((at) => {
     if (axis === "distance")
       return interpolate(a.distance, a.time, at) - interpolate(b.distance, b.time, at);

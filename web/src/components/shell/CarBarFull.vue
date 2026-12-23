@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { CircleDot, Flag, Pencil, RefreshCw, Square, Upload } from "@lucide/vue";
+import { ChartLine, CircleDot, Flag, Pencil, RefreshCw, Square, Upload } from "@lucide/vue";
 import { onLetter } from "../../composables/onLetter.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiStatus from "../ui/UiStatus.vue";
 import UiValue from "../ui/UiValue.vue";
 import CarNumber from "./CarNumber.vue";
 import CarStateLabel from "./CarStateLabel.vue";
-import type { CarState, CarValue } from "./car.ts";
+import { type CarState, type CarValue, isMarkable } from "./car.ts";
 
 /**
  * The car's state at the bottom of the screen on a computer. It never blocks: a command shows what
@@ -18,9 +18,11 @@ const {
   number,
   detail,
   values = [],
+  alert,
   warnings = 0,
   onStart,
   onStop,
+  onOpen,
   onRename,
   onMark,
   onCancel,
@@ -33,9 +35,13 @@ const {
   /** The line under the state: the run and its time, or when the car was last seen. */
   detail?: string;
   values?: CarValue[];
+  /** What is going wrong, shown in place of the number of warnings. */
+  alert?: string;
   warnings?: number;
   onStart?: () => void;
   onStop?: () => void;
+  /** Opens the run of the last recording. */
+  onOpen?: () => void;
   /** Renames the last recording. */
   onRename?: () => void;
   onMark?: () => void;
@@ -49,7 +55,7 @@ onLetter("r", () => {
   if (state === "idle") onStart?.();
 });
 onLetter("m", () => {
-  if (state === "recording") onMark?.();
+  if (isMarkable(state)) onMark?.();
 });
 </script>
 
@@ -89,13 +95,14 @@ onLetter("m", () => {
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
       <template v-if="state === 'recording'">
         <UiButton v-if="warnings && onWarnings" variant="quiet" @click="onWarnings">
-          <UiStatus tone="warn" />{{ warnings }} {{ warnings === 1 ? "warning" : "warnings" }}
+          <UiStatus v-if="alert" tone="crit">{{ alert }}</UiStatus>
+          <UiStatus v-else tone="warn">{{ warnings }} {{ warnings === 1 ? "warning" : "warnings" }}</UiStatus>
         </UiButton>
         <UiButton v-if="onStop" @click="onStop"><Square />Stop</UiButton>
-        <UiButton v-if="onMark" variant="live" shortcut="M" @click="onMark"><Flag />Mark moment</UiButton>
       </template>
       <UiButton v-else-if="state === 'starting' && onCancel" @click="onCancel">Cancel</UiButton>
       <template v-else-if="state === 'idle'">
+        <UiButton v-if="onOpen" variant="quiet" @click="onOpen"><ChartLine />Open run</UiButton>
         <UiButton v-if="onRename" variant="quiet" @click="onRename"><Pencil />Rename</UiButton>
         <UiButton v-if="onStart" variant="live" shortcut="R" @click="onStart">
           <CircleDot />Start recording
@@ -108,6 +115,9 @@ onLetter("m", () => {
         <UiButton v-if="onRetry" @click="onRetry"><RefreshCw />Retry now</UiButton>
       </template>
       <UiButton v-else-if="state === 'offline' && onImport" @click="onImport"><Upload />Import a log file</UiButton>
+      <UiButton v-if="onMark && isMarkable(state)" variant="live" shortcut="M" @click="onMark">
+        <Flag />Mark moment
+      </UiButton>
     </div>
   </section>
 </template>

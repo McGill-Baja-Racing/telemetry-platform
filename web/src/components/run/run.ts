@@ -1,6 +1,14 @@
-import { formatClock, formatValue, momentFormat } from "../../format.ts";
+import {
+  formatClock,
+  formatLap,
+  formatValue,
+  momentFormat,
+  testDay,
+  timeFormat,
+} from "../../format.ts";
 import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
 import { indexAt } from "../chart/view.ts";
+import { logTitle } from "../live/logName.ts";
 
 /**
  * Seconds from the start of the run, and metres driven. `splits` is when the car crossed each
@@ -82,6 +90,14 @@ export function isOnTrack({ lat, lon }: Fixes, point: Point) {
   return lat.some((at, i) => Math.hypot(at - point.lat, (lon[i] - point.lon) * shrink) < reach);
 }
 
+/**
+ * The lines of the track that these fixes drove: the first whose start line they pass. `tracks` is
+ * oldest first, so that a line added later does not take over.
+ */
+export function trackOf<T extends { lines: Point[] }>(tracks: T[], fixes: Fixes) {
+  return tracks.find(({ lines }) => isOnTrack(fixes, lines[0]));
+}
+
 /** The index of the lap that `seconds` falls in, or -1. */
 export function lapAt(laps: Lap[], seconds: number) {
   return laps.findIndex((lap) => lap.start <= seconds && seconds < lap.end);
@@ -115,6 +131,17 @@ export function partLabel(laps: Lap[], range: [number, number]) {
   return `${formatClock(range[0], false)} to ${formatClock(range[1], false)}`;
 }
 
+type Times = Pick<Lap, "start" | "end">;
+
+/** How many seconds more a lap took than the lap `other`, between the times as shown. */
+export function lapGap(lap: Times, other: Times) {
+  const [time, least] = [lap, other].map(({ start, end }) =>
+    Math.floor(Math.round((end - start) * 1000) / 100),
+  );
+  return (time - least) / 10;
+}
+
+/** The fastest lap that is not skipped, or undefined when there is none. */
 export function bestLap(laps: Lap[]) {
   return laps
     .filter((lap) => !lap.skipped)
@@ -181,6 +208,14 @@ export function stoppedTime({ time, speed }: Track, { start, end }: Lap) {
   return stopped;
 }
 
+/** In km/h: GPS gives a parked car a speed too, and the slowest real run, a pull, reaches 6. */
+export const PARKED_SPEED = 5;
+
+/** When the car first moved, in seconds from the start of the run; 0 for one that never did. */
+export function movedAt({ time, speed }: Track) {
+  return time[speed.findIndex((value) => value >= PARKED_SPEED)] ?? 0;
+}
+
 /** Slow and fast for this run, in km/h: 5 % of its moving fixes are under one and over the other. */
 export function speedScale({ speed }: Track): [number, number] {
   const moving = speed.filter((value) => value >= STOPPED_SPEED).sort((a, b) => a - b);
@@ -214,7 +249,7 @@ export function speedByPlace({ lat, lon, speed }: Track, from: number, to: numbe
 }
 
 /** A run as the API lists it. Without GPS time, it is dated from when the master powered on. */
-type Recording = { startedAt: string; endedAt: string; gpsTime: boolean };
+type Recording = { startedAt: string; endedAt: string; gpsTime: boolean; driver?: string | null };
 
 /** Seconds. */
 export function durationOf(run: { startedAt: string; endedAt: string }) {
@@ -225,9 +260,30 @@ export function formatStarted(run: Recording) {
   return run.gpsTime ? momentFormat.format(Date.parse(run.startedAt)) : "No GPS time";
 }
 
-/** A run in a list to pick from, such as "log_0584.bin, Nov 8, 2026, 2:31 PM". */
+/** The test day of a run, which heads it in a list. */
+export function runDay(run: Pick<Recording, "startedAt" | "gpsTime">) {
+  return run.gpsTime ? testDay(run.startedAt) : "No GPS time";
+}
+
+/** A run on its own, such as "log_0584, Nov 8, 2026, 2:31 PM". */
 export function runLabel(run: Recording & { name: string }) {
-  return `${run.name}, ${formatStarted(run)}`;
+  return `${logTitle(run.name)}, ${formatStarted(run)}`;
+}
+
+/** What finds a run in a list. */
+export const RUN_SEARCH = "Name, date or driver";
+
+/** Runs to pick from in a UiSelect. */
+export function runOptions(runs: (Recording & { id: number; name: string })[]) {
+  return runs.map((run) => ({
+    label: logTitle(run.name),
+    value: String(run.id),
+    group: runDay(run),
+    aside: [run.driver, run.gpsTime && timeFormat.format(Date.parse(run.startedAt))]
+      .filter(Boolean)
+      .join(", "),
+    text: runLabel(run),
+  }));
 }
 
 /** What the run page and the runs preview say about a run: `distance` in metres, from its track. */
@@ -236,13 +292,14 @@ export function runFacts(run: Recording, distance: number | undefined, laps: Lap
     { label: "Started", value: formatStarted(run) },
     { label: "Duration", value: formatClock(durationOf(run), false) },
   ];
+  if (run.driver) facts.push({ label: "Driver", value: run.driver });
   if (distance)
     facts.push({ label: "Distance", value: formatValue(distance / 1000, 1), unit: "km" });
   const best = bestLap(laps);
   if (best) {
     facts.push({
       label: "Laps",
-      value: `${laps.length}, best ${formatClock(best.end - best.start)}`,
+      value: `${laps.length}, best ${formatLap(best.end - best.start)}`,
     });
   }
   return facts;

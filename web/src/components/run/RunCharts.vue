@@ -11,13 +11,11 @@ import { type Highlight, momentsOf, type Samples } from "./run.ts";
  * A chart for each group of the shown signals, with the highlighted moments shaded. The default
  * slot goes above the charts.
  */
-const { groups, samples, highlight, cursor, moment } = defineProps<{
+const { groups, samples, highlight, moment } = defineProps<{
   runId: string;
   groups: Map<string, Signal[]>;
   samples?: Samples;
   highlight: Highlight | null;
-  /** Seconds from the start of the run. */
-  cursor: number;
   /** The moment of the note opened, in seconds. */
   moment?: number;
 }>();
@@ -66,7 +64,7 @@ const modifier = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
       :series="chart.series"
       :marks
       :moment
-      :at="samples && indexAt(samples.time, cursor)"
+      :at="samples && moment !== undefined ? indexAt(samples.time, moment) : undefined"
       :reference="highlight && chart.names.includes(highlight.signal) ? highlight.value : undefined"
       :settings="settings[chart.title] ?? {}"
       @update:settings="settings = { ...settings, [chart.title]: $event }"

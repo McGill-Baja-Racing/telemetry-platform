@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ArrowLeftRight, Ban } from "@lucide/vue";
 import { computed } from "vue";
-import { formatChange, formatClock, formatValue } from "../../format.ts";
+import { formatChange, formatClock, formatLap, formatValue } from "../../format.ts";
 import type { Range } from "../chart/view.ts";
 import type { Column } from "../ui/types.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiTable from "../ui/UiTable.vue";
 import UiTag from "../ui/UiTag.vue";
-import { bestSectors, type Lap, sectorGaps, sectorsOf, stoppedTime, type Track } from "./run.ts";
+import { bestSectors, type Lap, lapGap, sectorGaps, sectorsOf, stoppedTime, type Track } from "./run.ts";
 
 /**
  * The laps of a run with their sectors: the best times in purple, and beside each one how far it is
@@ -45,9 +45,9 @@ function timesOf(lap: Lap) {
   const gaps = other ? sectorGaps(lap, other) : [];
   const whole = {
     range: [lap.start, lap.end] as Range,
-    text: formatClock(lengthOf(lap)),
+    text: formatLap(lengthOf(lap)),
     best: lap === best,
-    gap: other && lengthOf(lap) - lengthOf(other),
+    gap: other && lapGap(lap, other),
   };
   const sectors = sectorsOf(lap).map((range, i) => {
     if (!range) return null;
@@ -129,7 +129,7 @@ const toGain = computed(() => {
             :class="row.times[i].gap < 0 ? 'text-ok' : 'text-faint'"
             title="Against the best lap"
           >
-            {{ formatChange(row.times[i].gap, i === 0 ? 3 : 1) }}
+            {{ formatChange(row.times[i].gap, 1) }}
           </span>
         </template>
         <span v-else class="inline-block min-w-6.5 text-right text-faint sm:min-w-8" title="The car left the track around a sector line">–</span>
@@ -137,6 +137,6 @@ const toGain = computed(() => {
     </UiTable>
   </div>
   <p v-else class="text-faint">
-    {{ track ? "Click the track on the Charts tab to set the start line" : "No GPS track of the car moving, so no laps" }}
+    {{ track ? "No laps found. Click the track on the Charts tab to set the start line" : "No GPS track of the car moving, so no laps" }}
   </p>
 </template>

@@ -5,8 +5,8 @@ import LineChart from "../chart/LineChart.vue";
 import type { Aligned, Axis } from "./align.ts";
 
 /**
- * A chart per signal with the first lap in the signal's colour over the second in grey, then the
- * time the first lap gains or loses along the way. All share one cursor.
+ * A chart per signal with the first lap in the signal's colour over the second in grey, then, for
+ * laps, the time the first one gains or loses along the way. All share one cursor.
  */
 const { aligned, signals, labels, axis } = defineProps<{
   aligned: Aligned;
@@ -43,6 +43,7 @@ const charts = computed(() =>
       sync="compare"
     />
     <LineChart
+      v-if="aligned.delta"
       title="Time delta"
       :unit="`s, below zero ${labels[0]} is ahead`"
       :digits="2"

@@ -6,8 +6,10 @@ import {
   hasDriven,
   isOnTrack,
   lapAt,
+  lapGap,
   lapOf,
   momentsOf,
+  movedAt,
   partLabel,
   runFacts,
   sectorGaps,
@@ -16,6 +18,7 @@ import {
   speedByPlace,
   speedScale,
   stoppedTime,
+  trackOf,
 } from "./run.ts";
 
 test("finds the lap of a moment and the fastest lap", () => {
@@ -57,6 +60,11 @@ test("finds the lap a range lies in, to the millisecond", () => {
   expect(lapOf(laps, [20, 30])).toBeUndefined();
 });
 
+test("compares two laps as their times are shown, in tenths", () => {
+  expect(lapGap({ start: 10, end: 63.39 }, { start: 0, end: 53.01 })).toBe(0.3);
+  expect(lapGap({ start: 0, end: 53.01 }, { start: 10, end: 63.09 })).toBe(0);
+});
+
 test("describes a run, with its distance and laps once they are known", () => {
   const run = {
     startedAt: "2026-11-08T14:32:00Z",
@@ -70,7 +78,7 @@ test("describes a run, with its distance and laps once they are known", () => {
   const laps = [{ start: 5, end: 94.5, distance: 900, splits: [] }];
   expect(runFacts(run, 4321, laps).slice(2)).toEqual([
     { label: "Distance", value: "4.3", unit: "km" },
-    { label: "Laps", value: "1, best 1:29.500" },
+    { label: "Laps", value: "1, best 1:29.5" },
   ]);
 });
 
@@ -148,4 +156,26 @@ test("a point is on a track within 30 m of a fix", () => {
   // At this latitude, 0.0003 degrees of longitude are 23 m, and 0.0005 are 39 m.
   expect(isOnTrack(track, { lat: 45.501, lon: -73.4003 })).toBe(true);
   expect(isOnTrack(track, { lat: 45.501, lon: -73.4005 })).toBe(false);
+});
+
+test("finds the lines of a track by its start line, the oldest first", () => {
+  const fixes = { lat: [45.5, 45.501, 45.502], lon: [-73.4, -73.4, -73.4] };
+  const elsewhere = { lines: [{ lat: 45.6, lon: -73.4 }] };
+  // A sector line on the track does not make it the track's: only the start line does.
+  const sectorOnly = {
+    lines: [
+      { lat: 45.6, lon: -73.4 },
+      { lat: 45.501, lon: -73.4 },
+    ],
+  };
+  const older = { lines: [{ lat: 45.501, lon: -73.4 }] };
+  const newer = { lines: [{ lat: 45.502, lon: -73.4 }] };
+  expect(trackOf([elsewhere, sectorOnly, older, newer], fixes)).toBe(older);
+  expect(trackOf([elsewhere, sectorOnly], fixes)).toBeUndefined();
+});
+
+test("finds when the car first moved, past the speed a parked one shows", () => {
+  const fixes = { lat: [], lon: [], distance: [], time: [2, 3, 4, 5] };
+  expect(movedAt({ ...fixes, speed: [0, 4.2, 6, 12] })).toBe(4);
+  expect(movedAt({ ...fixes, speed: [0, 4.2, 0, 0] })).toBe(0);
 });

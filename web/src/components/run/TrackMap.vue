@@ -127,14 +127,22 @@ function step(event: KeyboardEvent, { line, gate: [a, b] }: Gate) {
   emit("place", line, pointAt(Math.min(Math.max(fix, 0), track.time.length - 1)));
 }
 
-/** Past the end of the line, in its direction. */
-function labelAt({ gate }: Gate) {
+/** Past the end of the line, in its direction: a word further than a number. */
+function labelAt({ gate, auto }: Gate) {
   const [[x, y], [otherX, otherY]] = gate.map(toMap);
-  const length = Math.hypot(x - otherX, y - otherY);
-  return [x + ((x - otherX) / length) * 32, y + ((y - otherY) / length) * 32];
+  const past = (auto ? 56 : 32) / Math.hypot(x - otherX, y - otherY);
+  return [x + (x - otherX) * past, y + (y - otherY) * past];
 }
 
-const nameOf = ({ sector }: Gate) => (sector === 1 ? "Start line" : `Start of sector ${sector}`);
+function labelOf({ sector, auto }: Gate) {
+  if (auto) return "Auto";
+  return gates.length > 1 ? sector : undefined;
+}
+
+function nameOf({ sector, auto }: Gate) {
+  if (auto) return "Start line, found automatically";
+  return sector === 1 ? "Start line" : `Start of sector ${sector}`;
+}
 </script>
 
 <template>
@@ -177,15 +185,18 @@ const nameOf = ({ sector }: Gate) => (sector === 1 ? "Start line" : `Start of se
           :class="width === 90 ? 'stroke-transparent' : 'stroke-fg group-focus-visible:stroke-info'"
         />
         <text
-          v-if="gates.length > 1"
+          v-if="labelOf(gate)"
           :x="labelAt(gate)[0]"
           :y="labelAt(gate)[1]"
           text-anchor="middle"
           dominant-baseline="central"
           font-size="40"
-          class="num fill-fg font-semibold select-none"
+          stroke-width="12"
+          stroke-linejoin="round"
+          paint-order="stroke"
+          class="num fill-fg stroke-sunk font-semibold select-none"
         >
-          {{ gate.sector }}
+          {{ labelOf(gate) }}
         </text>
       </g>
       <circle

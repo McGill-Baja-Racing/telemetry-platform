@@ -19,6 +19,8 @@ export const FRAMES = {
   boot: 0x00800c0e,
   /** EVENT_LOST: 3 reports of node 5. */
   lost: 0x01800a0d,
+  /** ADC_UNCALIBRATED: GPIO 1. */
+  uncalibrated: 0x00800211,
   /** 128 transmit and 9 receive errors, 4 resets, the last a brownout. */
   diagnostics: 0x09040980,
 };

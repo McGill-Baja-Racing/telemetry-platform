@@ -1,5 +1,4 @@
-/** What the server sends: the values that arrived since the row before, `at` its clock in ms. */
-export type LiveRow = { at: number; values: Record<string, number> };
+import type { LiveRow } from "server";
 
 /** The longest history the charts offer. */
 const KEPT_MS = 120_000;

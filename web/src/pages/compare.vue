@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check, Link } from "@lucide/vue";
 import { useClipboard, useElementSize, useLocalStorage } from "@vueuse/core";
-import { computed, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { provideChartView } from "../components/chart/useChartView.ts";
 import type { Range } from "../components/chart/view.ts";
@@ -9,15 +9,16 @@ import { type Aligned, type Axis, align, axisEnd } from "../components/compare/a
 import CompareCharts from "../components/compare/CompareCharts.vue";
 import CompareResults from "../components/compare/CompareResults.vue";
 import CompareRun from "../components/compare/CompareRun.vue";
-import { useLap } from "../components/compare/useLap.ts";
+import { useComparison } from "../components/compare/useComparison.ts";
 import { listParam, pointsFor, useRecordings } from "../components/run/queries.ts";
-import { runLabel } from "../components/run/run.ts";
+import { durationOf, type Lap, runOptions } from "../components/run/run.ts";
 import TrackMap from "../components/run/TrackMap.vue";
 import UiButton from "../components/ui/UiButton.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
 import UiSignalToggle from "../components/ui/UiSignalToggle.vue";
+import { formatClock, formatLap } from "../format.ts";
 import { chartableSignals } from "../signals.ts";
 
 const route = useRoute("/compare");
@@ -27,7 +28,6 @@ const router = useRouter();
 const ids = computed(() => listParam(route.query.runs).map((id) => id || undefined));
 const numbers = computed(() => listParam(route.query.laps).map((n) => Number(n) || undefined));
 
-const axis = ref<Axis>("distance");
 /** Kept from one comparison to the next. */
 const shownNames = useLocalStorage("compare-signals", ["gps_speed", "engine_rpm", "mpu_accel_z"]);
 
@@ -35,25 +35,8 @@ const charts = useTemplateRef("charts");
 const { width } = useElementSize(charts);
 const points = computed(() => (width.value > 0 ? pointsFor(width.value) : 0));
 
-const first = reactive(
-  useLap({
-    id: () => ids.value[0],
-    number: () => numbers.value[0],
-    taken: undefined,
-    signals: shownNames,
-    points,
-  }),
-);
-const second = reactive(
-  useLap({
-    id: () => ids.value[1],
-    number: () => numbers.value[1],
-    taken: () => (ids.value[0] === ids.value[1] ? first.lap : undefined),
-    signals: shownNames,
-    points,
-  }),
-);
-const sides = [first, second];
+const { sides, whole } = useComparison({ ids, numbers, signals: shownNames, points });
+const [first, second] = sides;
 
 /** The other side keeps the lap it shows, even when it was picked by default. */
 function change(side: number, run: string | undefined, lap?: number) {
@@ -65,12 +48,7 @@ function change(side: number, run: string | undefined, lap?: number) {
 }
 
 const { data: recordings } = useRecordings();
-/** Only runs with GPS time can have laps. */
-const runOptions = computed(() =>
-  (recordings.value ?? [])
-    .filter((run) => run.gpsTime)
-    .map((run) => ({ label: runLabel(run), value: String(run.id) })),
-);
+const options = computed(() => runOptions(recordings.value ?? []));
 
 /** The signals both runs have. */
 const groups = computed(() => {
@@ -87,24 +65,44 @@ function show(name: string, on: boolean) {
 }
 
 const labels = computed((): [string, string] => {
+  if (whole.value) return ["First run", "Second run"];
   const [a, b] = sides.map((side) => `Lap ${side.number}`);
   return a === b ? [`${a}, first`, `${b}, second`] : [a, b];
 });
-const title = computed(() =>
-  first.number && second.number
+const title = computed(() => {
+  if (whole.value) return "Compare runs";
+  return first.number && second.number
     ? `Lap ${first.number} against lap ${second.number}`
-    : "Compare laps",
-);
+    : "Compare laps";
+});
 
-/** The start line is set on this track, since there are no laps without it. */
-const unlined = computed(() => sides.find((side) => side.unlined));
-const comparable = computed(
-  () => !unlined.value && sides.every((side) => side.id && !side.problem),
-);
+/** What heads a side: the time of its lap, or of its run. */
+function timeOf({ lap, run }: (typeof sides)[number]) {
+  if (whole.value) return run && formatClock(durationOf(run), false);
+  return lap && formatLap(lap.end - lap.start);
+}
+
+const comparable = computed(() => sides.every((side) => side.ready));
 const laps = computed(() => {
   const [a, b] = sides.map((side) => side.data);
   return a && b ? ([a, b] as const) : undefined;
 });
+
+/** Distance takes two runs where the car moved. Whole runs start at no common place: by time. */
+const canDistance = computed(() => sides.every((side) => side.distance !== undefined));
+const picked = ref<Axis>();
+const axis = computed({
+  get: () =>
+    canDistance.value ? (picked.value ?? (whole.value ? "time" : "distance")) : ("time" as const),
+  set: (next) => {
+    picked.value = next;
+  },
+});
+/** Laps take two cars that moved, and a start line: it is set on a track that has none. */
+const unlined = computed(() =>
+  canDistance.value ? sides.find((side) => side.unlined) : undefined,
+);
+
 /** Metres or seconds into the lap that the charts show, until other laps are picked. */
 const zoomed = ref<Range | null>(null);
 const chartView = provideChartView(
@@ -120,6 +118,14 @@ const aligned = computed<Aligned | undefined>((previous) => {
   return align(axis.value, [...laps.value], points.value, chartView.shown.value);
 });
 
+/** The two laps compared, or none while whole runs are. */
+const lapPair = computed((): [Lap, Lap] | undefined =>
+  !whole.value && first.lap && second.lap ? [first.lap, second.lap] : undefined,
+);
+const runSizes = computed(() =>
+  sides.map(({ run, distance }) => ({ seconds: run ? durationOf(run) : 0, metres: distance })),
+);
+
 const { copy, copied } = useClipboard();
 const { location } = window;
 </script>
@@ -127,31 +133,34 @@ const { location } = window;
 <template>
   <UiPage :title :parents="[{ label: 'Runs', to: '/runs' }]">
     <template v-if="comparable" #actions>
-      <span class="text-faint">Align by</span>
-      <UiSegmented
-        v-model="axis"
-        label="Align by"
-        :options="[
-          { label: 'Distance', value: 'distance' },
-          { label: 'Time', value: 'time' },
-        ]"
-      />
+      <template v-if="canDistance">
+        <span class="text-faint">Align by</span>
+        <UiSegmented
+          v-model="axis"
+          label="Align by"
+          :options="[
+            { label: 'Distance', value: 'distance' },
+            { label: 'Time', value: 'time' },
+          ]"
+        />
+      </template>
       <UiButton @click="copy(location.href)">
         <Check v-if="copied" /><Link v-else />{{ copied ? "Copied" : "Copy link" }}
       </UiButton>
     </template>
 
+    <p v-if="first.linesFailure" role="alert" class="text-crit">{{ first.linesFailure }}</p>
     <section class="grid grid-cols-1 border-y border-line @4xl:grid-cols-2">
       <CompareRun
         v-for="(side, index) in sides"
         :key="index"
         :class="index === 0 ? '@4xl:pr-6' : 'border-line @max-4xl:border-t @4xl:border-l @4xl:pl-6'"
         :color="index === 0 ? 'fg' : 'muted'"
-        :runs="runOptions"
+        :runs="options"
         :run="side.run"
-        :laps="side.laps"
-        :lap="side.lap"
-        :number="side.number"
+        :laps="whole ? [] : side.laps"
+        :number="whole ? undefined : side.number"
+        :time="timeOf(side)"
         :problem="side.problem"
         @run="change(index, $event)"
         @lap="change(index, side.id, $event)"
@@ -159,15 +168,27 @@ const { location } = window;
     </section>
 
     <section v-if="comparable" class="grid grid-cols-1 gap-12 @5xl:grid-cols-5 @5xl:items-start">
-      <div ref="charts" class="min-w-0 @5xl:col-span-3">
+      <div ref="charts" class="grid min-w-0 grid-cols-1 gap-4 @5xl:col-span-3">
+        <p v-if="whole && (first.distance ?? second.distance) !== undefined" class="text-muted">
+          Each run from when its car starts moving
+        </p>
         <CompareCharts v-if="aligned" :aligned :signals="shown" :labels :axis />
-        <p v-else class="text-faint">Loading the laps…</p>
+        <p v-else class="text-faint">Loading…</p>
       </div>
-      <div class="@container grid grid-cols-1 gap-10 @5xl:col-span-2">
+      <!-- On a narrow screen, the map that leads to laps comes before the charts. -->
+      <div
+        class="@container grid grid-cols-1 gap-10 @5xl:col-span-2"
+        :class="{ '@max-5xl:order-first': unlined }"
+      >
+        <UiSection v-if="unlined?.unlined" title="Compare laps">
+          <p class="text-faint">Click the track where a lap starts</p>
+          <div class="max-w-160"><TrackMap :track="unlined.unlined" @place="unlined.place" /></div>
+        </UiSection>
         <UiSection title="Results">
           <CompareResults
-            v-if="first.lap && second.lap"
-            :laps="[first.lap, second.lap]"
+            v-if="whole || lapPair"
+            :laps="lapPair"
+            :runs="runSizes"
             :stats="[first.stats, second.stats]"
             :signals="shown"
             :labels
@@ -190,10 +211,7 @@ const { location } = window;
         </UiSection>
       </div>
     </section>
-    <UiSection v-else-if="unlined?.unlined" title="Set the start line" class="max-w-160">
-      <p class="text-faint">Click the track where a lap starts</p>
-      <TrackMap :track="unlined.unlined" @place="unlined.place" />
-    </UiSection>
-    <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare their laps</p>
+    <p v-else-if="!first.id || !second.id" class="text-faint">Pick two runs to compare</p>
+    <p v-else-if="!first.problem && !second.problem" class="text-faint">Loading…</p>
   </UiPage>
 </template>

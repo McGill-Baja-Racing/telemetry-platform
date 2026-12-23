@@ -9,6 +9,7 @@ import { db } from "../db/index.ts";
 import { masterLogs, recordings } from "../db/schema.ts";
 import { messageOf, RepeatedError } from "../errors.ts";
 import { Master, MasterError, type MasterLog, type SignalInfo } from "../master/client.ts";
+import { placeMarks, renameMarks } from "../notes/marks.ts";
 import { importRecording } from "../recordings/import.ts";
 import { type Download, downloadLog } from "./download.ts";
 
@@ -51,12 +52,16 @@ export async function cardLogs() {
     if (known.has(logKey(log))) return "collected";
     return rejectedLogs.has(logKey(log)) ? "failed" : "waiting";
   };
-  return card.map((log) => ({ ...log, state: stateOf(log) }) as const);
+  return card.map(
+    (log) => ({ ...log, state: stateOf(log), runId: known.get(logKey(log)) }) as const,
+  );
 }
 
 /** Renames a log on the car, and its run here when it still has the log's name. */
 export async function renameLog(master: Master, name: string, newName: string) {
   await master.renameLog(name, newName);
+  // The car has renamed it: a failure here must not say it has not.
+  await renameMarks(name, newName).catch(report);
   const log = card.find((log) => log.name === name);
   if (!log) return;
   log.name = newName;
@@ -115,8 +120,10 @@ export async function sync(master: Master) {
   }
 }
 
+/** The run that each log became. */
 async function collectedLogs() {
-  return new Set((await db.select().from(masterLogs)).map(logKey));
+  const logs = await db.select().from(masterLogs);
+  return new Map(logs.map((log) => [logKey(log), log.recordingId]));
 }
 
 async function newLogs(logs: MasterLog[]): Promise<MasterLog[]> {
@@ -166,6 +173,8 @@ async function store(
   const startedAt = performance.now();
   const { utcBytes } = download;
   const recording = await importRecording({ name: log.name, path, utcBytes, signals });
+  // Before the log counts as collected: after a failure or a restart, its marks are placed again.
+  await placeMarks(log.name, recording.id, path, utcBytes);
   await db
     .insert(masterLogs)
     .values({ name: log.name, sizeBytes: log.sizeBytes, recordingId: recording.id });

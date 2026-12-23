@@ -1,7 +1,8 @@
 import { useDocumentVisibility, useEventSource } from "@vueuse/core";
+import type { LiveRow } from "server";
 import { computed, shallowRef, watch } from "vue";
 import { client } from "../../api.ts";
-import { keptRows, type LiveRow } from "./rows.ts";
+import { keptRows } from "./rows.ts";
 
 /**
  * The car's values as they come, `rate` rows a second. It stops while the tab is hidden: the car

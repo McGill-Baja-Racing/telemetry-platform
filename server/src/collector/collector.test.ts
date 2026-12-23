@@ -40,7 +40,9 @@ test("collects a log during live, and lets a command go first", async (context) 
   expect(await cardLogs()).toMatchObject([{ state: "waiting" }]);
 
   await sync(new Master(masterUrl));
-  expect(await cardLogs()).toContainEqual(expect.objectContaining({ state: "collected" }));
+  expect(await cardLogs()).toContainEqual(
+    expect.objectContaining({ state: "collected", runId: expect.any(Number) }),
+  );
 
   await send("PATCH", "/logs/collector_test.bin", { name: RENAMED.replace(".bin", "") });
   expect(await runs()).toMatchObject([{ sampleCount: 40_000 }]);

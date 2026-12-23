@@ -5,10 +5,10 @@ import { divisorOf } from "./units.ts";
 
 /** Logged together: a fix is one of each, at the same time. */
 export const CAN_ID_SPEED = 0x700;
-const CAN_ID_LATITUDE = 0x701;
-const CAN_ID_LONGITUDE = 0x702;
+export const CAN_ID_LATITUDE = 0x701;
+export const CAN_ID_LONGITUDE = 0x702;
 
-const METRES_PER_DEGREE = 111_195;
+export const METRES_PER_DEGREE = 111_195;
 /** A line picked further than this from every fix is not on the track. */
 const MAX_PICK_METRES = 30;
 const GATE_HALF_WIDTH_METRES = 15;
@@ -26,7 +26,7 @@ export type Track = {
   distance: number[];
 };
 
-type Point = { lat: number; lon: number };
+export type Point = { lat: number; lon: number };
 
 type Lap = {
   start: number;
@@ -49,31 +49,54 @@ export async function readTrack(recordingId: number, startMs: number): Promise<T
     )
     .orderBy(samples.time, samples.canId);
 
-  const track: Track = { time: [], lat: [], lon: [], speed: [], distance: [] };
+  const track = emptyTrack();
   for (let i = 0; i + 2 < rows.length; i++) {
     const [speed, latitude, longitude] = rows.slice(i, i + 3);
     const ms = speed.time.getTime();
     if (speed.canId !== CAN_ID_SPEED || longitude.canId !== CAN_ID_LONGITUDE) continue;
     if (longitude.time.getTime() !== ms) continue;
-    const lat = latitude.value / divisorOf(CAN_ID_LATITUDE);
-    const lon = longitude.value / divisorOf(CAN_ID_LONGITUDE);
-    // Without a fix, the master logs 0, 0.
-    if (lat === 0 && lon === 0) continue;
-    const previous = track.lat.length - 1;
-    const step =
-      previous < 0
-        ? 0
-        : Math.hypot(
-            (lat - track.lat[previous]) * METRES_PER_DEGREE,
-            (lon - track.lon[previous]) * METRES_PER_DEGREE * Math.cos((lat * Math.PI) / 180),
-          );
-    track.time.push((ms - startMs) / 1000);
-    track.lat.push(lat);
-    track.lon.push(lon);
-    track.speed.push(speed.value);
-    track.distance.push((track.distance[previous] ?? 0) + step);
+    addFix(track, {
+      time: (ms - startMs) / 1000,
+      lat: latitude.value / divisorOf(CAN_ID_LATITUDE),
+      lon: longitude.value / divisorOf(CAN_ID_LONGITUDE),
+      speed: speed.value,
+    });
   }
   return track;
+}
+
+export const emptyTrack = (): Track => ({ time: [], lat: [], lon: [], speed: [], distance: [] });
+
+export function addFix(track: Track, fix: Point & { time: number; speed: number }) {
+  const { lat, lon } = fix;
+  // Without a fix, the master logs 0, 0.
+  if (lat === 0 && lon === 0) return;
+  const previous = track.lat.length - 1;
+  const step =
+    previous < 0
+      ? 0
+      : Math.hypot(
+          (lat - track.lat[previous]) * METRES_PER_DEGREE,
+          (lon - track.lon[previous]) * METRES_PER_DEGREE * Math.cos((lat * Math.PI) / 180),
+        );
+  track.time.push(fix.time);
+  track.lat.push(lat);
+  track.lon.push(lon);
+  track.speed.push(fix.speed);
+  track.distance.push((track.distance[previous] ?? 0) + step);
+}
+
+/** The ground around `origin` as a plane: metres east and north of it. */
+export function planeAt(origin: Point) {
+  const perLon = METRES_PER_DEGREE * Math.cos((origin.lat * Math.PI) / 180);
+  return {
+    east: (lon: number) => (lon - origin.lon) * perLon,
+    north: (lat: number) => (lat - origin.lat) * METRES_PER_DEGREE,
+    toPoint: (x: number, y: number): Point => ({
+      lat: origin.lat + y / METRES_PER_DEGREE,
+      lon: origin.lon + x / perLon,
+    }),
+  };
 }
 
 type Crossing = { time: number; distance: number };
@@ -83,14 +106,10 @@ type Crossing = { time: number; distance: number };
  * direction it drove there, or null when `line` is not on the track. `usable` limits the fixes the
  * gate can go on.
  */
-function gateAt(track: Track, line: Point, usable: (fix: number) => boolean = () => true) {
-  const xScale = METRES_PER_DEGREE * Math.cos((line.lat * Math.PI) / 180);
-  const x = track.lon.map((lon) => (lon - line.lon) * xScale);
-  const y = track.lat.map((lat) => (lat - line.lat) * METRES_PER_DEGREE);
-  const toPoint = (px: number, py: number) => ({
-    lat: line.lat + py / METRES_PER_DEGREE,
-    lon: line.lon + px / xScale,
-  });
+export function gateAt(track: Track, line: Point, usable: (fix: number) => boolean = () => true) {
+  const { east, north, toPoint } = planeAt(line);
+  const x = track.lon.map(east);
+  const y = track.lat.map(north);
 
   let fix = -1;
   let closestDistance = MAX_PICK_METRES;

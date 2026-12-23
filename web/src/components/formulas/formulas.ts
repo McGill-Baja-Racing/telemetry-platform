@@ -5,8 +5,8 @@ import { client, useFailure, useSend } from "../../api.ts";
 import { nameCalculated } from "../../signals.ts";
 
 const api = client.api.formulas;
-/** Runs list the calculated signals they can show, so they are read again too. */
-const changed = ["formulas", "recording"];
+/** Runs and the car list the calculated signals they can show, so they are read again too. */
+const changed = ["formulas", "recording", "live-signals"];
 
 export type Formula = InferResponseType<typeof api.$get>[number];
 export type FormulaDraft = InferRequestType<typeof api.$post>["json"] & { id?: number };

@@ -22,7 +22,7 @@ const laps: [LapData, LapData] = [
 ];
 
 test("aligns two laps by distance, the second stretched to the first one's length", () => {
-  const { x, values, delta } = align("distance", laps, 20);
+  const { x, values, delta = [] } = align("distance", laps, 20);
   expect(x).toHaveLength(20);
   expect([x[0], x.at(-1)]).toEqual([0, 100]);
   expect(values[0].s.filter((v) => v === 9)).toHaveLength(1);
@@ -34,11 +34,21 @@ test("aligns two laps by distance, the second stretched to the first one's lengt
 });
 
 test("aligns two laps by time, the shorter one ending first", () => {
-  const { x, values, delta } = align("time", laps, 24);
+  const { x, values, delta = [] } = align("time", laps, 24);
   expect(x.at(-1)).toBe(12);
   expect(values[0].s.at(-1)).toBeNull();
   expect(values[1].s.at(-1)).toBe(2);
   // Where the first lap is after `t` seconds, the second lap gets after 1.2 t.
   expect(delta[19]).toBeCloseTo(-0.2 * x[19]);
   expect(delta.at(-1)).toBeNull();
+});
+
+test("puts whole runs side by side without stretching them, nor a time delta", () => {
+  const [short, long] = laps.map((lap) => ({ ...lap, whole: true }));
+  const { x, values, delta } = align("distance", [short, long], 44);
+  // The axis ends with the longer run, and the shorter one stops at its own distance.
+  expect(x.at(-1)).toBe(110);
+  expect(values[0].s.at(-1)).toBeNull();
+  expect(values[1].s.at(-1)).toBe(2);
+  expect(delta).toBeUndefined();
 });

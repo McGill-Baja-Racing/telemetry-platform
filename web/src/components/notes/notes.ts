@@ -16,9 +16,15 @@ export type Note = InferResponseType<typeof api.$get, 200>[number];
 export type Reply = Note["replies"][number];
 
 type Written = { text: string; team: string; author: string };
-/** A new note, a reply to one, or what a note or a reply becomes. */
-export type NoteDraft = Written &
-  ({ runId: number; at: number | null } | { replyTo: number } | { id: number; at: number | null });
+/** A new note, a reply to one, what a note or a reply becomes, or the words of a mark. */
+export type NoteDraft =
+  | (Written &
+      (
+        | { runId: number; at: number | null }
+        | { replyTo: number }
+        | { id: number; at: number | null }
+      ))
+  | (Omit<Written, "text"> & { text?: string; mark: number });
 
 /** The notes of a run, of a team or with some words, newest first. */
 export function useNotes(query: MaybeRefOrGetter<InferRequestType<typeof api.$get>["query"]>) {
@@ -35,8 +41,13 @@ export function useNotes(query: MaybeRefOrGetter<InferRequestType<typeof api.$ge
 
 export function useSaveNote() {
   return useSend(
-    (draft: NoteDraft) => {
+    (draft: NoteDraft): Promise<Pick<Reply, "id" | "author">> => {
       if ("runId" in draft) return parseResponse(api.$post({ json: draft }));
+      if ("mark" in draft) {
+        const { mark, ...json } = draft;
+        const param = { id: String(mark) };
+        return parseResponse(client.api.live.marks[":id"].$patch({ param, json }));
+      }
       if ("replyTo" in draft) {
         const { replyTo, ...json } = draft;
         const param = { id: String(replyTo) };

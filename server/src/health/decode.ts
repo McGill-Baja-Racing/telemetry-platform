@@ -20,6 +20,13 @@ export const NODES = [
   "rear_shock_node_8",
 ];
 
+/**
+ * Whether a frame is an event or diagnostics. The car keeps the events made while idle and writes
+ * them in the next log with the time they happened, so they can be older than the run.
+ */
+export const isEventOrDiagnostics = (canId: number) =>
+  canId >= EVENT_ID && canId < DIAGNOSTICS_ID + NODES.length;
+
 /** `health_code_t`: the codes before `boot` are faults, and also bits of a status. */
 const CODES = [
   "samples_missed",
@@ -84,10 +91,10 @@ export function decodeStatus(word: number) {
 }
 
 /**
- * Whether a status was packed by today's firmware: a log only holds frames sent while recording,
- * and the versions of October 2026 put that bit elsewhere.
+ * Set in a status packed by today's firmware: a log only holds frames sent while recording, and the
+ * versions of October 2026 put that bit elsewhere.
  */
-export const isCurrentStatus = (word: number) => (word & (1 << 19)) !== 0;
+export const CURRENT_STATUS = 1 << 19;
 
 export function decodeEvent(word: number) {
   return {

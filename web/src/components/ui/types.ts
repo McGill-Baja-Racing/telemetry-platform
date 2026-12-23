@@ -4,7 +4,8 @@
  */
 export type Tone = "ok" | "warn" | "crit" | "info" | "off";
 
-export type Option<T extends string = string> = { label: string; value: T };
+/** `aside` ends an option's row. */
+export type Option<T extends string = string> = { label: string; value: T; aside?: string };
 
 /**
  * An entry of a menu: an action, or a line between groups. `checked` makes it a tick box. The menu

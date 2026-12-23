@@ -7,7 +7,7 @@ import { useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
 import RunPreview from "../../components/run/RunPreview.vue";
-import { durationOf, formatStarted } from "../../components/run/run.ts";
+import { durationOf, formatStarted, PARKED_SPEED } from "../../components/run/run.ts";
 import type { Column, DayRange, Sort } from "../../components/ui/types.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiCheckbox from "../../components/ui/UiCheckbox.vue";
@@ -41,8 +41,6 @@ const days = computed({
 });
 const sort = ref<Sort>({ key: "started", descending: true });
 
-/** In km/h: GPS gives a parked car a speed too, and the slowest real run, a pull, reaches 6. */
-const PARKED_SPEED = 5;
 /** Newest first, as the API lists them. Without GPS time, a run counts from 1970 and has no day. */
 const all = computed(() =>
   (recordings.value ?? []).map((run) => ({

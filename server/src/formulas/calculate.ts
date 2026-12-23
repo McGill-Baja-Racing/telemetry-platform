@@ -8,10 +8,16 @@ import { clip, evaluate, HOLD_MS, type Series } from "./evaluate.ts";
 import { type Node, parseFormula, reachMs, signalsIn } from "./expression.ts";
 
 /** A calculated signal as charts and exports name it, such as `calc_3`. */
-export const formulaKey = (id: number) => `calc_${id}`;
+export const formulaKey = (id: number | string) => `calc_${id}`;
 const KEY = /^calc_(\d+)$/;
 
 export type Calculated = { key: string; node: Node };
+
+const calculatedOf = (row: typeof formulas.$inferSelect) => ({
+  key: formulaKey(row.id),
+  node: parseFormula(row.expression),
+  units: row.units,
+});
 
 /**
  * The car signals and calculated signals named, as the API takes them, with the CAN ID of every car
@@ -23,10 +29,7 @@ export async function resolveNames(names: string[]) {
     .map(Number)
     .filter((id) => id <= MAX_ID);
   const rows = ids.length ? await db.select().from(formulas).where(inArray(formulas.id, ids)) : [];
-  const calculated = rows.map((row) => ({
-    key: formulaKey(row.id),
-    node: parseFormula(row.expression),
-  }));
+  const calculated = rows.map(calculatedOf);
   const plain = names.filter((name) => !KEY.test(name));
   const read = calculated.flatMap(({ node }) => signalsIn(node));
   const { canIds, error } = await canIdsOf([...new Set([...plain, ...read])]);
@@ -35,12 +38,16 @@ export async function resolveNames(names: string[]) {
   return { names, canIds, plain, calculated, error: error ?? unknown };
 }
 
-/** The calculated signals a recording has every signal of, listed as its own signals are. */
-export async function calculatedFrom(recorded: Set<string>) {
-  const rows = await db.select().from(formulas).orderBy(formulas.id);
-  return rows
-    .filter((row) => signalsIn(parseFormula(row.expression)).every((name) => recorded.has(name)))
-    .map((row) => ({ name: formulaKey(row.id), node: "calculated", units: row.units }));
+/** Every calculated signal. */
+export async function readCalculated() {
+  return (await db.select().from(formulas).orderBy(formulas.id)).map(calculatedOf);
+}
+
+/** The ones of `list` a recording has every signal of, listed as its own signals are. */
+export async function calculatedFrom(recorded: Set<string>, list = readCalculated()) {
+  return (await list)
+    .filter(({ node }) => signalsIn(node).every((name) => recorded.has(name)))
+    .map(({ key, units }) => ({ name: key, node: "calculated", units }));
 }
 
 /**

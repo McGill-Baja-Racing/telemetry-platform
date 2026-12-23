@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Link, MessageSquarePlus } from "@lucide/vue";
+import { ArrowLeftRight, Check, Download, Link, MessageSquarePlus } from "@lucide/vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useClipboard, useElementSize } from "@vueuse/core";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
@@ -31,6 +31,7 @@ import {
   equalSectors,
   type Highlight,
   lapAt,
+  runDay,
   runFacts,
 } from "../../components/run/run.ts";
 import { useRunNotes } from "../../components/run/runNotes.ts";
@@ -38,16 +39,18 @@ import TrackMap from "../../components/run/TrackMap.vue";
 import { useRunViews } from "../../components/run/views.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiDialog from "../../components/ui/UiDialog.vue";
+import UiFacts from "../../components/ui/UiFacts.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiSegmented from "../../components/ui/UiSegmented.vue";
 import UiTabs from "../../components/ui/UiTabs.vue";
-import { formatValue, testDay } from "../../format.ts";
+import { formatValue } from "../../format.ts";
 import { chartableSignals } from "../../signals.ts";
 
 const route = useRoute("/runs/[id]");
 const router = useRouter();
 const loaded = useRun(() => route.params.id);
-const { param, hasTrack, distance, lines, place, laps, toggleLap, gates } = loaded;
+const { param, hasTrack, distance, lines, place, laps, lapsRead, toggleLap, gates, linesFailure } =
+  loaded;
 const { data: run } = loaded.run;
 const { data: track } = loaded.track;
 
@@ -188,26 +191,27 @@ function onCursor(index: number | null) {
     v-if="run"
     :parents="[
       { label: 'Runs', to: '/runs' },
-      { label: run.gpsTime ? testDay(run.startedAt) : 'No GPS time', to: '/runs' },
+      { label: runDay(run), to: '/runs' },
     ]"
   >
     <template #title><RunName :run tag="h1" /></template>
     <template #actions>
       <UiButton shortcut="N" @click="notes.write"><MessageSquarePlus />Add note</UiButton>
-      <UiButton @click="copyLink"><Link />{{ copied ? "Copied" : "Copy link" }}</UiButton>
+      <UiButton :to="{ path: '/compare', query: { runs: route.params.id } }">
+        <ArrowLeftRight /><span class="max-sm:sr-only">Compare</span>
+      </UiButton>
       <UiButton :to="{ path: '/export', query: { runs: route.params.id, ...route.query } }">
-        <Download />Export
+        <Download /><span class="max-sm:sr-only">Export</span>
+      </UiButton>
+      <UiButton @click="copyLink">
+        <component :is="copied ? Check : Link" /><span class="max-sm:sr-only">{{ copied ? "Copied" : "Copy link" }}</span>
       </UiButton>
     </template>
     <template #details>
-      <dl class="flex flex-wrap gap-x-6 gap-y-1">
-        <div v-for="item in meta" :key="item.label" class="flex items-baseline gap-2">
-          <dt class="text-sm text-faint">{{ item.label }}</dt>
-          <dd class="num font-medium whitespace-nowrap">{{ item.value }} {{ item.unit }}</dd>
-        </div>
-      </dl>
+      <UiFacts :items="meta" />
     </template>
 
+    <p v-if="linesFailure" role="alert" class="text-crit">{{ linesFailure }}</p>
     <UiTabs
       v-model="tab"
       :tabs="[
@@ -230,7 +234,6 @@ function onCursor(index: number | null) {
             :groups
             :samples
             :highlight
-            :cursor
             :moment="opened?.at ?? undefined"
             @cursor="onCursor"
           >
@@ -242,7 +245,7 @@ function onCursor(index: number | null) {
             <template v-if="track && hasTrack">
               <TrackMap :track :range="chartView.view.value" :cursor :gates @place="place" />
               <p class="num text-muted">
-                {{ gates.length ? where : "Click the track to set the start line" }}
+                {{ gates.length || !lapsRead ? where : "Click the track to set the start line" }}
               </p>
               <div v-if="best" class="flex items-center justify-between gap-4">
                 <span class="text-muted">Sectors</span>
