@@ -1,4 +1,6 @@
 import { sql } from "../db/index.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../recordings/track.ts";
+import { divisorOf } from "../recordings/units.ts";
 import { CAN_IDS, largest, type Moment, STOPPED_SPEED } from "./seconds.ts";
 
 /** In km/h. */
@@ -66,21 +68,38 @@ async function readSteps(runs: number[]) {
   `;
 }
 
-/** The usual engine speed during a start, from the AiM dash rather than the engine node, or null. */
-async function engineDuring({ run, from, to }: Start) {
-  const [row] = await sql<{ rpm: number }[]>`
-    select percentile_cont(0.5) within group (order by value) as rpm
+/**
+ * The usual engine speed during a start, from the AiM dash rather than the engine node, and where
+ * the start was made, each null without a reading.
+ */
+async function readDuring({ run, from, to }: Start) {
+  const ids = [CAN_IDS.aim, CAN_IDS.engine, CAN_ID_LATITUDE, CAN_ID_LONGITUDE];
+  // The master logs 0, 0 without a fix, and a stopped engine says nothing.
+  const rows = await sql<{ canId: number; median: number }[]>`
+    select can_id as "canId", percentile_cont(0.5) within group (order by value) as median
     from samples join recordings on recordings.id = recording_id
-    where recording_id = ${run} and can_id in ${sql([CAN_IDS.aim, CAN_IDS.engine])} and value > 0
+    where recording_id = ${run} and can_id in ${sql(ids)} and value <> 0
       and time between started_at + ${from} * interval '1 second'
         and started_at + ${to} * interval '1 second'
-    group by can_id order by can_id desc limit 1
+    group by can_id
   `;
-  return row?.rpm ?? null;
+  const medians = new Map(rows.map(({ canId, median }) => [canId, median]));
+  const degrees = (canId: number) => {
+    const value = medians.get(canId);
+    return value === undefined ? null : value / divisorOf(canId);
+  };
+  // The two sensors can disagree by hundreds of rpm: which one spoke is part of the reading.
+  const engineFrom = (["aim", "engine"] as const).find((key) => medians.has(CAN_IDS[key]));
+  return {
+    engine: engineFrom ? (medians.get(CAN_IDS[engineFrom]) as number) : null,
+    engineFrom: engineFrom ?? null,
+    lat: degrees(CAN_ID_LATITUDE),
+    lon: degrees(CAN_ID_LONGITUDE),
+  };
 }
 
 /** The quickest standing starts of `runs`, the best first. */
 export async function readStarts(runs: number[]) {
   const best = largest(startsOf(await readSteps(runs)), 10, ({ to30 }) => -to30);
-  return Promise.all(best.map(async (start) => ({ ...start, engine: await engineDuring(start) })));
+  return Promise.all(best.map(async (start) => ({ ...start, ...(await readDuring(start)) })));
 }

@@ -6,6 +6,7 @@ import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
 import { writeSeconds } from "../recordings/import.ts";
 import { deleteRecordings } from "../recordings/test-recordings.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../recordings/track.ts";
 import { CAN_IDS } from "./seconds.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.250Z");
@@ -20,6 +21,8 @@ beforeAll(async () => {
     return [
       { time, can_id: CAN_IDS.speed, value: speed },
       { time, can_id: CAN_IDS.engine, value: 3000 },
+      { time, can_id: CAN_ID_LATITUDE, value: 455_000_000 },
+      { time, can_id: CAN_ID_LONGITUDE, value: -736_000_000 },
     ];
   });
   [{ id }] = await sql<{ id: number }[]>`
@@ -61,7 +64,7 @@ test("a standing start is read from the GPS fixes, with the engine speed", async
   expect(starts[0].from).toBeCloseTo(2.375);
   expect(starts[0].to20).toBeCloseTo(2.125);
   expect(starts[0].to30).toBeCloseTo(3.375);
-  expect(starts[0].engine).toBe(3000);
+  expect(starts[0]).toMatchObject({ engine: 3000, engineFrom: "engine", lat: 45.5, lon: -73.6 });
   expect(speeds).toMatchObject([{ run: id, topSpeed: 32 }]);
   expect(gearing.runs).toMatchObject([{ engineFrom: "engine", engine: 3000 }]);
 });

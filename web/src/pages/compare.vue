@@ -18,6 +18,7 @@ import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
 import UiSignalToggle from "../components/ui/UiSignalToggle.vue";
+import { useCars } from "../composables/useCars.ts";
 import { formatClock, formatLap } from "../format.ts";
 import { chartableSignals } from "../signals.ts";
 
@@ -48,7 +49,13 @@ function change(side: number, run: string | undefined, lap?: number) {
 }
 
 const { data: recordings } = useRecordings();
-const options = computed(() => runOptions(recordings.value ?? []));
+const { isShown } = useCars();
+/** A run already picked stays, whatever its car. */
+const options = computed(() =>
+  runOptions(
+    (recordings.value ?? []).filter((run) => isShown(run) || ids.value.includes(String(run.id))),
+  ),
+);
 
 /** The signals both runs have. */
 const groups = computed(() => {

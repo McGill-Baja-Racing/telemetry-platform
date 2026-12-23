@@ -18,7 +18,7 @@ const {
 } = defineProps<{
   label?: string;
   placeholder?: string;
-  type?: "text" | "search" | "number" | "email" | "password";
+  type?: "text" | "search" | "number" | "email" | "password" | "date";
   list?: string;
   takeFocus?: boolean;
   multiline?: boolean;

@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import { errorText } from "../../api.ts";
-import { formatDays } from "../../format.ts";
 import { useRunViews } from "../run/views.ts";
 import UiIssue from "../ui/UiIssue.vue";
 import UiPage from "../ui/UiPage.vue";
@@ -27,7 +26,6 @@ onBeforeRouteLeave(({ name }) => {
   if (name === "/runs/[id]") view.value = team;
 });
 
-const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
 const empty = computed(() => day.runs.length === day.without);
 const missing = computed(() => {
   const { runs, without, daysSince } = day;
@@ -35,7 +33,7 @@ const missing = computed(() => {
   return [
     ...(without ? [`No ${sensor} in ${without} of the ${runs.length} runs`] : []),
     ...(daysSince && sensor
-      ? [`No ${sensor} on the ${daysSince === 1 ? "" : `${daysSince} `}test ${plural(daysSince, "day")} since`]
+      ? [`No ${sensor} on the ${daysSince === 1 ? "test day" : `${daysSince} test days`} since`]
       : []),
   ];
 });
@@ -48,7 +46,7 @@ const missing = computed(() => {
         v-if="day.day"
         v-model="day.day"
         label="Day"
-        :options="day.days.map((each) => ({ label: formatDays([each, each]), value: each }))"
+        :options="day.days"
       />
     </template>
     <template v-if="day.day" #details>

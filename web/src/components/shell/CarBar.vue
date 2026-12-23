@@ -4,9 +4,9 @@ import { parseResponse } from "hono/client";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { client, signedOut, useFailure } from "../../api.ts";
+import { useCars } from "../../composables/useCars.ts";
 import { useMyName } from "../../composables/useMyName.ts";
 import { formatClock, timeFormat } from "../../format.ts";
-import { car as shownCar } from "../../navigation.ts";
 import { useCardLogs } from "../live/cardLogs.ts";
 import { logTitle } from "../live/logName.ts";
 import { alertOf } from "../live/problem.ts";
@@ -22,6 +22,7 @@ import { useCar, useMark, useStop } from "./car.ts";
 
 /** The car at the bottom of every page: its state, the logs coming off it, and its commands. */
 const { car, state } = useCar();
+const { inUse } = useCars();
 const { lastRun } = useCardLogs();
 const router = useRouter();
 
@@ -124,7 +125,7 @@ const alert = computed(() => {
   return alertOf(car.value?.problems ?? []);
 });
 const shared = computed(() => ({
-  number: shownCar.number,
+  number: inUse.value?.number ?? "",
   state: state.value,
   detail: detail.value,
   alert: alert.value,

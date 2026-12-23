@@ -6,12 +6,12 @@ import { useMyTeam } from "../../composables/useMyTeam.ts";
 import { useNavigation } from "../../composables/useNavigation.ts";
 import { canSignOut, signOut } from "../../composables/useSession.ts";
 import { themes, useTheme } from "../../composables/useTheme.ts";
-import { car, teamOptions } from "../../navigation.ts";
+import { teamOptions } from "../../navigation.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import AppWordmark from "./AppWordmark.vue";
-import CarNumber from "./CarNumber.vue";
+import CarPill from "./CarPill.vue";
 
 const { main, teams, isActive } = useNavigation();
 const { store: theme } = useTheme();
@@ -26,10 +26,7 @@ const groups = computed(() => [
   <aside aria-label="Main navigation" class="flex w-59 flex-none flex-col gap-0.5 overflow-y-auto py-4 pr-2.5 pl-3.5">
     <RouterLink to="/" class="px-2 pt-1.5 pb-4.5"><AppWordmark /></RouterLink>
 
-    <div class="mb-2.5 flex items-center gap-2.5 rounded-lg p-2.5 inset-ring inset-ring-line-strong">
-      <CarNumber>{{ car.number }}</CarNumber>
-      <b class="truncate font-semibold">{{ car.name }}</b>
-    </div>
+    <div class="mb-2.5 grid"><CarPill /></div>
 
     <template v-for="group in groups" :key="group.title">
       <div v-if="group.title && group.items.length" class="px-2 pt-6 pb-2 text-xs font-medium text-faint">

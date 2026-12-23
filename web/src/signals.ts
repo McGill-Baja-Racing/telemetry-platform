@@ -3,9 +3,9 @@ import type { ChartSeries } from "./components/chart/types.ts";
 import { teamNamed } from "./navigation.ts";
 
 /**
- * How the app shows the signals the car sends; the server already gives their values in physical
- * units. Signals with the same `chart` share one chart. A signal missing here is shown under its
- * own name.
+ * How the app shows the signals the car sends, until someone chooses otherwise in the app; the
+ * server already gives their values in physical units. Signals with the same `chart` share one
+ * chart. A signal missing here is shown under its own name.
  */
 type Style = { label: string; short: string; color: string; chart: string; digits?: number };
 
@@ -113,10 +113,28 @@ export function nameCalculated(formulas: { key: string; name: string; team: stri
 /** A calculated signal's name and team, or none for a signal of the car. */
 export const calculatedOf = (name: string) => calculated.value.get(name);
 
+/** What someone chose for a signal, by its name, or for a board, by its `boardKey`. */
+export type Chosen = {
+  key: string;
+  label: string | null;
+  chart: string | null;
+  digits: number | null;
+};
+const chosen = shallowRef(new Map<string, Chosen>());
+
+export function nameSignals(list: Chosen[]) {
+  chosen.value = new Map(list.map((each) => [each.key, each]));
+}
+
+const readable = (name: string) =>
+  name.replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
+
 /** A signal's name for people, such as "Acceleration X", or else its key made readable. */
-export function signalLabel(name: string) {
+export const signalLabel = (name: string) => chosen.value.get(name)?.label ?? builtInLabel(name);
+
+function builtInLabel(name: string) {
   const known = styles[name]?.label ?? otherLabels[name] ?? calculated.value.get(name)?.name;
-  return known ?? name.replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
+  return known ?? readable(name);
 }
 
 const nodes: Record<string, string> = {
@@ -134,7 +152,22 @@ const nodes: Record<string, string> = {
   unknown: "Unknown CAN IDs",
 };
 
-export const nodeLabel = (node: string) => nodes[node] ?? node;
+export const boardKey = (node: string) => `node/${node}`;
+
+const builtInNode = (node: string) => nodes[node] ?? readable(node);
+
+/** The board's name for people: the one chosen in the app, else the built-in one. */
+export const nodeLabel = (node: string) =>
+  chosen.value.get(boardKey(node))?.label ?? builtInNode(node);
+
+/** How the app shows a signal by itself; `chart` is none for one alone on its chart. */
+export function builtInSignal(name: string) {
+  const { chart, digits = 0 } = styles[name] ?? {};
+  return { label: builtInLabel(name), chart, digits };
+}
+
+/** The boards that have a name of their own. */
+export const builtInBoard = (node: string) => (node in order ? undefined : builtInNode(node));
 
 /** GPS position goes on the map, and a spark event is always 1. */
 const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
@@ -142,36 +175,56 @@ const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
 const healthNode = "node_health";
 
 const spareColors = ["chassis", "electronics", "info", "suspension"];
+const moreColors = ["drivers", "powertrain", "brakes", "gearbox", "axis-y", "rear-brake"];
 const order: Record<string, number> = { calculated: 1, unknown: 2 };
 
-export type Signal = Required<Style> & { name: string; node: string; unit: string };
+/** `node` is the name for people of the `board` that sends it. */
+export type Signal = Required<Style> & { name: string; board: string; node: string; unit: string };
+
+/** Signals put on one chart can have the same colour, or units that do not share an axis. */
+function fitted(signal: Signal, before: Signal[]): Signal {
+  const other = before.find(({ chart }) => chart === signal.chart);
+  const chart =
+    other && other.unit !== signal.unit
+      ? `${signal.chart}, ${signal.unit || "no unit"}`
+      : signal.chart;
+  const taken = before.filter((each) => each.chart === chart).map(({ color }) => color);
+  const color = [signal.color, ...spareColors, ...moreColors].find((each) => !taken.includes(each));
+  return { ...signal, chart, color: color ?? signal.color };
+}
 
 /**
  * The signals that can be charted, grouped by the node that sends them: the sensors in CAN ID
  * order, then calculated signals and unknown CAN IDs.
  */
 export function chartableSignals(signals: { name: string; node: string; units: string }[]) {
-  const list = signals
+  const charted = signals
     .filter((signal) => !notCharted.includes(signal.name) && signal.node !== healthNode)
-    .toSorted((a, b) => (order[a.node] ?? 0) - (order[b.node] ?? 0))
-    .map((signal, index): Signal => {
-      const label = signalLabel(signal.name);
-      const team = calculated.value.get(signal.name)?.team;
-      const style = styles[signal.name] ?? {
-        label,
-        short: label,
-        color: teamNamed(team)?.color ?? spareColors[index % spareColors.length],
-        chart: label,
-        digits: team ? 2 : 0,
-      };
-      return {
-        digits: 0,
-        ...style,
-        name: signal.name,
-        node: nodeLabel(signal.node),
-        unit: signal.units,
-      };
-    });
+    .toSorted((a, b) => (order[a.node] ?? 0) - (order[b.node] ?? 0));
+  const list: Signal[] = [];
+  for (const [index, { name, node, units }] of charted.entries()) {
+    const choice = chosen.value.get(name);
+    const label = signalLabel(name);
+    const team = calculated.value.get(name)?.team;
+    const style = styles[name] ?? {
+      label,
+      short: label,
+      color: teamNamed(team)?.color ?? spareColors[index % spareColors.length],
+      chart: label,
+      digits: team ? 2 : 0,
+    };
+    const signal = {
+      ...style,
+      ...(choice?.label && { label, short: label }),
+      chart: choice?.chart ?? style.chart,
+      digits: choice?.digits ?? style.digits ?? 0,
+      name,
+      board: node,
+      node: nodeLabel(node),
+      unit: units,
+    };
+    list.push(fitted(signal, list));
+  }
   return Map.groupBy(list, (signal) => signal.node);
 }
 

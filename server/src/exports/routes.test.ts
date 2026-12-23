@@ -86,6 +86,19 @@ test("saves a format, exports runs with it, and deletes it", async () => {
     ].join("\r\n"),
   );
 
+  // Both kinds of computer, byte for byte: a byte order mark, then "," and "." or ";" and ",".
+  const bytes = async (decimal: "." | ",") => {
+    const query = { runs: String(runIds[0]), format: String(format.id), decimal };
+    const file = await testClient(app).api.exports.csv.$get({ query });
+    return Buffer.from(await file.arrayBuffer());
+  };
+  expect(await bytes(".")).toEqual(
+    Buffer.from("\uFEFFTime (s),Engine RPM\r\n0.000,3000\r\n1.000,3010\r\n2.000,3020\r\n"),
+  );
+  expect(await bytes(",")).toEqual(
+    Buffer.from("\uFEFFTime (s);Engine RPM\r\n0,000;3000\r\n1,000;3010\r\n2,000;3020\r\n"),
+  );
+
   const removed = await formats[":id"].$delete({ param: { id: String(format.id) } });
   expect(removed.status).toBe(204);
 });

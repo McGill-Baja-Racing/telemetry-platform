@@ -78,7 +78,7 @@ test("the ratio of a run is compared from its first brakings to its last", () =>
   const brakings = Array.from({ length: 15 }, (_, i) => press(400, i < 5 ? 600 : 480));
   const { runs } = brakesOf(drive(brakings.flatMap((braking) => [braking, off])));
   expect(runs).toMatchObject([
-    { run: 1, count: 15, ratio: 1.2, ratioAtStart: 1.5, ratioAtEnd: 1.2 },
+    { run: 1, count: 15, comparable: true, ratio: 1.2, ratioAtStart: 1.5, ratioAtEnd: 1.2 },
   ]);
 });
 

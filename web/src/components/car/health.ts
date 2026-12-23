@@ -1,5 +1,5 @@
 /** A run's health as the API gives it, and how the app words it. */
-import { useQuery } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { client } from "../../api.ts";
@@ -22,7 +22,7 @@ export const NODE_STATES: Record<NodeHealth["state"], { tone: Tone; word: string
   unknown: { tone: "off", word: "No health data" },
 };
 
-/** The latest runs and what failed in each, read again on coming back: others may have arrived. */
+/** The runs with health data, newest first, read again on coming back: others may have arrived. */
 export function useCarRuns() {
   return useQuery({
     queryKey: ["diagnostics"],
@@ -32,12 +32,31 @@ export function useCarRuns() {
 }
 
 /** Nothing loads while `id` is undefined. */
+function askedFor(id: MaybeRefOrGetter<number | string | undefined>) {
+  return {
+    param: computed(() => ({ id: String(toValue(id) ?? "") })),
+    enabled: computed(() => toValue(id) !== undefined),
+  };
+}
+
+/** For how many runs in a row, 10 at most, each node has been as it was in a run. */
+export function useStreaks(id: MaybeRefOrGetter<number | undefined>) {
+  const { param, enabled } = askedFor(id);
+  return useQuery({
+    queryKey: ["diagnostics", param, "streaks"],
+    queryFn: () => parseResponse(api[":id"].streaks.$get({ param: param.value })),
+    enabled,
+  });
+}
+
+/** What failed on the car during a run, by board. Asks for nothing while `id` is undefined. */
 export function useRunHealth(id: MaybeRefOrGetter<number | string | undefined>) {
-  const param = computed(() => ({ id: String(toValue(id) ?? "") }));
+  const { param, enabled } = askedFor(id);
   return useQuery({
     queryKey: ["diagnostics", param],
     queryFn: () => parseResponse(api[":id"].$get({ param: param.value })),
-    enabled: computed(() => toValue(id) !== undefined),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
 

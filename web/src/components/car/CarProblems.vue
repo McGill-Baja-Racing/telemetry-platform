@@ -24,12 +24,13 @@ function effectOf({ effect, signals }: Problem) {
     >
       <UiIssue
         :tone="problem.tone"
-        :title="`${problem.title}: ${nodeList(problem.nodes)}`"
+        :title="problem.title"
+        :where="nodeList(problem.nodes)"
         :effect="effectOf(problem)"
         :cause="problem.cause"
         :check="problem.check"
       >
-        <div class="grid flex-none justify-items-end gap-1 text-right">
+        <div class="grid flex-none justify-items-end gap-1 text-right @3xl:w-26">
           <UiButton
             v-if="problem.from !== null && problem.to !== null"
             size="sm"

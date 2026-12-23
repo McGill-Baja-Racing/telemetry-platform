@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useResizeObserver } from "@vueuse/core";
+import { onClickOutside, useResizeObserver } from "@vueuse/core";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
@@ -16,7 +16,8 @@ import { indexAt, zoomAround } from "./view.ts";
 /**
  * A time series chart, drawn with uPlot. One unit per chart: two measures go in two charts with
  * the same `sync` key, which then share one cursor. The legend shows the values at the cursor, or
- * the last values shown when the cursor is elsewhere. On a page with a chart view, every chart shows
+ * the lowest and highest values shown when the cursor is elsewhere: the last ones on an `ago` axis,
+ * and nothing on a `frequency` axis. On a page with a chart view, every chart shows
  * its range and moves it: drag across to zoom in, double-click to zoom out, and the gestures of
  * `bindWheel` and `bindTouch`. The default slot goes under the title, and `options` at its end.
  */
@@ -61,7 +62,7 @@ const {
   reference?: number;
   /** A place on the x axis drawn as a red line, such as a note's moment. */
   moment?: number;
-  /** The index the legend shows until the cursor is on the chart, or else the last one shown. */
+  /** The index the legend shows until the cursor is on the chart, such as a note's moment. */
   at?: number;
 }>();
 
@@ -78,8 +79,12 @@ const view = axis === "frequency" ? null : useChartView();
 const cursor = ref<{ index: number; left: number; top: number } | null>(null);
 let chart: uPlot | null = null;
 
+/** The samples between the two ends of the chart. */
+const shownIndexes = computed(() =>
+  view ? view.shown.value.map((end) => indexAt(time, end)) : [0, time.length - 1],
+);
 const legendIndex = computed(
-  () => cursor.value?.index ?? at ?? (view ? indexAt(time, view.shown.value[1]) : time.length - 1),
+  () => cursor.value?.index ?? at ?? (axis === "ago" ? shownIndexes.value[1] : undefined),
 );
 const lines = computed(() =>
   series.map((line) => (smoothing ? smooth(time, line.values, smoothing) : line.values)),
@@ -104,9 +109,25 @@ const maxSpan = () =>
     frequency: Number.POSITIVE_INFINITY,
   })[axis];
 
-function valueAt(values: (number | null)[]) {
-  return formatValue(lastValue(time, values, legendIndex.value, maxSpan()), digits);
+function valueAt(values: (number | null)[], index: number) {
+  return formatValue(lastValue(time, values, index, maxSpan()), digits);
 }
+
+/** The lowest and highest values shown of each line, such as "14 to 77". */
+const ranges = computed(() =>
+  lines.value.map((values) => {
+    const [from, to] = shownIndexes.value;
+    let [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (const value of values.slice(from, to + 1)) {
+      if (value === null) continue;
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    }
+    return low > high ? "–" : `${formatValue(low, digits)} to ${formatValue(high, digits)}`;
+  }),
+);
+/** A finger leaves its last place on the chart: a tap elsewhere takes it away. */
+onClickOutside(frame, () => chart?.setCursor({ left: -10, top: -10 }));
 
 /**
  * Amplitudes span decades, so a frequency axis has a log scale, down to 10,000 times less than the
@@ -249,7 +270,13 @@ useResizeObserver(plot, ([entry]) => {
           <span v-for="(line, index) in series" :key="line.label" class="inline-flex items-baseline gap-1.5">
             <i class="h-0.75 w-3 self-center rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
             {{ line.label }}
-            <b class="num min-w-8 text-right font-semibold text-fg">{{ valueAt(lines[index]) }}</b>
+            <!-- The range keeps its place under the value, so that pointing at the chart moves nothing. -->
+            <b class="num grid min-w-8 text-right font-semibold text-fg">
+              <span v-if="axis !== 'ago' && axis !== 'frequency'" class="col-start-1 row-start-1" :class="{ invisible: legendIndex !== undefined }">
+                {{ ranges[index] }}
+              </span>
+              <span v-if="legendIndex !== undefined" class="col-start-1 row-start-1">{{ valueAt(lines[index], legendIndex) }}</span>
+            </b>
           </span>
         </span>
       </div>

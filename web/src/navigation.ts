@@ -49,6 +49,3 @@ export function teamNamed(label: string | undefined) {
 
 /** The teams, to pick one in a list. */
 export const teamOptions = teamNav.map(({ label }) => ({ label, value: label }));
-
-/** The car the app shows, until the server knows several cars. */
-export const car = { number: "57", name: "2026 car" };

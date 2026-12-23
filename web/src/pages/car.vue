@@ -1,100 +1,104 @@
 <script setup lang="ts">
-import { ChartLine } from "@lucide/vue";
-import { computed, useTemplateRef } from "vue";
+import { ChartLine, ChevronLeft, ChevronRight } from "@lucide/vue";
+import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useCarRuns, useRunHealth } from "../components/car/health.ts";
-import RunHealth from "../components/car/RunHealth.vue";
+import CarProblems from "../components/car/CarProblems.vue";
+import { NODE_STATES, useCarRuns, useRunHealth, useStreaks } from "../components/car/health.ts";
+import NodeGrid from "../components/car/NodeGrid.vue";
+import CardLogs from "../components/live/CardLogs.vue";
 import CarNow from "../components/live/CarNow.vue";
-import { durationOf, formatStarted } from "../components/run/run.ts";
-import type { Column, Tone } from "../components/ui/types.ts";
+import { durationOf, RUN_SEARCH, runOptions } from "../components/run/run.ts";
+import { useCar } from "../components/shell/car.ts";
 import UiButton from "../components/ui/UiButton.vue";
+import UiFigures from "../components/ui/UiFigures.vue";
+import UiIconButton from "../components/ui/UiIconButton.vue";
 import UiLoading from "../components/ui/UiLoading.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiSection from "../components/ui/UiSection.vue";
-import UiStatus from "../components/ui/UiStatus.vue";
-import UiTable from "../components/ui/UiTable.vue";
+import UiSelect from "../components/ui/UiSelect.vue";
+import { useCars } from "../composables/useCars.ts";
 import { formatClock } from "../format.ts";
+import { nodeLabel } from "../signals.ts";
 
+const { hasCar, state } = useCar();
 const route = useRoute("/car");
 const router = useRouter();
-const { data: runs, error, refetch } = useCarRuns();
+const { data, error, refetch } = useCarRuns();
+const { isShown } = useCars();
+/** The run of the address too, whatever its car. */
+const runs = computed(() =>
+  (data.value ?? []).filter((run) => isShown(run) || run.id === Number(route.query.run)),
+);
 
-/** `?run=12` in the address picks a run; else the latest whose health frames can be read. */
-const picked = computed(() => {
-  const latest = runs.value?.find((run) => run.firmware === "current") ?? runs.value?.[0];
-  return Number(route.query.run) || latest?.id;
+/** `?run=12` in the address picks a run, else the latest. */
+const index = computed(() =>
+  Math.max(
+    runs.value.findIndex(({ id }) => id === Number(route.query.run)),
+    0,
+  ),
+);
+const run = computed(() => runs.value[index.value]);
+const picked = computed({
+  get: () => String(run.value?.id),
+  set: (id) => router.replace({ query: { run: id } }),
 });
-const { data: report } = useRunHealth(picked);
+const step = (by: number) => {
+  picked.value = String(runs.value[index.value + by].id);
+};
+const options = computed(() => runOptions(runs.value));
 
-type Run = NonNullable<typeof runs.value>[number];
+const { data: report, error: reportError, refetch: readAgain } = useRunHealth(() => run.value?.id);
+const { data: streaks } = useStreaks(() => run.value?.id);
 
-function health({ firmware, problems }: Run): { tone: Tone; word: string } {
-  if (firmware === "none") return { tone: "off", word: "No health data" };
-  if (firmware === "older") return { tone: "off", word: "Older firmware" };
-  if (problems.length === 0) return { tone: "ok", word: "All fine" };
-  const tone = problems.some((problem) => problem.tone === "crit") ? "crit" : "warn";
-  return { tone, word: problems.length === 1 ? "1 problem" : `${problems.length} problems` };
-}
-const wrong = ({ problems }: Run) => [...new Set(problems.map((each) => each.title))].join(", ");
-
-const columns: Column[] = [
-  { key: "run", label: "Run", fill: true },
-  { key: "health", label: "Health" },
-];
-
-const page = useTemplateRef("page");
-/** Back to the top, where the picked run shows: on a phone the list is far below it. */
-function pick(run: Run) {
-  router.replace({ query: { run: String(run.id) } });
-  page.value?.$el.scrollIntoView();
-}
+const figures = computed(() => {
+  const { nodes = [], problems = [] } = report.value ?? {};
+  const heard = nodes.filter(({ state }) => state !== "offline").length;
+  return [
+    { label: "Nodes heard", value: `${heard} of ${nodes.length}` },
+    { label: "Problems", value: String(problems.length) },
+    { label: "Duration", value: formatClock(durationOf(run.value), false) },
+  ];
+});
+const nodes = computed(() =>
+  (report.value?.nodes ?? []).map(({ node, state }) => {
+    const count = streaks.value?.find((each) => each.node === node)?.runs ?? 1;
+    const lasting = state !== "ok" && count > 1;
+    return {
+      name: nodeLabel(node),
+      ...NODE_STATES[state],
+      detail: lasting ? `${count}${count === 10 ? " or more" : ""} runs in a row` : undefined,
+    };
+  }),
+);
 </script>
 
 <template>
-  <UiPage ref="page" title="Car">
+  <UiPage title="Car">
     <CarNow />
 
-    <UiLoading v-if="error || !runs" what="the runs" :error @retry="refetch()" />
-    <p v-else-if="runs.length === 0" class="text-faint">No runs yet</p>
-
-    <div v-else class="flex flex-col gap-10 @4xl:flex-row @4xl:items-start">
-      <div class="grid min-w-0 flex-1 grid-cols-1 gap-10">
-        <UiSection v-if="report" :title="formatStarted(report.run)">
-          <template #actions>
-            <UiButton variant="quiet" :to="`/runs/${report.run.id}`">
-              <ChartLine />Open run
-            </UiButton>
-          </template>
-          <p class="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-muted">
-            <span class="max-w-full truncate font-mono text-xs">{{ report.run.name }}</span>
-            <span class="num">{{ formatClock(durationOf(report.run), false) }}</span>
-          </p>
-        </UiSection>
-        <RunHealth v-if="picked" :run-id="picked" />
+    <UiLoading v-if="error || !data" what="the runs" :error @retry="refetch()" />
+    <p v-else-if="!run" class="text-faint">No run with health data yet</p>
+    <template v-else>
+      <div class="grid grid-cols-1 gap-5">
+        <div class="flex items-center gap-1">
+          <UiSelect v-model="picked" :options label="Run" :search-by="RUN_SEARCH" class="mr-1 min-w-0" />
+          <UiIconButton label="Earlier run" :disabled="index === runs.length - 1" @click="step(1)"><ChevronLeft /></UiIconButton>
+          <UiIconButton label="Later run" :disabled="index === 0" @click="step(-1)"><ChevronRight /></UiIconButton>
+        </div>
+        <UiFigures v-if="report" :items="figures" />
       </div>
-
-      <UiSection title="Latest runs" class="@4xl:w-88 @4xl:flex-none">
-        <UiTable
-          :columns
-          :rows="runs"
-          :row-key="(row) => row.id"
-          :active="(row) => row.id === picked"
-          @pick="pick"
-        >
-          <template #cell-run="{ row }">
-            <button type="button" class="block w-full cursor-pointer text-left">
-              <span class="num block truncate">{{ formatStarted(row) }}</span>
-              <span v-if="row.problems.length" class="block truncate text-sm text-faint">
-                {{ wrong(row) }}
-              </span>
-              <span v-else class="block truncate font-mono text-xs text-faint">{{ row.name }}</span>
-            </button>
+      <UiLoading v-if="reportError || !report" what="the car's health" :error="reportError" @retry="readAgain()" />
+      <template v-else>
+        <UiSection title="Problems">
+          <template #actions>
+            <UiButton variant="quiet" :to="`/runs/${run.id}`"><ChartLine />Open run</UiButton>
           </template>
-          <template #cell-health="{ row }">
-            <UiStatus :tone="health(row).tone">{{ health(row).word }}</UiStatus>
-          </template>
-        </UiTable>
-      </UiSection>
-    </div>
+          <p v-if="report.problems.length === 0" class="text-muted">No problem reported during this run</p>
+          <CarProblems v-else :run-id="report.run.id" :problems="report.problems" />
+        </UiSection>
+        <UiSection title="Nodes"><NodeGrid :nodes /></UiSection>
+      </template>
+    </template>
+    <UiSection v-if="hasCar && state !== 'offline'" title="Logs on the SD card"><CardLogs /></UiSection>
   </UiPage>
 </template>

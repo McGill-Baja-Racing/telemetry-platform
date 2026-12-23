@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { chartableSignals, nameCalculated } from "./signals.ts";
+import {
+  chartableSignals,
+  chartsOf,
+  nameCalculated,
+  nameSignals,
+  nodeLabel,
+  signalLabel,
+} from "./signals.ts";
 
 test("lists sensors first, unknown CAN IDs by number, and no health frames", () => {
   const groups = chartableSignals([
@@ -31,4 +38,41 @@ test("names calculated signals by their formula, in their team's colour, before 
     chart: "CVT ratio",
     digits: 2,
   });
+});
+
+const hubs = ["fl", "fr", "rl", "rr"].map((corner) => `hub_temp_${corner}`);
+const sensors = [
+  { name: "engine_rpm", node: "engine_node_5", units: "rpm" },
+  ...hubs.map((name) => ({ name, node: "hub_node_9", units: "°C" })),
+];
+const shown = () => [...chartableSignals(sensors).values()].flat();
+
+test("a sensor the code does not know takes the name, chart, decimals and board people give it", () => {
+  const chart = "Hub temperature";
+  nameSignals([
+    { key: "hub_temp_fl", label: "Front left hub", chart, digits: 1 },
+    ...hubs.slice(1).map((key) => ({ key, label: null, chart, digits: null })),
+    { key: "node/hub_node_9", label: "Hub board", chart: null, digits: null },
+  ]);
+
+  expect(shown()[1]).toMatchObject({ label: "Front left hub", digits: 1, node: "Hub board" });
+  expect(shown()[2]).toMatchObject({ label: "Hub temp fr", digits: 0 });
+  const [, temperatures] = chartsOf(shown(), {});
+  expect(temperatures).toMatchObject({ title: chart, unit: "°C", names: hubs });
+  expect(new Set(temperatures.series.map(({ color }) => color)).size).toBe(4);
+
+  nameSignals([]);
+  expect([signalLabel("hub_temp_fl"), nodeLabel("hub_node_9")]).toEqual([
+    "Hub temp fl",
+    "Hub node 9",
+  ]);
+});
+
+test("signals of different units never share an axis, even when put on the same chart", () => {
+  nameSignals([{ key: "hub_temp_fl", label: null, chart: "Engine speed", digits: null }]);
+  expect(chartsOf(shown().slice(0, 2), {}).map(({ title, unit }) => [title, unit])).toEqual([
+    ["Engine speed", "rpm"],
+    ["Engine speed, °C", "°C"],
+  ]);
+  nameSignals([]);
 });

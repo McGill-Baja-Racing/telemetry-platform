@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { compress } from "hono/compress";
+import { carRoutes } from "./cars/routes.ts";
 import { savedWorkRoutes } from "./cloud/routes.ts";
 import { collectorRoutes } from "./collector/routes.ts";
 import { exportRoutes } from "./exports/routes.ts";
@@ -13,6 +14,7 @@ import { uploadRoutes } from "./recordings/upload.ts";
 import { sessionRoutes, signedIn } from "./session/routes.ts";
 import { teamRoutes } from "./teams/routes.ts";
 import { trackRoutes } from "./tracks/routes.ts";
+import { viewRoutes } from "./views/routes.ts";
 
 /**
  * Keep the calls chained: `AppType` carries the route types to the frontend. Every route after
@@ -24,6 +26,7 @@ export const app = new Hono()
   .get("/health", (c) => c.json({ ok: true }))
   .route("/session", sessionRoutes)
   .use(signedIn)
+  .route("/cars", carRoutes)
   .route("/collector", collectorRoutes)
   .route("/diagnostics", diagnosticsRoutes)
   .route("/exports", exportRoutes)
@@ -35,7 +38,8 @@ export const app = new Hono()
   .route("/saved-work", savedWorkRoutes)
   .route("/teams", teamRoutes)
   .route("/tracks", trackRoutes)
-  .route("/uploads", uploadRoutes);
+  .route("/uploads", uploadRoutes)
+  .route("/views", viewRoutes);
 
 export type { LiveLaps } from "./live/laps.ts";
 export type { LiveRow } from "./live/relay.ts";

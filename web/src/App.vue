@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { signedOut } from "./api.ts";
 import { useFormulas } from "./components/formulas/formulas.ts";
+import { useSharedViews } from "./components/run/sharedViews.ts";
 import AppSidebar from "./components/shell/AppSidebar.vue";
 import CarBar from "./components/shell/CarBar.vue";
 import { useCar } from "./components/shell/car.ts";
@@ -12,6 +13,8 @@ const { hasCar } = useCar();
 
 /** Calculated signals are named by their formula on every page. */
 useFormulas();
+/** Signals and boards have the names people gave them, too. */
+useSharedViews();
 </script>
 
 <template>
