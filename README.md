@@ -129,7 +129,7 @@ server/src/session/     sign-in with the club's password, when the server has on
 server/src/recordings/  imports logs, serves recordings and their samples to the charts, and finds a start line for laps when the team set none
 server/src/exports/     CSV downloads of runs, and the formats teams save for them
 server/src/formulas/    calculated signals: formulas over the car's signals, for charts and exports
-server/src/live/        the car right now: its state, samples, laps and calculated signals as they come, and recording from here
+server/src/live/        the car right now: its state, samples, place, laps and calculated signals as they come, and recording from here
 server/src/health/      the health frames of a run: how each node did, and what failed
 server/src/notes/       notes on a run or one of its moments, their replies, and moments marked while the car records
 server/src/teams/       what each team reads in the runs of a day

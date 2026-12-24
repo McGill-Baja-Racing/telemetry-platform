@@ -42,5 +42,6 @@ export const app = new Hono()
   .route("/views", viewRoutes);
 
 export type { LiveLaps } from "./live/laps.ts";
+export type { LivePlace, TrackPart } from "./live/place.ts";
 export type { LiveRow } from "./live/relay.ts";
 export type AppType = typeof app;

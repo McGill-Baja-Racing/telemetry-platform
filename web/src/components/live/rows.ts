@@ -1,4 +1,5 @@
-import type { LiveRow } from "server";
+import type { LiveRow, TrackPart } from "server";
+import type { Outline } from "../run/run.ts";
 
 /** The longest history the charts offer. */
 const KEPT_MS = 120_000;
@@ -19,5 +20,14 @@ export function liveSamples(rows: LiveRow[], seconds: number, names: string[]) {
     values: Object.fromEntries(
       names.map((name) => [name, shown.map(({ values }) => values[name] ?? null)]),
     ),
+  };
+}
+
+/** `track` with what the server adds to it: the whole track when the page has none. */
+export function grownTrack(track: Outline, { from, lat, lon, starts }: TrackPart): Outline {
+  return {
+    lat: [...track.lat.slice(0, from), ...lat],
+    lon: [...track.lon.slice(0, from), ...lon],
+    starts: [...track.starts.slice(0, from), ...starts],
   };
 }

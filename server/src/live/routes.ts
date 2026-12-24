@@ -49,7 +49,8 @@ export const relayOf = (masterUrl: string) => new Relay(new Car(new Master(maste
 /** What the car's screens and buttons use. The online server has no `relay`: no car, no live. */
 export function carRoutes(relay: Relay | null) {
   const car = relay?.car;
-  const carState = () => (car ? { ...car.read(), liveProblem: relay.problem } : null);
+  const carState = () =>
+    car ? { ...car.read(), liveProblem: relay.problem, place: relay.place ?? null } : null;
 
   const withCar = createMiddleware<{ Variables: { car: Car; relay: Relay } }>(async (c, next) => {
     if (!car || !relay) return c.json({ error: "No car is connected to this server" }, 404);
