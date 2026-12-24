@@ -83,6 +83,8 @@ async function gpsOffsetMs(path: string, utcBytes: number) {
   if (!first) return 0;
   const start = utcBytes + first.index * RECORD_BYTES;
   const record = createReadStream(path, { start, end: start + RECORD_BYTES - 1 });
-  for await (const { timestampMs } of readSamples(record)) return first.utcMs - timestampMs;
+  for await (const [sample] of readSamples(record)) {
+    if (sample) return first.utcMs - sample.timestampMs;
+  }
   return 0;
 }
