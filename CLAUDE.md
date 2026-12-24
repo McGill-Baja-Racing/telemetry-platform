@@ -24,7 +24,7 @@ Run the tests of what you changed as you go, and the whole suite once at the end
 
 ## What the code does not show
 
-- `samples` is compressed after 7 days. Deleting or updating old rows through a join decompresses every run, then fails: write the recording's id and its time bounds as constants.
+- `samples` is compressed as a log is imported. Deleting or updating its rows through a join decompresses every run, then fails: write the recording's id and its time bounds as constants.
 - Runs without a GPS fix, most of them so far, are dated from 1970-01-01.
 - `db:generate` writes the migration of a table. Hypertables, triggers and data go in one of their own: `pnpm --filter server exec drizzle-kit generate --custom --name=<what>`.
 - What people type is exchanged between the laptop and the online server. A new table of that kind takes an entry in `server/src/cloud/kinds.ts` and a trigger, as in migration 0012, or it stays on one side.

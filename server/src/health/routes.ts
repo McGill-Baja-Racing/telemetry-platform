@@ -2,6 +2,7 @@ import { and, between, eq, inArray, sql as raw } from "drizzle-orm";
 import { Hono } from "hono";
 import { db, sql } from "../db/index.ts";
 import { recordings, sampleSeconds, signals } from "../db/schema.ts";
+import { readArchived } from "../recordings/archive.ts";
 import { idParam, notFound } from "../recordings/routes.ts";
 import { CURRENT_STATUS, EVENT_COUNT_MAX, EVENT_ID, STATUS_ID } from "./decode.ts";
 import { buildReport, type Frame } from "./report.ts";
@@ -57,7 +58,10 @@ async function readableRuns() {
       ),
     );
   const runs = await db.select().from(recordings).where(inArray(recordings.id, readable));
-  return runs.toSorted((a, b) => datedAt(b) - datedAt(a));
+  const archived = await readArchived();
+  return runs
+    .map((run) => ({ ...run, archived: archived.has(run.id) }))
+    .toSorted((a, b) => datedAt(b) - datedAt(a));
 }
 
 async function signalNames() {
@@ -86,7 +90,7 @@ export const diagnosticsRoutes = new Hono()
   /** For how many runs each node has been as it was in this one, up to `LOOK_BACK`. */
   .get("/:id/streaks", idParam, async (c) => {
     const { id } = c.req.valid("param");
-    const readable = await readableRuns();
+    const readable = (await readableRuns()).filter((run) => run.id === id || !run.archived);
     const at = readable.findIndex((run) => run.id === id);
     if (at < 0) return c.json(notFound, 404);
     const runs = readable.slice(at, at + LOOK_BACK);

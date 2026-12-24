@@ -12,6 +12,7 @@ import { logTitle } from "../live/logName.ts";
 import { alertOf } from "../live/problem.ts";
 import RenameLog from "../live/RenameLog.vue";
 import StartRecording from "../live/StartRecording.vue";
+import { whereabouts } from "../live/whereabouts.ts";
 import NoteForm from "../notes/NoteForm.vue";
 import { useRunViews } from "../run/views.ts";
 import UiDialog from "../ui/UiDialog.vue";
@@ -63,12 +64,13 @@ const file = computed(() => car.value?.status?.file ?? null);
 
 /** What the state alone does not say. */
 const situation = computed(() => {
-  const { silentSeconds = null, recordingSeconds = null } = car.value ?? {};
+  const { silentSeconds = null, recordingSeconds = null, place } = car.value ?? {};
   const name = file.value && logTitle(file.value);
   switch (state.value) {
     case "starting":
       return "Waiting for GPS time, up to 3 s";
     case "recording":
+      if (place?.stopped && !place.lost) return whereabouts(place).words;
       return recordingSeconds === null ? name : `${name}, ${formatClock(recordingSeconds, false)}`;
     case "reconnecting":
       return silentSeconds === null

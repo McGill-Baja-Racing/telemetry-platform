@@ -10,12 +10,12 @@ import {
 } from "../recordings/track.ts";
 import { physical } from "./car.ts";
 
-/** The GPS can fall back to one fix a second: up to twice that, a line crossed is still timed. */
-const HOLE_SECONDS = 2;
+/** The GPS can fall back to one fix a second: up to twice that, the car was followed all along. */
+export const HOLE_SECONDS = 2;
 /** With a hole in it, a lap this many times the best one may be several: a crossing was missed. */
 const SEVERAL_LAPS = 1.5;
 /** Before a first lap tells how long they are, a longer hole may hide one. */
-const SHORTEST_LAP_SECONDS = 30;
+export const SHORTEST_LAP_SECONDS = 30;
 /** Finding the crossings takes 2 ms per track the team knows, after four hours. */
 const SEARCH_MS = 1000;
 
@@ -28,7 +28,29 @@ export type LiveLaps = {
   best: number | null;
   /** Since the car crossed the start line. */
   current: number | null;
+  /** The two ends of the start line. */
+  line: Point[];
 };
+
+/** Where the car was, `time` in seconds on its clock and `speed` in km/h. */
+export type Fix = Point & { time: number; speed: number };
+
+/** The last fix in what the car just sent, or null without a whole one. */
+export function fixIn(samples: LiveSample[]): Fix | null {
+  const [speed, lat, lon] = [CAN_ID_SPEED, CAN_ID_LATITUDE, CAN_ID_LONGITUDE].map((canId) =>
+    samples.find((sample) => sample.canId === canId),
+  );
+  // An older firmware sends 0, 0 without a fix.
+  if (!speed || !lat?.value || !lon?.value) return null;
+  // Read between the three samples of a fix, it is whole the next time.
+  if ([lat, lon].some(({ timestampMs }) => timestampMs !== speed.timestampMs)) return null;
+  return {
+    time: speed.timestampMs / 1000,
+    lat: physical(lat.canId, lat.value),
+    lon: physical(lon.canId, lon.value),
+    speed: physical(speed.canId, speed.value),
+  };
+}
 
 /**
  * Times the laps of the recording in progress as the run will, once imported: from the same fixes
@@ -42,8 +64,8 @@ export class LapTimer {
   /** When nothing was read, in seconds on the car's clock, as `#track` counts them. */
   #holes: [from: number, to: number][] = [];
   #readAt: number | null = null;
-  /** When the car crossed the start line, or null without one. */
-  #crossings: number[] | null = null;
+  /** The start line and when the car crossed it, or null without one. */
+  #start: { line: Point[]; crossings: number[] } | null = null;
   #searchedMs = 0;
 
   constructor(tracks: () => { lines: Point[] }[]) {
@@ -51,45 +73,30 @@ export class LapTimer {
   }
 
   /** Adds what was read at `carMs`. Another log starts over: `seen` is whether it just started. */
-  take(log: string | null, seen: boolean, carMs: number, samples: LiveSample[]) {
+  take(log: string | null, seen: boolean, carMs: number, fix: Fix | null) {
     if (log !== this.#log) {
       this.#log = log;
       this.#track = emptyTrack();
       this.#holes = [];
       this.#readAt = seen ? carMs / 1000 : 0;
-      this.#crossings = null;
+      this.#start = null;
       this.#searchedMs = 0;
     }
     this.#holes = this.#holesUntil(carMs);
     this.#readAt = carMs / 1000;
-
-    const [speed, lat, lon] = [CAN_ID_SPEED, CAN_ID_LATITUDE, CAN_ID_LONGITUDE].map((canId) =>
-      samples.find((sample) => sample.canId === canId),
-    );
-    if (!speed || !lat || !lon) return;
-    const time = speed.timestampMs / 1000;
-    const isNew = time > (this.#track.time.at(-1) ?? 0);
-    // Read between the three samples of a fix, it is whole the next time.
-    const isWhole = [lat, lon].every(({ timestampMs }) => timestampMs === speed.timestampMs);
-    if (!isNew || !isWhole) return;
-    addFix(this.#track, {
-      time,
-      lat: physical(lat.canId, lat.value),
-      lon: physical(lon.canId, lon.value),
-      speed: physical(speed.canId, speed.value),
-    });
+    if (fix && fix.time > (this.#track.time.at(-1) ?? 0)) addFix(this.#track, fix);
   }
 
   /** The laps when the car's clock says `carMs`, or nothing on a track without a start line. */
   at(carMs: number): LiveLaps | undefined {
-    const crossings = this.#findCrossings(carMs);
-    if (!crossings) return undefined;
+    const found = this.#findStart(carMs);
+    if (!found) return undefined;
     const holes = this.#holesUntil(carMs);
     const isHidden = (from: number, to: number) =>
       holes.some(([start, end]) => start < to && from < end);
 
     // The last one is the lap in progress.
-    const ends = [...crossings, carMs / 1000];
+    const ends = [...found.crossings, carMs / 1000];
     const laps = ends.slice(1).map((to, i) => {
       const from = ends[i];
       const timed = !isHidden(from, from) && !isHidden(to, to);
@@ -114,6 +121,7 @@ export class LapTimer {
       last: timeOf(done.at(-1)),
       best: hasBest ? best : null,
       current: timeOf(laps.at(-1)),
+      line: found.line,
     };
   }
 
@@ -125,16 +133,16 @@ export class LapTimer {
       : this.#holes;
   }
 
-  #findCrossings(carMs: number) {
-    if (carMs - this.#searchedMs < SEARCH_MS) return this.#crossings;
+  #findStart(carMs: number) {
+    if (carMs - this.#searchedMs < SEARCH_MS) return this.#start;
     this.#searchedMs = carMs;
-    this.#crossings = null;
+    this.#start = null;
     for (const { lines } of this.#tracks()) {
       const gate = gateAt(this.#track, lines[0]);
       if (!gate) continue;
-      this.#crossings = gate.crossings.map(({ time }) => time);
+      this.#start = { line: gate.points, crossings: gate.crossings.map(({ time }) => time) };
       break;
     }
-    return this.#crossings;
+    return this.#start;
   }
 }

@@ -27,24 +27,29 @@ type Summary = {
   /** GPS time minus master clock: constant within a log, it also dates samples before the fix. */
   clockOffsetMs: number | null;
   canIds: Set<number>;
+  /** Whether the samples of each signal, taken alone, came in time order. */
+  inOrder: boolean;
 };
 
 /**
- * Samples come in the order the master received them, not in time order. Skips records without a
- * master time: until July 2026 the master logged every CAN frame, such as state reports (time 0) and
- * eCVT drive frames, and until late September engine frames with a negative time. No session lasts
- * the 2³¹ ms (24.8 days) the firmware allows.
+ * Gives the samples many at a time, as one by one is 10 times slower. They come in the order the
+ * master received them, not in time order. Skips records without a master time: until July 2026 the
+ * master logged every CAN frame, such as state reports (time 0) and eCVT drive frames, and until late
+ * September engine frames with a negative time. No session lasts the 2³¹ ms (24.8 days) the firmware
+ * allows.
  */
-export async function* readSamples(input: AsyncIterable<Uint8Array>): AsyncGenerator<Sample> {
+export async function* readSamples(input: AsyncIterable<Uint8Array>): AsyncGenerator<Sample[]> {
   let index = 0;
   for await (const records of wholeRecords(input, RECORD_BYTES)) {
+    const samples: Sample[] = [];
     for (let offset = 0; offset < records.length; offset += RECORD_BYTES, index++) {
       const timestampMs = records.readUInt32LE(offset + 12);
       if (timestampMs === 0 || timestampMs >= 2 ** 31) continue;
       const canId = records.readUInt32LE(offset) & 0x7ff;
       const value = decodedValue(canId, records.readInt32LE(offset + 8));
-      yield { index, canId, value, timestampMs };
+      samples.push({ index, canId, value, timestampMs });
     }
+    yield samples;
   }
 }
 
@@ -73,26 +78,37 @@ export async function firstUtc(input: AsyncIterable<Uint8Array>): Promise<FirstU
 }
 
 export async function summarize(
-  samples: AsyncIterable<Sample>,
+  batches: AsyncIterable<Sample[]>,
   firstUtc: FirstUtc | null,
 ): Promise<Summary> {
   let sampleCount = 0;
   const recorded = { first: Number.POSITIVE_INFINITY, last: Number.NEGATIVE_INFINITY };
   const events = { ...recorded };
   let clockOffsetMs: number | null = null;
-  const canIds = new Set<number>();
+  const latest = new Map<number, number>();
+  let inOrder = true;
 
-  for await (const sample of samples) {
-    if (sample.index === firstUtc?.index) clockOffsetMs = firstUtc.utcMs - sample.timestampMs;
-    sampleCount++;
-    const times = isEventOrDiagnostics(sample.canId) ? events : recorded;
-    times.first = Math.min(times.first, sample.timestampMs);
-    times.last = Math.max(times.last, sample.timestampMs);
-    canIds.add(sample.canId);
+  for await (const samples of batches) {
+    sampleCount += samples.length;
+    for (const { index, canId, timestampMs } of samples) {
+      if (index === firstUtc?.index) clockOffsetMs = firstUtc.utcMs - timestampMs;
+      const times = isEventOrDiagnostics(canId) ? events : recorded;
+      times.first = Math.min(times.first, timestampMs);
+      times.last = Math.max(times.last, timestampMs);
+      if (timestampMs < (latest.get(canId) ?? 0)) inOrder = false;
+      latest.set(canId, timestampMs);
+    }
   }
 
   const { first, last } = Number.isFinite(recorded.first) ? recorded : events;
-  return { sampleCount, firstTimestampMs: first, lastTimestampMs: last, clockOffsetMs, canIds };
+  return {
+    sampleCount,
+    firstTimestampMs: first,
+    lastTimestampMs: last,
+    clockOffsetMs,
+    canIds: new Set(latest.keys()),
+    inOrder,
+  };
 }
 
 async function* wholeRecords(input: AsyncIterable<Uint8Array>, size: number) {

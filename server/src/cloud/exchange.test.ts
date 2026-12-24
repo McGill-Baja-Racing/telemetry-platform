@@ -346,6 +346,50 @@ test("both servers use the same start line and skip the same laps", async () => 
   expect(await linesOf(online)).toEqual([older, newer]);
 });
 
+test("both servers archive the same runs, and the last decision wins", async () => {
+  const sha256 = randomUUID();
+  const run = await addRunToBoth();
+  const alone = await addRun(laptop, sha256);
+  const archive = ({ api }: Server, archived: boolean, ...runs: number[]) =>
+    api.recordings.archived.$put({ json: { runs, archived } });
+  const archivedOn = async ({ api }: Server) =>
+    (await parseResponse(api.recordings.$get())).flatMap(({ id, archived }) =>
+      archived ? id : [],
+    );
+  await archive(laptop, true, run.here, alone);
+  await exchange();
+  expect(await archivedOn(online)).toEqual([run.there]);
+  // The other one waits for its run.
+  expect(laptop.waitingChanges()).toBe(1);
+  const aloneThere = await addRun(online, sha256);
+  await exchange();
+  await expectSame();
+  expect(await archivedOn(online)).toContain(aloneThere);
+
+  await archive(online, false, run.there);
+  await exchange();
+  await expectSame();
+  expect(await archivedOn(laptop)).toEqual([alone]);
+
+  // Archived at the track, then again and brought back at home, before they meet.
+  await archive(laptop, true, run.here);
+  await archive(online, true, run.there);
+  await sleep(5);
+  await archive(online, false, run.there);
+  await exchange();
+  await expectSame();
+  expect(await archivedOn(laptop)).toEqual([alone]);
+  expect(await archivedOn(online)).toEqual([aloneThere]);
+
+  await archive(online, false, aloneThere);
+  await sleep(5);
+  await archive(laptop, false, alone);
+  await archive(laptop, true, alone);
+  await exchange();
+  await expectSame();
+  expect(await archivedOn(online)).toEqual([aloneThere]);
+});
+
 test("both servers know the same cars, names of signals and team views", async () => {
   const next = { number: "", name: "2027 car", since: "2027-05-01" };
   const car = await parseResponse(laptop.api.cars.$post({ json: next }));

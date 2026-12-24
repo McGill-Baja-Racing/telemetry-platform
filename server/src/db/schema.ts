@@ -160,6 +160,21 @@ export const skippedLaps = pgTable(
   (table) => [index().on(table.recordingId)],
 );
 
+/**
+ * What the team decided of a run: archived, the lists leave it out and nothing of it is deleted. One
+ * brought back keeps its row, so that the last decision wins between the laptop and online: there, a
+ * deletion would lose to the change it undoes.
+ */
+export const archivedRuns = pgTable("archived_runs", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  /** The run's, which both servers know it by. */
+  sha256: text()
+    .notNull()
+    .unique()
+    .references(() => recordings.sha256, { onDelete: "cascade" }),
+  archived: boolean().notNull(),
+});
+
 /** A season's car. A run belongs to the car in use on its day: the last one to start by then. */
 export const cars = pgTable("cars", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),

@@ -58,18 +58,22 @@ export function momentsOf({ time, values }: Samples, { signal, above, value }: H
 }
 
 export type Point = { lat: number; lon: number };
-type Fixes = { lat: number[]; lon: number[] };
+export type Fixes = { lat: number[]; lon: number[] };
 /** The fixes in seconds from the start of the run, km/h, and metres driven. */
 export type Track = Fixes & { time: number[]; speed: number[]; distance: number[] };
+
+/** The ground a car has driven on so far: `starts` says of each point whether a line starts there. */
+export type Outline = Fixes & { starts: boolean[] };
 
 /** Where a track lies, in degrees: `shrink` turns longitude into degrees of latitude. */
 export function trackExtent({ lat, lon }: Fixes) {
   // Not Math.min(...lat): a long run has more fixes than a call takes arguments.
   const min = (list: number[]) => list.reduce((a, b) => Math.min(a, b));
   const max = (list: number[]) => list.reduce((a, b) => Math.max(a, b));
-  const [south, north, west] = [min(lat), max(lat), min(lon)];
+  const [south, north, west, east] = [min(lat), max(lat), min(lon), max(lon)];
   const shrink = Math.cos((((south + north) / 2) * Math.PI) / 180);
-  return { south, north, west, shrink, size: Math.max((max(lon) - west) * shrink, north - south) };
+  const size = Math.max((east - west) * shrink, north - south);
+  return { south, north, west, east, shrink, size };
 }
 
 const METRES_PER_DEGREE = 111_195;
@@ -254,6 +258,21 @@ type Recording = { startedAt: string; endedAt: string; gpsTime: boolean; driver?
 /** Seconds. */
 export function durationOf(run: { startedAt: string; endedAt: string }) {
   return (Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000;
+}
+
+/** Whether the logger named the run, by number or by date, and nobody since. */
+export const isUnnamed = ({ name }: { name: string }) => /^log_[\d_-]+\.bin$/.test(name);
+
+/** Seconds. The car records whenever it is switched on: a shorter run rarely holds anything. */
+export const SHORT_SECONDS = 30;
+
+/**
+ * Whether nobody would miss a run: a short one in which the car did not move, `topSpeed` being in
+ * km/h, that nobody named or gave a driver.
+ */
+export function isForgettable(run: Recording & { name: string; topSpeed: number | null }) {
+  const moved = (run.topSpeed ?? 0) >= PARKED_SPEED;
+  return durationOf(run) < SHORT_SECONDS && !moved && isUnnamed(run) && !run.driver;
 }
 
 export function formatStarted(run: Recording) {

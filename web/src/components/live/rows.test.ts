@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { keptRows, liveSamples } from "./rows.ts";
+import { grownTrack, keptRows, liveSamples } from "./rows.ts";
 
 const row = (seconds: number, values = {}) => ({ at: 1_000_000 + seconds * 1000, values });
 
@@ -17,4 +17,15 @@ test("charts get the window asked for, with a hole where a signal sent nothing",
     values: { speed: [2, null, null], rpm: [null, null, 9] },
   });
   expect(liveSamples([], 10, ["speed"])).toEqual({ time: [], values: { speed: [] } });
+});
+
+test("the track grows from its last point, and starts over with a new recording", () => {
+  const track = { lat: [45, 46], lon: [-73, -74], starts: [true, false] };
+  expect(grownTrack(track, { from: 2, lat: [47], lon: [-75], starts: [true] })).toEqual({
+    lat: [45, 46, 47],
+    lon: [-73, -74, -75],
+    starts: [true, false, true],
+  });
+  const none = { lat: [], lon: [], starts: [] };
+  expect(grownTrack(track, { from: 0, ...none })).toEqual(none);
 });

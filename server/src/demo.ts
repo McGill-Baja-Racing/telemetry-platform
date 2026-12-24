@@ -12,5 +12,7 @@ await car.listen(Number(new URL(env.MASTER_URL ?? "").port));
 await prepare(env.DATABASE_URL);
 await import("./index.ts");
 
+/** It stops on its circuit now and then, as a car that broke down would. */
+setInterval(() => car.park(20), 120_000);
 /** `kill -USR2 <pid>` cuts the engine's board off, to see what the app says of it. */
 process.on("SIGUSR2", () => car.silence("engine_node_5"));

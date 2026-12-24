@@ -65,9 +65,8 @@ function placeAt(ms: number, lapSeconds: number) {
   };
 }
 
-/** In km/h. */
-function speedAt(ms: number, lapSeconds: number) {
-  const [from, to] = [placeAt(ms - 50, lapSeconds), placeAt(ms + 50, lapSeconds)];
+/** In km/h, between two places the car was at 0.1 s apart. */
+function speedBetween([from, to]: ReturnType<typeof placeAt>[]) {
   const north = (to.lat - from.lat) * METRES_PER_DEGREE;
   return (Math.hypot(north, (to.lon - from.lon) * eastPerDegree) / 0.1) * 3.6;
 }
@@ -90,6 +89,8 @@ export class FakeMaster {
   hasOtherViewer = false;
   /** How long the car takes to go round its circuit, about 400 m. */
   lapSeconds = 40;
+  /** When it stands still, on the car's clock. */
+  #parked: { fromMs: number; toMs: number }[] = [];
   /** What was asked, such as "GET /api/status", in the order it was answered. */
   requests: string[] = [];
   /** How many times live data was given to a viewer. */
@@ -118,6 +119,20 @@ export class FakeMaster {
   /** Cuts a node off, or a sensor that is not a node: `aim_evo4s`. */
   silence(node: string) {
     this.silent.set(node, masterClock());
+  }
+
+  /** Stops on the circuit for a while, from now on or once it has done the stop before. */
+  park(seconds: number) {
+    const fromMs = Math.max(masterClock(), this.#parked.at(-1)?.toMs ?? 0);
+    this.#parked.push({ fromMs, toMs: fromMs + seconds * 1000 });
+  }
+
+  /** Where the car is at `ms` on its clock. */
+  #placeAt(ms: number) {
+    const stoppedMs = this.#parked
+      .filter(({ fromMs }) => fromMs < ms)
+      .reduce((sum, { fromMs, toMs }) => sum + Math.min(ms, toMs) - fromMs, 0);
+    return placeAt(ms - stoppedMs, this.lapSeconds);
   }
 
   get hasViewer() {
@@ -182,9 +197,11 @@ export class FakeMaster {
 
   /** What a signal reads at `ms` on the car's clock. */
   #valueAt({ id, name, units }: FakeSignal, ms: number) {
-    if (name === "gps_speed") return Math.round(speedAt(ms, this.lapSeconds) * 100);
-    if (name === "gps_latitude") return Math.round(placeAt(ms, this.lapSeconds).lat * 1e7);
-    if (name === "gps_longitude") return Math.round(placeAt(ms, this.lapSeconds).lon * 1e7);
+    if (name === "gps_speed") {
+      return Math.round(speedBetween([ms - 50, ms + 50].map((at) => this.#placeAt(at))) * 100);
+    }
+    if (name === "gps_latitude") return Math.round(this.#placeAt(ms).lat * 1e7);
+    if (name === "gps_longitude") return Math.round(this.#placeAt(ms).lon * 1e7);
     const [middle, swing] = shapes[units];
     return Math.round(middle + swing * Math.sin(ms / 1500 + id));
   }
