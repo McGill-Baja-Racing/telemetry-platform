@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeftRight, Check, Download, Link, MessageSquarePlus } from "@lucide/vue";
+import { Archive, ArrowLeftRight, Check, Download, Link, MessageSquarePlus } from "@lucide/vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useClipboard, useElementSize } from "@vueuse/core";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
@@ -15,6 +15,7 @@ import {
   rangeParam,
   rangeQuery,
   readSamples,
+  useArchive,
   useRun,
   useSamples,
 } from "../../components/run/queries.ts";
@@ -40,8 +41,10 @@ import { useRunViews } from "../../components/run/views.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiDialog from "../../components/ui/UiDialog.vue";
 import UiFacts from "../../components/ui/UiFacts.vue";
+import UiIconButton from "../../components/ui/UiIconButton.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiSegmented from "../../components/ui/UiSegmented.vue";
+import UiStatus from "../../components/ui/UiStatus.vue";
 import UiTabs from "../../components/ui/UiTabs.vue";
 import { formatValue } from "../../format.ts";
 import { chartableSignals } from "../../signals.ts";
@@ -53,6 +56,11 @@ const { param, hasTrack, distance, lines, place, laps, lapsRead, toggleLap, gate
   loaded;
 const { data: run } = loaded.run;
 const { data: track } = loaded.track;
+
+const { mutate: sendArchived, isPending: archiving, error: archiveError } = useArchive();
+const archiveFailure = useFailure(archiveError);
+const setArchived = (archived: boolean) =>
+  sendArchived({ runs: [Number(route.params.id)], archived });
 
 const duration = computed(() => (run.value ? durationOf(run.value) : 0));
 const groups = computed(() => chartableSignals(run.value?.signals ?? []));
@@ -206,8 +214,16 @@ function onCursor(index: number | null) {
       <UiButton @click="copyLink">
         <component :is="copied ? Check : Link" /><span class="max-sm:sr-only">{{ copied ? "Copied" : "Copy link" }}</span>
       </UiButton>
+      <UiIconButton v-if="!run.archived" label="Archive this run" :disabled="archiving" @click="setArchived(true)">
+        <Archive />
+      </UiIconButton>
     </template>
     <template #details>
+      <div v-if="run.archived" class="flex items-center gap-3">
+        <UiStatus tone="off">Archived</UiStatus>
+        <UiButton size="sm" :disabled="archiving" @click="setArchived(false)">Restore</UiButton>
+      </div>
+      <p v-if="archiveFailure" role="alert" class="text-crit">{{ archiveFailure }}</p>
       <UiFacts :items="meta" />
     </template>
 

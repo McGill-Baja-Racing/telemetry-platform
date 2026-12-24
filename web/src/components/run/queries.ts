@@ -32,6 +32,15 @@ export function useRecordings() {
   });
 }
 
+/** Takes runs out of every list for the whole team, or back in. Nothing of them is deleted. */
+export function useArchive() {
+  return useSend(
+    (json: { runs: number[]; archived: boolean }) =>
+      parseResponse(client.api.recordings.archived.$put({ json })),
+    ["recordings", "recording", "team-runs", "diagnostics"],
+  );
+}
+
 /**
  * The laps of a run between `lines`: the start line, then the sector lines. Without one on its
  * track, they start at a line found there, if the run is made of laps.
