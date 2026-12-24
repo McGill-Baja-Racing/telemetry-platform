@@ -4,6 +4,7 @@ import {
   bestSectors,
   equalSectors,
   hasDriven,
+  isForgettable,
   isOnTrack,
   lapAt,
   lapGap,
@@ -178,4 +179,22 @@ test("finds when the car first moved, past the speed a parked one shows", () => 
   const fixes = { lat: [], lon: [], distance: [], time: [2, 3, 4, 5] };
   expect(movedAt({ ...fixes, speed: [0, 4.2, 6, 12] })).toBe(4);
   expect(movedAt({ ...fixes, speed: [0, 4.2, 0, 0] })).toBe(0);
+});
+
+test("nobody would miss a short run in which the car stood still, unless someone named it", () => {
+  const run = {
+    name: "log_0412.bin",
+    startedAt: "2026-11-08T14:31:00.000Z",
+    endedAt: "2026-11-08T14:31:29.900Z",
+    gpsTime: true,
+    // What a parked car's GPS shows.
+    topSpeed: 4.2,
+    driver: null,
+  };
+  expect(isForgettable(run)).toBe(true);
+  expect(isForgettable({ ...run, name: "log_2026-11-08_14-31.bin", topSpeed: null })).toBe(true);
+  expect(isForgettable({ ...run, endedAt: "2026-11-08T14:31:30.000Z" })).toBe(false);
+  expect(isForgettable({ ...run, topSpeed: 6 })).toBe(false);
+  expect(isForgettable({ ...run, name: "brake_test.bin" })).toBe(false);
+  expect(isForgettable({ ...run, driver: "Remy" })).toBe(false);
 });

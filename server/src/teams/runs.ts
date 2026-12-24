@@ -1,4 +1,5 @@
 import { sql } from "../db/index.ts";
+import { readArchived } from "../recordings/archive.ts";
 import { PRESSED } from "./brakes.ts";
 import {
   CAN_IDS,
@@ -46,8 +47,13 @@ export async function readTeamRuns() {
     having max(high) filter (where can_id = ${CAN_IDS.speed}) >= ${DRIVING_SPEED}
     order by started_at
   `;
-  // Postgres writes "2026-11-08 18:56:21+00", which not every browser reads.
-  return runs.map((run) => ({ ...run, startedAt: new Date(run.startedAt).toISOString() }));
+  const archived = await readArchived();
+  return runs.map((run) => ({
+    ...run,
+    // Postgres writes "2026-11-08 18:56:21+00", which not every browser reads.
+    startedAt: new Date(run.startedAt).toISOString(),
+    archived: archived.has(run.id),
+  }));
 }
 
 /** The top speed of each run, when, and the seconds the car was moving. */

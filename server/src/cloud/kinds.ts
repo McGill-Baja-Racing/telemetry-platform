@@ -1,5 +1,6 @@
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
+  archivedRuns,
   cars,
   exportFormats,
   formulas,
@@ -67,6 +68,14 @@ export const kinds: Record<string, Kind> = {
   },
   run_names: { table: recordings, column: "name" },
   drivers: { table: recordings, column: "driver" },
+  archived_runs: {
+    table: archivedRuns,
+    refs: (row, to) => {
+      // Only so that it waits for a run that is not here yet: `sha256` is the same everywhere.
+      to("recordings", row.sha256);
+      return row;
+    },
+  },
   notes: {
     table: notes,
     refs: ({ recordingId, replyTo, ...row }, to) => ({

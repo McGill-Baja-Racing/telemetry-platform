@@ -15,7 +15,8 @@ import {
   summarize,
 } from "../master/log-format.ts";
 
-const COPY_BATCH_ROWS = 5_000;
+/** The most rows that TimescaleDB compresses together. */
+const COMPRESSED_ROWS = 1_000;
 const UNKNOWN_NODE = "unknown";
 
 type StoredSignal = SignalInfo & { canId: number };
@@ -76,8 +77,15 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
     });
     await storeSignals(tx, signals);
 
-    const copy = await tx`copy samples (time, recording_id, can_id, value) from stdin`.writable();
-    await pipeline(Readable.from(copyRows(samples(), id, offsetMs)), copy);
+    await copySamples(tx, copyRows(samples(), id, offsetMs), summary.inOrder);
+    const [stored] = await tx<{ count: number }[]>`
+      select count(*)::int from samples where recording_id = ${id}
+    `;
+    if (stored.count !== summary.sampleCount) {
+      throw new Error(
+        `${file.name}: ${stored.count} of ${summary.sampleCount} samples were stored`,
+      );
+    }
     await writeSeconds(tx, id);
     // Before the commit, so that no run is ever stored here without being sent.
     if (env.CLOUD_URL) await keepLog(path, sha256, utcBytes);
@@ -106,30 +114,84 @@ export async function storeSignals(sql: Sql | TransactionSql, signals: StoredSig
   `;
 }
 
-/** Fills `sample_seconds` from a recording's samples. */
+/**
+ * Fills `sample_seconds` from a recording's samples, in the order they are stored: any other makes
+ * PostgreSQL sort or hash them all, 3 times slower.
+ */
 export function writeSeconds(tx: TransactionSql, recordingId: number) {
   return tx`
     insert into sample_seconds (time, recording_id, can_id, min, max, min_first)
     select time_bucket('1 second', time), recording_id, can_id, min(value), max(value),
       first(time, value) <= last(time, value)
     from samples where recording_id = ${recordingId}
-    group by 1, 2, 3
+    group by recording_id, can_id, 1
+    order by recording_id, can_id, 1
   `;
 }
 
-/** Sends rows in batches: one write per row made `COPY` 4× slower. */
-async function* copyRows(samples: AsyncIterable<Sample>, recordingId: number, offsetMs: number) {
-  let batch = "";
-  let rows = 0;
-  for await (const sample of samples) {
-    const time = new Date(offsetMs + sample.timestampMs).toISOString();
-    batch += `${time}\t${recordingId}\t${sample.canId}\t${sample.value}\n`;
-    rows++;
-    if (rows === COPY_BATCH_ROWS) {
-      yield batch;
-      batch = "";
-      rows = 0;
+/**
+ * Stores rows of `copyRows` compressed from the start, rather than after 7 days: a long run imports
+ * 7 times faster and its statistics answer at once. TimescaleDB calls this experimental, so the
+ * import counts what is stored before it commits. `inOrder` promises that each signal's rows come in
+ * time order: a false promise gives charts in the wrong order. Without it TimescaleDB sorts the
+ * rows, twice as slowly.
+ */
+async function copySamples(tx: TransactionSql, rows: AsyncIterable<Buffer>, inOrder: boolean) {
+  await tx`
+    select set_config('timescaledb.enable_direct_compress_copy', 'on', true),
+      set_config('timescaledb.enable_direct_compress_copy_client_sorted', ${String(inOrder)}, true)
+  `;
+  const copy = await tx`
+    copy samples (time, recording_id, can_id, value) from stdin (format binary)
+  `.writable();
+  await pipeline(Readable.from(rows), copy);
+}
+
+const COPY_START = Buffer.from("PGCOPY\n\xff\r\n\0\0\0\0\0\0\0\0\0", "latin1");
+const COPY_END = Buffer.from([0xff, 0xff]);
+const ROW_BYTES = 40;
+/** PostgreSQL counts microseconds from 2000-01-01. */
+const POSTGRES_EPOCH_MS = Date.UTC(2000);
+
+/**
+ * A recording's rows as a binary `COPY` reads them, each signal's `COMPRESSED_ROWS` at a time: rows
+ * are compressed as they come, and a change of signal ends a batch. The text format takes 3 times as
+ * long.
+ */
+async function* copyRows(
+  batches: AsyncIterable<Sample[]>,
+  recordingId: number,
+  offsetMs: number,
+): AsyncGenerator<Buffer> {
+  yield COPY_START;
+  const waiting = new Map<number, { rows: Buffer; end: number }>();
+  for await (const samples of batches) {
+    for (const { canId, value, timestampMs } of samples) {
+      let signal = waiting.get(canId);
+      if (!signal) {
+        signal = { rows: Buffer.allocUnsafe(COMPRESSED_ROWS * ROW_BYTES), end: 0 };
+        waiting.set(canId, signal);
+      }
+      const { rows, end } = signal;
+      const microseconds = (offsetMs + timestampMs - POSTGRES_EPOCH_MS) * 1000;
+      // The number of columns, then the size of each one and its value.
+      rows.writeInt16BE(4, end);
+      rows.writeInt32BE(8, end + 2);
+      rows.writeInt32BE(Math.floor(microseconds / 2 ** 32), end + 6);
+      rows.writeUInt32BE(microseconds >>> 0, end + 10);
+      rows.writeInt32BE(4, end + 14);
+      rows.writeInt32BE(recordingId, end + 18);
+      rows.writeInt32BE(2, end + 22);
+      rows.writeInt16BE(canId, end + 26);
+      rows.writeInt32BE(8, end + 28);
+      rows.writeDoubleBE(value, end + 32);
+      signal.end += ROW_BYTES;
+      if (signal.end === rows.length) {
+        waiting.delete(canId);
+        yield rows;
+      }
     }
   }
-  if (batch) yield batch;
+  for (const { rows, end } of waiting.values()) yield rows.subarray(0, end);
+  yield COPY_END;
 }

@@ -51,9 +51,20 @@ export const useCars = createSharedComposable(() => {
     return cars.value.find(({ id }) => id === picked.value) ?? inUse.value;
   });
   const isNarrowed = computed(() => cars.value.length > 1 && shown.value !== undefined);
-  const isShown = (run: Run) => !isNarrowed.value || carOf(cars.value, run) === shown.value;
+  const isOfCar = (run: Run) => !isNarrowed.value || carOf(cars.value, run) === shown.value;
+  /** Whether the lists have a run: made by the car shown, and not archived. */
+  const isShown = (run: Run & { archived: boolean }) => !run.archived && isOfCar(run);
 
-  return { cars, inUse, picked, shown, isNarrowed, isShown, isSaved: computed(() => !!data.value) };
+  return {
+    cars,
+    inUse,
+    picked,
+    shown,
+    isNarrowed,
+    isOfCar,
+    isShown,
+    isSaved: computed(() => !!data.value),
+  };
 });
 
 export function useSaveCar() {

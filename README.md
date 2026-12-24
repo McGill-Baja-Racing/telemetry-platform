@@ -68,7 +68,7 @@ An export opens by double-click in Excel. **Decimals 1,5** makes the file that E
 Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop, then start the app again. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
 
 - After a cut, the run that was being sent starts over, and the ones already sent do not. A run that is already online is recognized by its content.
-- Notes, drivers, run names, formulas, export formats, track lines, skipped laps, cars, names of signals and team views go both ways, so anyone can write on the laptop or online.
+- Notes, drivers, run names, formulas, export formats, track lines, skipped laps, archived runs, cars, names of signals and team views go both ways, so anyone can write on the laptop or online.
 - When both changed the same note, formula or format before they met, the last version stays and the other is kept beside it. Anything else, such as a driver or a track line, is the last one saved. A deletion never removes what the other side changed or answered since.
 - Set `CLOUD_URL` right after restoring the laptop's database online. Notes on a run that is not online stay on the laptop, and the car bar counts them.
 - Nothing starts being sent while the car's logs are coming in.

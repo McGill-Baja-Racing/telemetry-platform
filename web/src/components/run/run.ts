@@ -260,6 +260,21 @@ export function durationOf(run: { startedAt: string; endedAt: string }) {
   return (Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000;
 }
 
+/** Whether the logger named the run, by number or by date, and nobody since. */
+export const isUnnamed = ({ name }: { name: string }) => /^log_[\d_-]+\.bin$/.test(name);
+
+/** Seconds. The car records whenever it is switched on: a shorter run rarely holds anything. */
+export const SHORT_SECONDS = 30;
+
+/**
+ * Whether nobody would miss a run: a short one in which the car did not move, `topSpeed` being in
+ * km/h, that nobody named or gave a driver.
+ */
+export function isForgettable(run: Recording & { name: string; topSpeed: number | null }) {
+  const moved = (run.topSpeed ?? 0) >= PARKED_SPEED;
+  return durationOf(run) < SHORT_SECONDS && !moved && isUnnamed(run) && !run.driver;
+}
+
 export function formatStarted(run: Recording) {
   return run.gpsTime ? momentFormat.format(Date.parse(run.startedAt)) : "No GPS time";
 }
