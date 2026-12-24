@@ -1,2 +1,2 @@
 #!/bin/sh
-exec sh "$(dirname "$0")/laptop.sh" start
+CLICKED=1 exec sh "$(dirname "$0")/laptop.sh" start

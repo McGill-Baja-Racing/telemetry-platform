@@ -8,8 +8,11 @@ file=/backups/$(date +%Y-%m-%d_%H%M%S).dump
 trap 'rm -f "$file.part"' EXIT
 pg_dump --format=custom --file="$file.part"
 mv "$file.part" "$file"
-# The last 14 stay whatever their age: a laptop left unused for weeks keeps its history.
-ls /backups/*.dump | head -n -14 | xargs -r -I{} find {} -mtime +14 -delete
+# The last 14 stay whatever their age: a laptop left unused for weeks keeps its history. Only the
+# daily run deletes: the save made before a restore must not take the old file being restored.
+if [ "${1-}" = --if-due ]; then
+  ls /backups/*.dump | head -n -14 | xargs -r -I{} find {} -mtime +14 -delete
+fi
 echo "Saved $file"
 # Importing logs into days already compressed leaves empty files behind (3.3 GB here for 95 MB of
 # data). This gives the space back.

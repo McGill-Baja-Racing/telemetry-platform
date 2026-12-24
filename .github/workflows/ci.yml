@@ -36,3 +36,36 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
+
+  # laptop/ through its .cmd files, as on a Windows race computer, with a docker that only writes down
+  # what it is asked. What differs there is Git Bash rewriting paths, and line endings.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Baja Racing # a space, as in many Windows folders
+      - name: Start, then restore a backup
+        shell: bash
+        run: |
+          mkdir fake
+          cat >fake/docker.js <<'EOF'
+          const asked = process.argv.slice(2).join(" ");
+          const line = `${asked} [${process.env.COMPOSE_FILE}]\n`;
+          require("node:fs").appendFileSync(process.env.DOCKER_LOG, line);
+          if (asked.startsWith("compose config")) console.log("trial-app:latest");
+          if (asked.startsWith("compose port")) console.log("0.0.0.0:80");
+          // No image yet, so that Start goes through the whole installation.
+          if (asked.startsWith("image inspect")) process.exit(1);
+          EOF
+          fake=$(cygpath -m "$PWD/fake")
+          printf '#!/bin/sh\nexec node "%s/docker.js" "$@"\n' "$fake" >fake/docker
+          export PATH="$PWD/fake:$PATH" DOCKER_LOG="$fake/docker.log"
+          cd "Baja Racing/laptop"
+          cmd //c Start.cmd </dev/null
+          echo old >../deploy/backups/old.dump
+          echo 1 | cmd //c Restore.cmd
+          cat "$DOCKER_LOG"
+          grep -F 'compose run --rm -T backup sh /backup.sh [../compose.yaml:../laptop/compose.yaml]' "$DOCKER_LOG"
+          grep -F 'compose up -d --no-build' "$DOCKER_LOG"
+          grep -F 'compose exec -T db pg_restore' "$DOCKER_LOG"
