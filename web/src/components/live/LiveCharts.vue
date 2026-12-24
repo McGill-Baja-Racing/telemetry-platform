@@ -17,6 +17,7 @@ import UiFigures from "../ui/UiFigures.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import LapFigures from "./LapFigures.vue";
+import LiveMap from "./LiveMap.vue";
 import { useLiveSignals } from "./liveSignals.ts";
 import { liveSamples } from "./rows.ts";
 import { useLiveRows } from "./useLiveRows.ts";
@@ -28,7 +29,7 @@ const history = useLocalStorage("live-history", "30");
 const rate = useLocalStorage("live-rate", "10");
 const seconds = (value: string) => ({ label: `${value} s`, value });
 const hertz = (value: string) => ({ label: `${value} Hz`, value });
-const { rows, paused, lost } = useLiveRows(() => rate.value);
+const { rows, paused, lost, place, track, silentSeconds } = useLiveRows(() => rate.value);
 
 const { data: known, error } = useLiveSignals();
 const groups = computed(() => chartableSignals(known.value ?? []));
@@ -93,8 +94,8 @@ onKeyStroke(" ", (event) => {
 </script>
 
 <template>
-  <!-- On a phone, the values come before the settings. -->
-  <div class="flex flex-wrap items-center gap-2.5 max-sm:order-1">
+  <!-- On a phone, the map and the values come before the settings. -->
+  <div class="flex flex-wrap items-center gap-2.5 max-sm:order-2">
     <div class="flex min-w-60 items-center gap-2.5 max-sm:flex-1">
       <RunSignals v-model:view="viewName" v-model:shown="view.signals" :groups />
     </div>
@@ -110,14 +111,28 @@ onKeyStroke(" ", (event) => {
     </div>
   </div>
 
-  <LapFigures v-if="laps" :laps class="md:auto-cols-fr" :class="{ 'opacity-45': lost && !paused }" />
-  <UiFigures v-if="figures.length" :items="figures" class="md:auto-cols-fr" :class="{ 'opacity-45': stale }" />
+  <LapFigures v-if="laps" :laps class="max-sm:order-1 md:auto-cols-fr" :class="{ 'opacity-45': lost && !paused }" />
+  <UiFigures v-if="figures.length" :items="figures" class="max-sm:order-1 md:auto-cols-fr" :class="{ 'opacity-45': stale }" />
   <div
-    class="grid grid-cols-1 gap-x-8 gap-y-5 max-sm:order-1 @2xl:grid-cols-2 lg:flex-1 lg:auto-rows-fr"
-    :class="{ '@4xl:grid-cols-3': charts.length > 4, 'opacity-45': stale }"
+    class="grid grid-cols-1 gap-x-8 gap-y-5 max-sm:contents @2xl:grid-cols-2 lg:flex-1 lg:auto-rows-fr"
+    :class="{ '@4xl:grid-cols-3': charts.length + (place ? 1 : 0) > 4 }"
   >
-    <!-- Out of the flow, or a chart would keep its row from getting smaller. -->
-    <div v-for="chart in charts" :key="chart.title" class="relative h-52 lg:h-auto lg:min-h-36">
+    <!-- Out of the flow, or the map and the charts would keep their row from getting smaller. -->
+    <div v-if="place" class="relative h-64 sm:h-52 lg:h-auto lg:min-h-36">
+      <LiveMap
+        class="absolute inset-0"
+        :place
+        :track
+        :silent-seconds="silentSeconds"
+        :start-line="laps?.line"
+      />
+    </div>
+    <div
+      v-for="chart in charts"
+      :key="chart.title"
+      class="relative h-52 max-sm:order-2 lg:h-auto lg:min-h-36"
+      :class="{ 'opacity-45': stale }"
+    >
       <LineChart
         class="absolute! inset-0"
         axis="ago"
@@ -142,13 +157,13 @@ onKeyStroke(" ", (event) => {
         </template>
       </LineChart>
     </div>
-    <p v-if="known && charts.length === 0" class="text-faint">Pick signals to chart</p>
+    <p v-if="known && charts.length === 0" class="text-faint max-sm:order-2">Pick signals to chart</p>
   </div>
 
   <UiButton
     v-if="state !== 'reconnecting'"
     size="lg"
-    class="sticky bottom-3 bg-screen max-sm:order-1 lg:hidden"
+    class="sticky bottom-3 bg-screen max-sm:order-2 lg:hidden"
     :disabled="state === 'stopping'"
     @click="stop.mutate()"
   >

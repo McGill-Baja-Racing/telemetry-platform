@@ -6,7 +6,8 @@ import { isInstant, signalsIn } from "../formulas/expression.ts";
 import { type LiveSample, MasterError } from "../master/client.ts";
 import { readTracks } from "../tracks/routes.ts";
 import { type Car, physical } from "./car.ts";
-import { LapTimer, type LiveLaps } from "./laps.ts";
+import { fixIn, LapTimer, type LiveLaps } from "./laps.ts";
+import { type Ground, type LivePlace, type TrackPart, Whereabouts } from "./place.ts";
 
 /** Between two empty rows while the car sends nothing: they keep the time going on the charts. */
 const EMPTY_MS = 500;
@@ -19,10 +20,17 @@ const FOLLOW_HZ = 5;
 const KEPT_MS = 5_000;
 
 /**
- * The values that arrived since the viewer's row before, by signal, `at` a time in ms, and the laps
- * on a track that has a start line.
+ * What arrived since the viewer's row before, `at` a time in ms: the values by signal, and the
+ * ground the car had not driven on yet, all of it for a new viewer. The laps are for a track that
+ * has a start line, and the place for a car that had a GPS fix.
  */
-export type LiveRow = { at: number; values: Record<string, number>; laps?: LiveLaps };
+export type LiveRow = {
+  at: number;
+  values: Record<string, number>;
+  laps?: LiveLaps;
+  place?: LivePlace;
+  track?: TrackPart;
+};
 
 /** The calculated signals that the latest sample of each signal gives: a run has the others. */
 export const readLiveFormulas = async () =>
@@ -53,6 +61,17 @@ type Viewer = {
   send: (row: LiveRow) => Promise<unknown>;
 };
 
+/** `points` is how many of `ground` were sent. */
+type Progress = { sentAt: number; sending: boolean; ground?: Ground; points: number };
+
+/** What the viewer lacks of `ground`, or nothing when it has it all. */
+function trackSince({ ground: sent, points }: Progress, ground: Ground): TrackPart | undefined {
+  const { lat, lon, starts } = ground.outline;
+  const from = sent === ground ? points : 0;
+  if (sent === ground && from === lat.length) return undefined;
+  return { from, lat: lat.slice(from), lon: lon.slice(from), starts: starts.slice(from) };
+}
+
 /**
  * Gives the car's live data to every viewer. The master takes one: this reads it once, as often as
  * the fastest viewer asks. A log being collected goes first.
@@ -63,7 +82,10 @@ export class Relay {
   readonly car: Car;
   readonly #formulas = kept(readLiveFormulas);
   readonly #laps = new LapTimer(kept(readTracks));
-  readonly #viewers = new Map<Viewer, { sentAt: number; sending: boolean }>();
+  /** The log that `#whereabouts` is about. */
+  #log: string | null = null;
+  #whereabouts = new Whereabouts();
+  readonly #viewers = new Map<Viewer, Progress>();
   readonly #latest = new Map<string, { value: number; sequence: number; at: number }>();
   #running = false;
 
@@ -76,9 +98,15 @@ export class Relay {
     return isDownloading() ? "Live data is back once this log is off the car" : this.#refusal;
   }
 
+  /** Where the car being recorded is, or nothing before its first fix. */
+  get place() {
+    const carMs = this.car.clockAt(performance.now());
+    return carMs === null ? undefined : this.#whereabouts.at(carMs / 1000);
+  }
+
   /** Sends rows to `viewer` until the function it returns is called. */
   watch(viewer: Viewer) {
-    this.#viewers.set(viewer, { sentAt: Date.now(), sending: false });
+    this.#viewers.set(viewer, { sentAt: Date.now(), sending: false, points: 0 });
     if (!this.#running) void this.#run();
     return () => {
       this.#viewers.delete(viewer);
@@ -153,22 +181,36 @@ export class Relay {
     }
     const carMs = this.car.clockAt(performance.now());
     const { file, seenStart } = this.car.log;
-    if (carMs !== null) this.#laps.take(file, seenStart, carMs, samples);
+    if (carMs === null) return;
+    const fix = fixIn(samples);
+    this.#laps.take(file, seenStart, carMs, fix);
+    if (file !== this.#log) {
+      this.#log = file;
+      this.#whereabouts = new Whereabouts();
+    }
+    this.#whereabouts.take(carMs / 1000, fix);
   }
 
   #publish() {
     const now = Date.now();
     const carMs = this.car.clockAt(performance.now());
     const laps = carMs === null ? undefined : this.#laps.at(carMs);
+    const { place } = this;
+    const { ground } = this.#whereabouts;
     for (const [viewer, progress] of this.#viewers) {
       // Reads are never exactly on time: a row due in less than half a read goes now.
       const isDue = now - progress.sentAt >= 1000 / viewer.rate - PAUSE_MS;
       if (!isDue || progress.sending) continue;
       const arrived = [...this.#latest].filter(([, { at }]) => at > progress.sentAt);
       const values = Object.fromEntries(arrived.map(([name, { value }]) => [name, value]));
-      progress.sentAt = now;
-      progress.sending = true;
-      void viewer.send({ at: now, values, laps }).finally(() => {
+      const track = trackSince(progress, ground);
+      Object.assign(progress, {
+        sentAt: now,
+        sending: true,
+        ground,
+        points: ground.outline.lat.length,
+      });
+      void viewer.send({ at: now, values, laps, place, track }).finally(() => {
         progress.sending = false;
       });
     }

@@ -4,30 +4,27 @@ import { app } from "../app.ts";
 import { sync } from "../collector/collector.ts";
 import { db, sql } from "../db/index.ts";
 import { formulas, masterLogs, recordings, trackLines } from "../db/schema.ts";
-import { type LiveSample, Master } from "../master/client.ts";
+import { Master } from "../master/client.ts";
 import { startLine } from "../master/test-master.ts";
 import { deleteRecordings } from "../recordings/test-recordings.ts";
 import { findLaps, readTrack } from "../recordings/track.ts";
-import { LapTimer } from "./laps.ts";
+import { type Fix, LapTimer } from "./laps.ts";
 import { connectCar } from "./test-live.ts";
 
 const LOG = "live_laps.bin";
 const LAP_SECONDS = 60;
 const line = { lat: 45.4, lon: -73.9 };
 
-/** What live gives `seconds` after the car drove over the line: the last fix, five a second. */
-function samplesAt(seconds: number): LiveSample[] {
-  const timestampMs = Math.floor(seconds * 5) * 200;
-  const angle = (2 * Math.PI * timestampMs) / 1000 / LAP_SECONDS;
-  const lat = line.lat + (80 * Math.sin(angle)) / 111_195;
-  const lon = line.lon + (80 * (Math.cos(angle) - 1)) / 78_000;
-  return [3000, lat * 1e7, lon * 1e7].map((value, i) => ({
-    canId: 0x700 + i,
-    value: Math.round(value),
-    timestampMs,
-    sequence: 1,
-    stale: false,
-  }));
+/** Where the car is `seconds` after it drove over the line: the last fix, five a second. */
+function fixAt(seconds: number): Fix {
+  const time = Math.floor(seconds * 5) / 5;
+  const angle = (2 * Math.PI * time) / LAP_SECONDS;
+  return {
+    time,
+    lat: line.lat + (80 * Math.sin(angle)) / 111_195,
+    lon: line.lon + (80 * (Math.cos(angle) - 1)) / 78_000,
+    speed: 30,
+  };
 }
 
 /** The laps after `until` seconds, with the car out of range during each of `holes`. */
@@ -35,7 +32,7 @@ function lapsAfter(until: number, holes: [number, number][] = [], lines = [line]
   const timer = new LapTimer(() => [{ lines }]);
   for (let seconds = 5; seconds <= until; seconds += 0.25) {
     if (holes.some(([from, to]) => from < seconds && seconds < to)) continue;
-    timer.take("a.bin", true, seconds * 1000, samplesAt(seconds));
+    timer.take("a.bin", true, seconds * 1000, fixAt(seconds));
   }
   return timer.at(until * 1000);
 }
@@ -58,6 +55,7 @@ test("times the laps as the car crosses the line", () => {
     last: about(LAP_SECONDS),
     best: about(LAP_SECONDS),
     current: about(20),
+    line: [expect.anything(), expect.anything()],
   });
   expect(lapsAfter(200, [], [{ lat: 45.5, lon: -73.9 }])).toBeUndefined();
 });
@@ -85,11 +83,11 @@ test("gives no time for what the car did out of range", () => {
 test("a new recording starts over, and laps may be missing in one found on its way", () => {
   const timer = new LapTimer(() => [{ lines: [line] }]);
   for (let seconds = 5; seconds < 200; seconds++) {
-    timer.take("a.bin", true, seconds * 1000, samplesAt(seconds));
+    timer.take("a.bin", true, seconds * 1000, fixAt(seconds));
   }
   expect(timer.at(200_000)?.count).toBe(2);
   for (let seconds = 200; seconds < 310; seconds++) {
-    timer.take("b.bin", false, seconds * 1000, samplesAt(seconds));
+    timer.take("b.bin", false, seconds * 1000, fixAt(seconds));
   }
   expect(timer.at(310_000)).toMatchObject({ count: 1, atLeast: true });
 });
