@@ -53,7 +53,9 @@ const dayRuns = computed(() => {
   const one = single.value;
   if (!one?.gpsTime) return [];
   const day = localDay(one.startedAt);
-  return (recordings.value ?? []).filter((other) => other.gpsTime && localDay(other.startedAt) === day);
+  return (recordings.value ?? []).filter(
+    (other) => !other.archived && other.gpsTime && localDay(other.startedAt) === day,
+  );
 });
 const scope = ref<"run" | "day">("run");
 /** Oldest first, as the CSV has them. */

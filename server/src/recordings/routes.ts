@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "../db/index.ts";
 import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
 import { calculatedFrom, resolveNames } from "../formulas/calculate.ts";
+import { readArchived, saveArchived } from "./archive.ts";
 import { findCircuitLaps } from "./circuit.ts";
 import { readSeries } from "./series.ts";
 import { CAN_ID_SPEED, findLaps, readTrack } from "./track.ts";
@@ -106,6 +107,11 @@ const lapsQuery = z.object({
 /** The logger's own rule for a log's file name, so a run keeps a name the car could give it. */
 const renameBody = z.object({ name: z.string().regex(/^[A-Za-z0-9_-]{1,40}\.bin$/) });
 
+const archiveBody = z.object({
+  runs: z.array(z.number().int().positive().max(MAX_ID)).min(1).max(10_000),
+  archived: z.boolean(),
+});
+
 const listed = {
   id: recordings.id,
   name: recordings.name,
@@ -170,7 +176,13 @@ export const recordingRoutes = new Hono()
       .from(recordings)
       .leftJoin(speeds, eq(speeds.id, recordings.id))
       .orderBy(desc(recordings.startedAt));
-    return c.json(rows);
+    const archived = await readArchived();
+    return c.json(rows.map((row) => ({ ...row, archived: archived.has(row.id) })));
+  })
+  /** Takes runs out of the lists for everyone, or back in. */
+  .put("/archived", validated("json", archiveBody), async (c) => {
+    const { runs, archived } = c.req.valid("json");
+    return (await saveArchived(runs, archived)) > 0 ? c.body(null, 204) : c.json(notFound, 404);
   })
   .get("/:id", idParam, async (c) => {
     const { id } = c.req.valid("param");
@@ -188,6 +200,7 @@ export const recordingRoutes = new Hono()
     const names = new Set(rows.map((row) => row.name));
     return c.json({
       ...recording,
+      archived: (await readArchived()).has(id),
       signals: [
         ...rows.map(({ canId, name, node, units }) => ({
           name,

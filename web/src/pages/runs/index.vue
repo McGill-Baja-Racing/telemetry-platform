@@ -1,20 +1,32 @@
 <script setup lang="ts">
-import { Download, GitCompare, Search, Upload, X } from "@lucide/vue";
+import { Ellipsis, Search, Upload } from "@lucide/vue";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { logTitle } from "../../components/live/logName.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
 import RunPreview from "../../components/run/RunPreview.vue";
-import { durationOf, formatStarted, PARKED_SPEED, RUN_SEARCH, runDay, runLabel } from "../../components/run/run.ts";
+import RunSelection from "../../components/run/RunSelection.vue";
+import {
+  durationOf,
+  formatStarted,
+  isForgettable,
+  isUnnamed,
+  PARKED_SPEED,
+  RUN_SEARCH,
+  runDay,
+  runLabel,
+  SHORT_SECONDS,
+} from "../../components/run/run.ts";
 import type { Column, DayRange, Sort } from "../../components/ui/types.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiCheckbox from "../../components/ui/UiCheckbox.vue";
 import UiDateRange from "../../components/ui/UiDateRange.vue";
 import UiIconButton from "../../components/ui/UiIconButton.vue";
 import UiLoading from "../../components/ui/UiLoading.vue";
+import UiMenu from "../../components/ui/UiMenu.vue";
 import UiPage from "../../components/ui/UiPage.vue";
 import UiTable from "../../components/ui/UiTable.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
@@ -42,13 +54,22 @@ const days = computed({
   set: (range: DayRange | null) =>
     router.replace({ query: { ...route.query, from: range?.[0], to: range?.[1] } }),
 });
+
+/** The list shown, from `?show=short` or `?show=archived`. */
+const list = computed(() => {
+  const { show } = route.query;
+  return show === "short" || show === "archived" ? show : "current";
+});
+/** The page with another list, still searched and on the same days. */
+const listLink = (show?: "short" | "archived") => ({ path: "/runs", query: { ...route.query, show } });
+
 const sort = ref<Sort>({ key: "started", descending: true });
 
-const { shown: car, picked: pickedCar, isNarrowed, isShown } = useCars();
+const { shown: car, picked: pickedCar, isNarrowed, isOfCar } = useCars();
 
 /** Newest first, as the API lists them. Without GPS time, a run counts from 1970 and has no day. */
 const all = computed(() =>
-  (recordings.value ?? []).filter(isShown).map((run) => ({
+  (recordings.value ?? []).filter(isOfCar).map((run) => ({
     ...run,
     started: Date.parse(run.startedAt),
     duration: durationOf(run),
@@ -58,12 +79,21 @@ const all = computed(() =>
   })),
 );
 type Run = (typeof all.value)[number];
-/** Whether the logger named the run, by number or by date, and nobody since. */
-const unnamed = (run: Run) => /^log_[\d_-]+\.bin$/.test(run.name);
+const lists = {
+  current: { title: "Runs", has: (run: Run) => !run.archived },
+  short: {
+    title: `Runs under ${SHORT_SECONDS} s`,
+    has: (run: Run) => !run.archived && run.duration < SHORT_SECONDS,
+  },
+  archived: { title: "Archived runs", has: (run: Run) => run.archived },
+};
 /** The days with runs, oldest first. */
-const runDays = computed(() => [...new Set(all.value.flatMap((run) => run.day ?? []))].sort());
+const runDays = computed(() =>
+  [...new Set(all.value.filter(lists[list.value].has).flatMap((run) => run.day ?? []))].sort(),
+);
 
-const runs = computed(() => {
+/** The runs of every list that the search and the days leave. */
+const found = computed(() => {
   const range = days.value;
   const inRange = (day?: string) => day !== undefined && range !== null && range[0] <= day && day <= range[1];
   return all.value.filter((run) => {
@@ -71,6 +101,15 @@ const runs = computed(() => {
     return matches(text, search.value) && (!range || inRange(run.day));
   });
 });
+const runs = computed(() => found.value.filter(lists[list.value].has));
+const archivedCount = computed(() => found.value.filter(lists.archived.has).length);
+const otherLists = computed(() =>
+  (["short", "archived"] as const).map((show) => ({
+    label: lists[show].title,
+    hint: String(found.value.filter(lists[show].has).length),
+    select: () => router.push(listLink(show)),
+  })),
+);
 
 /** By date, runs are grouped by test day; those without GPS time go last. */
 const byDay = computed(() => sort.value.key === "started");
@@ -86,13 +125,13 @@ const collapsed = useLocalStorage<string[]>("runs-collapsed-days", []);
 const dayNames = computed(() => [...new Set(runs.value.map(runDay))]);
 const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.value.includes(name)));
 
-const columns: Column[] = [
-  { key: "select", label: "", optional: true },
+const columns = computed((): Column[] => [
+  { key: "select", label: "", optional: list.value === "current" },
   { key: "name", label: "Run", sortable: true, fill: true },
   { key: "topSpeed", label: "Top speed", align: "right", sortable: true },
   { key: "started", label: "Started", align: "right", optional: true, sortable: true },
   { key: "duration", label: "Duration", align: "right", sortable: true },
-];
+]);
 
 /** Below 80rem the preview would leave the run names a few letters: a row opens its run. */
 const hasPreview = useMediaQuery("(min-width: 80rem)");
@@ -123,13 +162,24 @@ function step(event: KeyboardEvent) {
   links[links.indexOf(from) + by]?.focus();
 }
 
-/** Runs to export together, or two to compare. */
+/** Runs to export or archive together, or two to compare. */
 const selected = ref<number[]>([]);
 function select(id: number, on: boolean) {
   selected.value = on ? [...selected.value, id] : selected.value.filter((other) => other !== id);
 }
-const compareLink = computed(() =>
-  selected.value.length === 2 ? `/compare?runs=${selected.value.join(",")}` : undefined,
+/**
+ * The short runs come with those to archive ticked, the longest first: they are the ones to look at.
+ * A search ticks again what it leaves, so that nothing out of sight is archived.
+ */
+watch(
+  [list, search, days, car, () => recordings.value !== undefined],
+  ([shown], [before]) => {
+    const isOther = shown !== before;
+    if (isOther) sort.value = { key: shown === "short" ? "duration" : "started", descending: true };
+    if (shown === "short") selected.value = runs.value.filter(isForgettable).map((run) => run.id);
+    else if (isOther) selected.value = [];
+  },
+  { immediate: true },
 );
 
 const picker = useTemplateRef("picker");
@@ -147,8 +197,8 @@ function importFiles(input: HTMLInputElement) {
 
 <template>
   <div class="flex min-h-full flex-col">
-    <UiPage title="Runs" class="flex-1">
-      <template #actions>
+    <UiPage :title="lists[list].title" :parents="list === 'current' ? [] : [{ label: 'Runs', to: listLink() }]" class="flex-1">
+      <template v-if="list === 'current'" #actions>
         <UiButton :disabled="importing" @click="picker?.click()"><Upload />Import a log file</UiButton>
         <input
           ref="picker"
@@ -168,22 +218,29 @@ function importFiles(input: HTMLInputElement) {
           <Search />
         </UiTextField>
         <UiDateRange v-model="days" label="Date" :marked="runDays" />
-        <UiButton
-          v-if="byDay && dayNames.length > 1"
-          variant="quiet"
-          size="sm"
-          class="ml-auto"
-          @click="collapsed = allCollapsed ? [] : dayNames"
-        >
-          {{ allCollapsed ? "Expand all" : "Collapse all" }}
-        </UiButton>
+        <div class="ml-auto flex items-center gap-1">
+          <UiButton
+            v-if="byDay && dayNames.length > 1"
+            variant="quiet"
+            size="sm"
+            @click="collapsed = allCollapsed ? [] : dayNames"
+          >
+            {{ allCollapsed ? "Expand all" : "Collapse all" }}
+          </UiButton>
+          <UiMenu v-if="list === 'current'" :items="otherLists">
+            <UiIconButton label="Short and archived runs"><Ellipsis /></UiIconButton>
+          </UiMenu>
+        </div>
       </div>
 
       <UiLoading v-if="error || !recordings" what="the runs" :error @retry="refetch()" />
       <p v-else-if="recordings.length === 0" class="text-faint">No runs yet</p>
       <p v-else-if="runs.length === 0" class="text-faint">
         {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}.
-        <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: {} })">
+        <RouterLink v-if="list === 'current' && archivedCount" :to="listLink('archived')" class="mr-3 inline-block text-fg hover:underline">
+          Show {{ archivedCount === 1 ? "1 archived run" : `${archivedCount} archived runs` }}
+        </RouterLink>
+        <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: { show: route.query.show } })">
           {{ days ? "Clear the filters" : "Clear the search" }}
         </button>
         <button v-if="isNarrowed" type="button" class="ml-3 cursor-pointer text-fg hover:underline" @click="pickedCar = 'all'">
@@ -214,7 +271,7 @@ function importFiles(input: HTMLInputElement) {
             />
           </template>
           <template #cell-name="{ row }">
-            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" :class="{ 'text-muted': unnamed(row) }" @focus="picked = row.id">
+            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" :class="{ 'text-muted': isUnnamed(row) }" @focus="picked = row.id">
               {{ logTitle(row.name) }}
             </RouterLink>
             <span class="block text-sm text-faint sm:hidden">
@@ -238,22 +295,6 @@ function importFiles(input: HTMLInputElement) {
       </div>
     </UiPage>
 
-    <div v-if="selected.length" class="pointer-events-none sticky bottom-4 mb-4 flex justify-center px-4">
-      <div class="pointer-events-auto flex animate-pop-in items-center gap-2 rounded-2xl bg-popover py-1.5 pr-1.5 pl-4 shadow-popover">
-        <b class="mr-1.5 font-semibold whitespace-nowrap">
-          {{ selected.length === 1 ? "1 run selected" : `${selected.length} runs selected` }}
-        </b>
-        <UiButton
-          variant="primary"
-          :to="compareLink"
-          :disabled="!compareLink"
-          :title="compareLink ? undefined : 'Compare takes two runs'"
-        >
-          <GitCompare />Compare
-        </UiButton>
-        <UiButton :to="{ path: '/export', query: { runs: selected.join(',') } }"><Download />Export</UiButton>
-        <UiIconButton label="Clear selection" @click="selected = []"><X /></UiIconButton>
-      </div>
-    </div>
+    <RunSelection v-model="selected" :list />
   </div>
 </template>
