@@ -3,15 +3,22 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asc, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { db, sql } from "../db/index.ts";
 import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
+import { env } from "../env.ts";
 import { record, utc } from "../master/test-logs.ts";
 import { importRecording } from "./import.ts";
 import { deleteRecordings } from "./test-recordings.ts";
 
+vi.mock("../cloud/outbox.ts", () => ({
+  keepLog: () => Promise.reject(new Error("The disk is full")),
+}));
+
 const LISTED = 0x122;
 const UNNAMED = 0x123;
+/** Stored in km/h, where the log has hundredths. */
+const GPS_SPEED = 0x700;
 const FIX_MS = Date.parse("2026-11-09T15:00:00.000Z");
 
 let folder: string;
@@ -141,4 +148,69 @@ test("skips records without a master time, which old firmware logged", async () 
   });
   expect(await db.$count(samples, eq(samples.recordingId, id))).toBe(2);
   expect(await db.$count(sampleSeconds, eq(sampleSeconds.recordingId, id))).toBe(2);
+});
+
+/** The samples stored for a run, by signal then time, with their time from `fixMs`. */
+async function storedSamples(id: number, fixMs: number) {
+  const rows = await db
+    .select({ canId: samples.canId, time: samples.time, value: samples.value })
+    .from(samples)
+    .where(eq(samples.recordingId, id))
+    .orderBy(asc(samples.canId), asc(samples.time));
+  return rows.map(({ canId, time, value }) => [canId, time.getTime() - fixMs, value]);
+}
+
+/** `count` samples, a third of them of a signal that comes with the time `ofThird` gives. */
+function longLog(count: number, ofThird: (i: number) => number) {
+  const signalOf = (i: number) => [LISTED, UNNAMED, GPS_SPEED][i % 3];
+  const written = Array.from({ length: count }, (_, i) => ({
+    canId: signalOf(i),
+    ms: i % 3 === 0 ? ofThird(i) : i,
+    value: i % 2 ? -i : i,
+  }));
+  const records = written.map(({ canId, ms, value }) => record(canId, 1 + ms, value));
+  const expected = written
+    .map(({ canId, ms, value }) => [canId, ms, canId === GPS_SPEED ? value / 100 : value])
+    .toSorted(([a, atA], [b, atB]) => a - b || atA - atB);
+  return { records: [record(LISTED, 0, randomInt(2 ** 31)), ...records], expected };
+}
+
+test("keeps every sample of a log longer than a compressed batch, over two days", async () => {
+  // Two chunks: from 1 s before midnight to 6 s after.
+  const fixMs = Date.parse("2026-11-10T23:59:59.000Z");
+  const { records, expected } = longLog(7000, (i) => i);
+  const { id } = await importLog(records, utc(0, fixMs));
+
+  expect(await storedSamples(id, fixMs)).toEqual(expected);
+  const [{ total }] = await sql`
+    select count(*)::int as total from sample_seconds where recording_id = ${id}
+  `;
+  expect(total).toBe(3 * 7);
+});
+
+test("keeps every sample of a signal that goes back in time", async () => {
+  // A day of its own: rows that other tests insert into the same chunk would hide a wrong order.
+  const fixMs = Date.parse("2026-11-13T15:00:00.000Z");
+  const { records, expected } = longLog(7000, (i) => (i < 6000 ? i : i - 5000));
+  const { id } = await importLog(records, utc(0, fixMs));
+
+  expect(await storedSamples(id, fixMs)).toEqual(expected);
+});
+
+test("leaves nothing of an import that fails after its samples are stored", async () => {
+  // Of this file's own signals: other tests write to the same tables meanwhile.
+  const counts = () =>
+    Promise.all(
+      [samples, sampleSeconds].map((table) =>
+        db.$count(table, inArray(table.canId, [LISTED, UNNAMED])),
+      ),
+    );
+  const before = await counts();
+  const records = session();
+  env.CLOUD_URL = "http://cloud.test";
+  await expect(importLog(records)).rejects.toThrow("The disk is full");
+  env.CLOUD_URL = undefined;
+
+  expect(await counts()).toEqual(before);
+  expect((await importLog(records)).isNew).toBe(true);
 });
