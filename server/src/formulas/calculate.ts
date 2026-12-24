@@ -51,7 +51,7 @@ export async function calculatedFrom(recorded: Set<string>, list = readCalculate
 }
 
 /**
- * The most samples a calculation reads: a few signals over a whole 14 h run, about 10 s of reading.
+ * The most samples a calculation reads: a few signals over a whole 14 h run, about 2 s of reading.
  * Past it, the range has to be shorter.
  */
 const MOST_READ = 10_000_000;
@@ -76,8 +76,8 @@ async function readSignals(recordingId: number, canIds: number[], fromMs: number
       return [canId, { ms: new Float64Array(count), values: new Float64Array(count), length: 0 }];
     }),
   );
-  const batches = sql`select (extract(epoch from time) * 1000)::float8, can_id, value from samples
-    where ${where} order by time`
+  const batches = sql`select round(date_part('epoch', time) * 1000), can_id, value from samples
+    where ${where} order by can_id, time`
     .values()
     .cursor(50_000) as AsyncIterable<[ms: number, canId: number, value: number][]>;
   for await (const batch of batches) {
@@ -100,7 +100,7 @@ async function readSignals(recordingId: number, canIds: number[], fromMs: number
  * Each calculated signal's samples from `fromMs` to `toMs` of a recording, read with what comes
  * just before and after, which a held value or `smooth` needs.
  *
- * ponytail: reads every sample of the signals it uses, up to `MOST_READ`: 3.6 s for two signals
+ * ponytail: reads every sample of the signals it uses, up to `MOST_READ`: 1.6 s for two signals
  * over the 14 h run 453, against 0.07 s for them alone. Per-second means kept by the import would
  * make long ranges fast.
  */
