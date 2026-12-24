@@ -1,2 +1,2 @@
 #!/bin/sh
-exec sh "$(dirname "$0")/laptop.sh" update
+CLICKED=1 exec sh "$(dirname "$0")/laptop.sh" update

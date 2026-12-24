@@ -2,34 +2,60 @@
 
 Car telemetry, live in the pits and stored in the cloud: a Vue + Tailwind frontend and a Hono API in TypeScript, on PostgreSQL with TimescaleDB.
 
-## The club's laptop
+## The race computer
 
-At the track, the app runs on the laptop in Docker and starts with it. Nothing here needs to be typed every day.
+In a race the app runs in Docker on a computer in the pits, any member's: Windows 11, macOS or Linux. Once started, it starts again with Docker: nothing needs to be typed every day.
 
-**Install, once.** The laptop needs Docker ([Docker Desktop](https://www.docker.com/products/docker-desktop/), or OrbStack) and Git.
+**Install, once.** Git and Docker first.
 
-1. In Docker's settings, turn on **Start Docker Desktop when you sign in** (OrbStack: **Start at login**).
-2. If the laptop already has this folder with the club's runs, keep it. If not, open Terminal and type `git clone https://github.com/McGill-Baja-Racing/telemetry-platform.git`.
-3. Open the folder, then `laptop`, and double-click **`Start.command`**. The first time takes a few minutes and needs internet. The app then opens at <http://localhost>.
+- **Windows 11:** [Git](https://git-scm.com/downloads/win) with the default choices, then [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) (keep WSL 2, restart if it asks).
+- **macOS:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) or [OrbStack](https://orbstack.dev). Type `git --version` in Terminal: macOS offers to install Git if it is missing.
+- **Linux:** Git, and [Docker Engine](https://docs.docker.com/engine/install/) from Docker's own packages. Then type `sudo systemctl enable --now docker` and `sudo usermod -aG docker $USER`, which lets your account use Docker and so gives it administrator rights. Sign out and in again.
 
-Do not rename the folder: Docker keeps the runs under its name, and a renamed one starts empty. Phones on the same Wi-Fi as the laptop open `http://<the laptop's name>.local`.
+Then:
 
-**Start.** It starts by itself once you sign in after a reboot. If the app does not answer, double-click `Start.command`.
+1. In Docker Desktop's settings, turn on **Start Docker Desktop when you sign in** (OrbStack: **Start at login**).
+2. Open Terminal in your home folder, not one that OneDrive or iCloud copies, and type `git clone https://github.com/McGill-Baja-Racing/telemetry-platform.git`. If the computer already has this folder with runs, keep it.
+3. Start the app, as below. The first time takes a few minutes and needs internet. The app then opens at <http://localhost>.
 
-**Update.** On a Wi-Fi with internet, double-click **`Update.command`**. It saves the data, gets the new version and updates the database. If it fails, the version you had keeps working and the data is as before.
+|         | Windows: double-click | macOS: double-click      | Linux: type in the folder     |
+| ------- | --------------------- | ------------------------ | ----------------------------- |
+| Start   | `laptop\Start.cmd`    | `laptop/Start.command`   | `sh laptop/laptop.sh start`   |
+| Update  | `laptop\Update.cmd`   | `laptop/Update.command`  | `sh laptop/laptop.sh update`  |
+| Back up | `laptop\Backup.cmd`   | `laptop/Backup.command`  | `sh laptop/laptop.sh backup`  |
+| Restore | `laptop\Restore.cmd`  | `laptop/Restore.command` | `sh laptop/laptop.sh restore` |
 
-**Back up.** The data is saved by itself every day into `deploy/backups`, and two weeks are kept. The bar at the bottom of the app says when that stops working, or when the disk is nearly full. These copies are on the laptop only: now and then, copy the newest file to a USB stick or the club's Drive.
+On Linux, some file managers also run a `.command` file: right-click it, **Run as a Program**.
 
-**Restore.** Double-click **`Restore.command`** and type the number of a backup. The data as it is now is saved first, so a wrong pick is undone the same way. A restore that fails changes nothing.
+Do not rename the folder: Docker keeps the runs under its name, and a renamed one starts empty. Phones on the same Wi-Fi as the computer open `http://<the computer's name>.local`, or `http://<its IP address>`.
+
+**Start.** The app starts by itself once you sign in after a reboot. If it does not answer, Start.
+
+**Update.** On a Wi-Fi with internet, Update. It saves the data, gets the new version and updates the database. If it fails, the version you had keeps working and the data is as before.
+
+**Back up.** The data is saved by itself every day into `deploy/backups`, and two weeks are kept. The bar at the bottom of the app says when that stops working, or when the disk is nearly full. These copies are on this computer only: now and then, Back up, which saves and opens that folder, and copy the newest file to a USB stick or the club's Drive.
+
+**Restore.** Restore, then type the number of a backup. The data as it is now is saved first, so a wrong pick is undone the same way. A restore that fails changes nothing.
+
+**Change computers.**
+
+1. On the old one, Back up, and copy the newest file of `deploy/backups` to a USB stick.
+2. On the new one, install as above and Start. If it already had the app, Update.
+3. Copy the file into its `deploy/backups`, Restore, and type the number of that file: it is much bigger than the empty one of a new installation.
+
+The new computer then has the runs, notes and everything else of the old one. What it had is replaced, as two computers are not merged: its runs still on the car's SD card are collected again, the others stay in the backup made just before the restore.
 
 **When it does not start**, read the last lines of the window.
 
-- "Docker did not start": open Docker, wait until it says it is running, then double-click `Start.command` again.
-- "port is already allocated": something else uses the app's address. In Terminal, in the folder, type `echo APP_PORT=8080 > .env`, then start again: the app is at <http://localhost:8080>.
+- "Docker is missing" or "Git is missing": install it as above. On Windows, sign out and in again afterwards.
+- "Docker did not start": open Docker, wait until it says it is running, then Start again.
+- The app is at <http://localhost:8080>: something else uses port 80, so the app moved, and wrote it in the file `.env`. If 8080 is taken too, write another number there.
+- The page that opens is not the app: something else uses port 80. In the folder, type `echo APP_PORT=8080 > .env`, then Start.
 - The app is there but never finds the car: join the car's Wi-Fi, and on a Mac allow Docker or OrbStack in System Settings, Privacy & Security, Local Network.
+- Phones cannot open it on Windows: allow Docker Desktop in the firewall, on public networks too.
 - Anything else: copy all the text of the window and send it to a developer, or to Claude.
 
-These files are for the laptop at the track. On a computer where you develop, use `pnpm dev`: `Start.command` updates the database and replaces its container.
+These files are for the race computer. On a computer where you develop, use `pnpm dev`: Start updates the database and replaces its container.
 
 ## Setup
 
@@ -148,7 +174,7 @@ web/src/api.ts          typed client for the API
 web/src/format.ts       how times, values and days read
 web/src/signals.ts      how the car's signals show until someone chooses otherwise
 web/src/search.ts       searching by words, in any order
-laptop/                 the club's laptop: start, update and restore
+laptop/                 the race computer: start, update, back up and restore
 deploy/                 the online server, and what the laptop shares with it: the image, backups and restore
 scripts/                checks of the code that no installed tool does
 CLAUDE.md               what Claude Code must know here that the code does not show

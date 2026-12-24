@@ -1,7 +1,11 @@
 #!/bin/sh
-# Runs the app on the club's laptop: sh laptop.sh start | update | backup | restore [file]
-# The .command files beside it do the same by double-click.
+# Runs the app on the race computer: sh laptop.sh start | update | backup | restore [file]
+# The .command files beside it do the same by double-click on macOS, the .cmd files on Windows, where
+# Git's own shell runs this script.
 set -eu
+
+# Git Bash on Windows: what docker.exe gets must stay as written here, /backup.sh and COMPOSE_FILE.
+export MSYS_NO_PATHCONV=1 MSYS2_ENV_CONV_EXCL=COMPOSE_FILE
 
 fail() {
   echo "$1" >&2
@@ -9,12 +13,31 @@ fail() {
 }
 
 start_docker() {
+  command -v docker >/dev/null ||
+    fail "Docker is missing. Install it as 'The race computer' in README.md says, then try again."
+  docker compose version >/dev/null 2>&1 ||
+    fail "Docker Compose is missing. Install Docker from docker.com, which brings it: see README.md."
   docker info >/dev/null 2>&1 && return
   echo "Starting Docker."
-  # The one `docker` talks to: with both installed, the other one holds none of the runs.
-  case $(docker context show 2>/dev/null) in orbstack) app=OrbStack ;; *) app=Docker ;; esac
-  open -a "$app" 2>/dev/null ||
-    fail "Install Docker Desktop or OrbStack, or start it, then try again."
+  case $(uname -s) in
+    Darwin)
+      # The one `docker` talks to: with both installed, the other one holds none of the runs.
+      case $(docker context show 2>/dev/null) in orbstack) app=OrbStack ;; *) app=Docker ;; esac
+      open -a "$app" 2>/dev/null ||
+        fail "Install Docker Desktop or OrbStack, or start it, then try again."
+      ;;
+    Linux)
+      case $(docker info 2>&1) in *"permission denied"*)
+        fail "Your account may not use Docker yet. Type 'sudo usermod -aG docker \$USER', then sign out and in again." ;;
+      esac
+      docker desktop start >/dev/null 2>&1 ||
+        fail "Docker is not running. Type 'sudo systemctl enable --now docker', then try again."
+      ;;
+    *)
+      docker desktop start >/dev/null 2>&1 ||
+        fail "Open Docker Desktop, wait until it says it is running, then try again."
+      ;;
+  esac
   seconds=0
   until docker info >/dev/null 2>&1; do
     [ "$seconds" -lt 120 ] || fail "Docker did not start. Open it, then try again."
@@ -44,15 +67,32 @@ install() {
   docker tag "$(image next)" "$(image)"
 }
 
+# Opens a page or a folder with whatever this system has.
+show() {
+  xdg-open "$1" 2>/dev/null || open "$1" 2>/dev/null || explorer.exe "$1" 2>/dev/null || true
+}
+
 up() {
-  if ! docker compose up -d --no-build --wait --wait-timeout 180; then
+  echo "Starting the app."
+  if ! said=$(docker compose up -d --no-build --wait --wait-timeout 180 2>&1); then
+    case $said in *"port is already allocated"* | *"address already in use"* | *"orts are not available"*)
+      # Port 80 is taken, by another web server for one: 8080 from now on.
+      if [ -z "${APP_PORT-}" ] && ! grep -qs '^APP_PORT=' ../.env; then
+        printf '\nAPP_PORT=8080\n' >>../.env
+        echo "Something else on this computer uses port 80: the app moves to port 8080."
+        up
+        return
+      fi
+      ;;
+    esac
+    echo "$said" >&2
     docker compose logs --tail 30 db app backup
     fail "The app did not start. See 'When it does not start' in README.md."
   fi
   port=$(docker compose port app 3000)
   url=http://localhost:${port##*:}
   echo "The app is running: $url"
-  open "$url" 2>/dev/null || xdg-open "$url" 2>/dev/null || true
+  show "$url"
 }
 
 # Lists the backups, newest first, and prints the one picked.
@@ -60,14 +100,24 @@ pick() {
   files=$(ls -t ../deploy/backups/*.dump 2>/dev/null | head -n 20)
   [ -n "$files" ] || fail "There is no backup yet."
   number=0
-  for each in $files; do
+  # Line by line: a file copied from another computer may have spaces in its name.
+  echo "$files" | while IFS= read -r each; do
     number=$((number + 1))
-    echo "$number) $(date -r "$each" '+%A %B %-d %Y, %H:%M')" >&2
-  done
+    # The size tells a full backup from the empty one of a new installation.
+    size=$(du -h "$each" | awk '{print $1}')
+    echo "$number) $(date -r "$each" '+%A %B %-d %Y, %H:%M'), $size"
+  done >&2
   printf 'Number of the backup to restore: ' >&2
   read -r picked
+  picked=${picked%"$(printf '\r')"}
+  case $picked in '' | *[!0-9]*) return ;; esac
   echo "$files" | sed -n "${picked}p"
 }
+
+# Some Linux file managers close the window as the script ends, before anything is read.
+if [ -n "${CLICKED-}" ] && [ "$(uname -s)" = Linux ]; then
+  trap 'printf "Press Enter to close."; read -r _ || true' EXIT
+fi
 
 file=${2:+$(realpath "$2")}
 cd "$(dirname "$0")"
@@ -75,8 +125,10 @@ cd "$(dirname "$0")"
 export COMPOSE_FILE=../compose.yaml:../laptop/compose.yaml COMPOSE_PATH_SEPARATOR=:
 start_docker
 [ -f ../server/.env ] || cp ../server/.env.example ../server/.env
-# Made here: Docker would make them as root, and on Linux the app could not write in them.
+# Made here, as Docker would make them as root. On Linux the app is another user inside its
+# container, and has to write in the outbox.
 mkdir -p ../server/outbox ../deploy/backups
+chmod a+w ../server/outbox || true
 
 case ${1-} in
   start)
@@ -84,6 +136,7 @@ case ${1-} in
     up
     ;;
   update)
+    command -v git >/dev/null || fail "Git is missing. Install it, then try again: see README.md."
     git pull --ff-only || fail "Could not get the new version. Is there internet? Nothing changed."
     # The new version of this script does the rest.
     exec sh ./laptop.sh install
@@ -95,7 +148,11 @@ case ${1-} in
     # Each version is 400 MB. Docker refuses to remove one that is still in use.
     [ -z "$old" ] || docker image rm "$old" >/dev/null 2>&1 || true
     ;;
-  backup) backup ;;
+  backup)
+    backup
+    echo "The newest file in deploy/backups, which opens now, holds everything."
+    (cd ../deploy/backups && show .)
+    ;;
   restore)
     [ -n "$file" ] || file=$(pick)
     [ -f "$file" ] || fail "No such backup."
