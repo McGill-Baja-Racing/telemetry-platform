@@ -1,11 +1,14 @@
 #!/bin/sh
-# Runs the app on the race computer: sh laptop.sh start | update | backup | restore [file]
-# The .command files beside it do the same by double-click on macOS, the .cmd files on Windows, where
-# Git's own shell runs this script.
+# The app on the race computer. BajaApp.command and BajaApp.cmd, at the top of the repository, run it
+# by double-click: it starts the app, then offers the rest in a menu.
+# In a terminal: sh laptop/laptop.sh [backup | restore | update]
 set -eu
 
 # Git Bash on Windows: what docker.exe gets must stay as written here, /backup.sh and COMPOSE_FILE.
 export MSYS_NO_PATHCONV=1 MSYS2_ENV_CONV_EXCL=COMPOSE_FILE
+
+# What Enter leaves at the end of a line typed on Windows.
+return=$(printf '\r')
 
 fail() {
   echo "$1" >&2
@@ -14,7 +17,7 @@ fail() {
 
 start_docker() {
   command -v docker >/dev/null ||
-    fail "Docker is missing. Install it as 'The race computer' in README.md says, then try again."
+    fail "Docker is missing. Install it as 'At the track' in README.md says, then try again."
   docker compose version >/dev/null 2>&1 ||
     fail "Docker Compose is missing. Install Docker from docker.com, which brings it: see README.md."
   docker info >/dev/null 2>&1 && return
@@ -87,12 +90,39 @@ up() {
     esac
     echo "$said" >&2
     docker compose logs --tail 30 db app backup
-    fail "The app did not start. See 'When it does not start' in README.md."
+    fail "The app did not start. See 'When something is wrong' in README.md."
   fi
   port=$(docker compose port app 3000)
   url=http://localhost:${port##*:}
-  echo "The app is running: $url"
+  url=${url%:80}
   show "$url"
+}
+
+# Each choice is a run of its own, so that one that fails comes back here. It ends with `exit`:
+# Update replaces this file, which the shell must not read any further.
+menu() {
+  while :; do
+    cat <<MENU
+
+BajaApp is running at $url
+
+  1      Open it
+  2      Back up now
+  3      Restore a backup
+  4      Update (needs internet)
+  Enter  Close this window. The app keeps running.
+
+MENU
+    printf 'Number: '
+    read -r choice || exit 0
+    case ${choice%"$return"} in
+      1) show "$url" ;;
+      2) sh ./laptop.sh backup || true ;;
+      3) sh ./laptop.sh restore || true ;;
+      4) sh ./laptop.sh update || true ;;
+      '') exit 0 ;;
+    esac
+  done
 }
 
 # Lists the backups, newest first, and prints the one picked.
@@ -109,17 +139,17 @@ pick() {
   done >&2
   printf 'Number of the backup to restore: ' >&2
   read -r picked
-  picked=${picked%"$(printf '\r')"}
+  picked=${picked%"$return"}
   case $picked in '' | *[!0-9]*) return ;; esac
   echo "$files" | sed -n "${picked}p"
 }
 
-# Some Linux file managers close the window as the script ends, before anything is read.
+# Some Linux file managers close the window as the script ends, before an error is read.
 if [ -n "${CLICKED-}" ] && [ "$(uname -s)" = Linux ]; then
-  trap 'printf "Press Enter to close."; read -r _ || true' EXIT
+  trap '[ $? = 0 ] || { printf "Press Enter to close."; read -r _ || true; }' EXIT
 fi
+unset CLICKED
 
-file=${2:+$(realpath "$2")}
 cd "$(dirname "$0")"
 # Relative, so that they also hold in deploy/, beside this folder, where restore.sh runs.
 export COMPOSE_FILE=../compose.yaml:../laptop/compose.yaml COMPOSE_PATH_SEPARATOR=:
@@ -129,9 +159,10 @@ start_docker
 mkdir -p ../deploy/backups
 
 case ${1-} in
-  start)
+  '')
     docker image inspect "$(image)" >/dev/null 2>&1 || install
     up
+    menu
     ;;
   update)
     command -v git >/dev/null || fail "Git is missing. Install it, then try again: see README.md."
@@ -152,12 +183,12 @@ case ${1-} in
     (cd ../deploy/backups && show .)
     ;;
   restore)
-    [ -n "$file" ] || file=$(pick)
+    file=$(pick)
     [ -f "$file" ] || fail "No such backup."
     docker compose up -d --wait db
     backup || echo "The data as it is now could not be saved first."
     sh ../deploy/restore.sh "$file" || fail "The restore failed. Nothing changed."
     echo "Restored."
     ;;
-  *) fail "Use: sh laptop.sh start | update | backup | restore [file]" ;;
+  *) fail "Use: sh laptop/laptop.sh [backup | restore | update]" ;;
 esac
