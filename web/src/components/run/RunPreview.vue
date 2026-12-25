@@ -32,7 +32,7 @@ const trackState = computed(() => {
     <div v-else class="grid aspect-video place-items-center rounded-lg bg-sunk text-sm text-faint">
       {{ trackState }}
     </div>
-    <RunName :run tag="h2" />
+    <RunName :key="run.id" :run tag="h2" />
     <UiKeyValues :items="facts" />
     <p v-if="hasTrack && lapsRead && gates.length === 0" class="text-sm text-faint">Click the track to set the start line</p>
     <UiButton variant="primary" :to="`/runs/${run.id}`" class="justify-center">Open run</UiButton>

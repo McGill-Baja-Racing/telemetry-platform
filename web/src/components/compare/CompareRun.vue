@@ -16,7 +16,6 @@ const { color, runs, run, laps, number, time, problem } = defineProps<{
   color: string;
   runs: ReturnType<typeof runOptions>;
   run?: { id: number; name: string; startedAt: string; gpsTime: boolean };
-  /** To pick from, none while whole runs are compared. */
   laps: Lap[];
   number?: number;
   time?: string;

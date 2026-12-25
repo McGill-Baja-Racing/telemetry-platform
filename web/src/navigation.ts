@@ -1,10 +1,8 @@
 import {
   CarFront,
-  ChartLine,
   Cog,
   Cpu,
   Disc3,
-  House,
   MessageSquare,
   MoveVertical,
   Radio,
@@ -14,7 +12,7 @@ import {
 } from "@lucide/vue";
 import type { Component } from "vue";
 
-/** `color` is the team's colour token. `phone` puts the entry in the phone's tab bar too. */
+/** `phone` puts the entry in the phone's tab bar too. */
 export type NavItem = {
   label: string;
   to: string;
@@ -23,12 +21,10 @@ export type NavItem = {
   phone?: boolean;
 };
 
-/** An entry shows up in the app as soon as its page exists in src/pages. */
+/** An entry shows up once its page exists in src/pages. */
 export const mainNav: NavItem[] = [
-  { label: "Home", to: "/", icon: House, phone: true },
   { label: "Live", to: "/live", icon: Radio, phone: true },
   { label: "Runs", to: "/runs", icon: Rows3, phone: true },
-  { label: "Charts", to: "/charts", icon: ChartLine },
   { label: "Notes", to: "/notes", icon: MessageSquare, phone: true },
   { label: "Car", to: "/car", icon: CarFront, phone: true },
 ];
@@ -47,5 +43,4 @@ export function teamNamed(label: string | undefined) {
   return teamNav.find((each) => each.label === label);
 }
 
-/** The teams, to pick one in a list. */
 export const teamOptions = teamNav.map(({ label }) => ({ label, value: label }));

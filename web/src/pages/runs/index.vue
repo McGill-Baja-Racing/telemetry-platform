@@ -34,7 +34,8 @@ import UiTextField from "../../components/ui/UiTextField.vue";
 import UiValue from "../../components/ui/UiValue.vue";
 import { useCars } from "../../composables/useCars.ts";
 import { useQueryParam } from "../../composables/useQueryParam.ts";
-import { formatClock, formatDays, formatValue, isDay, localDay, timeFormat } from "../../format.ts";
+import { countOf, formatClock, formatDays, formatValue, isDay, localDay, timeFormat } from "../../format.ts";
+import { withItem } from "../../lists.ts";
 import { matches } from "../../search.ts";
 
 const { data: recordings, error, refetch } = useRecordings();
@@ -42,10 +43,6 @@ const { data: recordings, error, refetch } = useRecordings();
 const route = useRoute("/runs/");
 const router = useRouter();
 
-/**
- * The search and the days shown are kept in the address: coming back from a run finds the list as
- * it was, and a link shows the same runs.
- */
 const search = useQueryParam("q");
 const days = computed({
   get: (): DayRange | null => {
@@ -56,25 +53,21 @@ const days = computed({
     router.replace({ query: { ...route.query, from: range?.[0], to: range?.[1] } }),
 });
 
-/** The list shown, from `?show=short` or `?show=archived`. */
 const list = computed(() => {
   const { show } = route.query;
   return show === "short" || show === "archived" ? show : "current";
 });
-/** The page with another list, still searched and on the same days. */
 const listLink = (show?: "short" | "archived") => ({ path: "/runs", query: { ...route.query, show } });
 
 const sort = ref<Sort>({ key: "started", descending: true });
 
 const { shown: car, isNarrowed, isOfCar } = useCars();
 
-/** Newest first, as the API lists them. Without GPS time, a run counts from 1970 and has no day. */
 const all = computed(() =>
   (recordings.value ?? []).filter(isOfCar).map((run) => ({
     ...run,
     started: Date.parse(run.startedAt),
     duration: durationOf(run),
-    /** km/h, or 0 for a car that stayed parked or had no GPS. */
     topSpeed: run.topSpeed && run.topSpeed >= PARKED_SPEED ? run.topSpeed : 0,
     day: run.gpsTime ? localDay(run.startedAt) : undefined,
   })),
@@ -88,12 +81,10 @@ const lists = {
   },
   archived: { title: "Archived runs", has: (run: Run) => run.archived },
 };
-/** The days with runs, oldest first. */
 const runDays = computed(() =>
   [...new Set(all.value.filter(lists[list.value].has).flatMap((run) => run.day ?? []))].sort(),
 );
 
-/** The runs of every list that the search and the days leave. */
 const found = computed(() => {
   const range = days.value;
   const inRange = (day?: string) => day !== undefined && range !== null && range[0] <= day && day <= range[1];
@@ -112,16 +103,13 @@ const otherLists = computed(() =>
   })),
 );
 
-/** By date, runs are grouped by test day; those without GPS time go last. */
 const byDay = computed(() => sort.value.key === "started");
 
-/** The day is in the heading of its group. */
 function startedText(run: Run) {
   if (!byDay.value) return formatStarted(run);
   return run.gpsTime ? timeFormat.format(run.started) : "";
 }
 
-/** The days closed in the list, kept on this computer. */
 const collapsed = useLocalStorage<string[]>("runs-collapsed-days", []);
 const dayNames = computed(() => [...new Set(runs.value.map(runDay))]);
 const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.value.includes(name)));
@@ -134,10 +122,8 @@ const columns = computed((): Column[] => [
   { key: "duration", label: "Duration", align: "right", sortable: true },
 ]);
 
-/** Below 80rem the preview would leave the run names a few letters: a row opens its run. */
 const hasPreview = useMediaQuery("(min-width: 80rem)");
 const picked = ref<number>();
-/** The preview follows the list: it never shows a run of a closed day. */
 const listed = computed(() =>
   byDay.value ? runs.value.filter((run) => !collapsed.value.includes(runDay(run))) : runs.value,
 );
@@ -153,7 +139,6 @@ function open(event: Event) {
   if (onRow && previewed.value) router.push(`/runs/${previewed.value.id}`);
 }
 
-/** Up and down move from run to run, past closed days, and the preview follows. */
 function step(event: KeyboardEvent) {
   const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   const from = event.target as HTMLElement;
@@ -163,22 +148,24 @@ function step(event: KeyboardEvent) {
   links[links.indexOf(from) + by]?.focus();
 }
 
-/** Runs to export or archive together, or two to compare. */
 const selected = ref<number[]>([]);
 function select(id: number, on: boolean) {
-  selected.value = on ? [...selected.value, id] : selected.value.filter((other) => other !== id);
+  selected.value = withItem(selected.value, id, on);
 }
-/**
- * The short runs come with those to archive ticked, the longest first: they are the ones to look at.
- * A search ticks again what it leaves, so that nothing out of sight is archived.
- */
+/** A search ticks the short runs again, so that nothing out of sight is archived. */
+watch(
+  list,
+  (shown) => {
+    sort.value = { key: shown === "short" ? "duration" : "started", descending: true };
+    selected.value = [];
+  },
+  { immediate: true },
+);
 watch(
   [list, search, days, car, () => recordings.value !== undefined],
-  ([shown], [before]) => {
-    const isOther = shown !== before;
-    if (isOther) sort.value = { key: shown === "short" ? "duration" : "started", descending: true };
-    if (shown === "short") selected.value = runs.value.filter(isForgettable).map((run) => run.id);
-    else if (isOther) selected.value = [];
+  () => {
+    if (list.value !== "short") return;
+    selected.value = runs.value.filter(isForgettable).map((run) => run.id);
   },
   { immediate: true },
 );
@@ -239,7 +226,7 @@ function importFiles(input: HTMLInputElement) {
       <p v-else-if="runs.length === 0" class="text-faint">
         {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}.
         <RouterLink v-if="list === 'current' && archivedCount" :to="listLink('archived')" class="mr-3 inline-block text-fg hover:underline">
-          Show {{ archivedCount === 1 ? "1 archived run" : `${archivedCount} archived runs` }}
+          Show {{ countOf(archivedCount, "archived run") }}
         </RouterLink>
         <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: { show: route.query.show } })">
           {{ days ? "Clear the filters" : "Clear the search" }}
@@ -287,9 +274,8 @@ function importFiles(input: HTMLInputElement) {
           </template>
           <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
         </UiTable>
-        <!-- Its place is kept with every day closed, so that the table keeps its width. -->
         <div v-if="hasPreview" class="sticky top-4 w-75 flex-none">
-          <RunPreview v-if="previewed" :run="previewed" />
+          <RunPreview v-if="previewed" :run="previewed" @focusin="picked = previewed.id" />
         </div>
       </div>
     </UiPage>

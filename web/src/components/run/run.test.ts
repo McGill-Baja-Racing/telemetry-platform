@@ -124,7 +124,6 @@ test("times each sector, but not the ones around a line the car missed", () => {
   expect(sectorOf(laps[1], [30, 58])).toBe(0);
 });
 
-/** Out and back over the same 100 m or so, at 36 then 18 km/h, with a 10 s stop at the far end. */
 const there = Array.from({ length: 11 }, (_, i) => i);
 const lon = [...there, ...there.toReversed()].map((step) => -73.4 + step * 1.28e-4);
 const track = {
@@ -162,7 +161,6 @@ test("a point is on a track within 30 m of a fix", () => {
 test("finds the lines of a track by its start line, the oldest first", () => {
   const fixes = { lat: [45.5, 45.501, 45.502], lon: [-73.4, -73.4, -73.4] };
   const elsewhere = { lines: [{ lat: 45.6, lon: -73.4 }] };
-  // A sector line on the track does not make it the track's: only the start line does.
   const sectorOnly = {
     lines: [
       { lat: 45.6, lon: -73.4 },
@@ -187,7 +185,6 @@ test("nobody would miss a short run in which the car stood still, unless someone
     startedAt: "2026-11-08T14:31:00.000Z",
     endedAt: "2026-11-08T14:31:29.900Z",
     gpsTime: true,
-    // What a parked car's GPS shows.
     topSpeed: 4.2,
     driver: null,
   };

@@ -20,7 +20,6 @@ test("never gives an old place for the current one, nor silence for a stop", () 
     words: "No data for 1:12",
     lastSeen: "Stopped when last seen",
   });
-  // The server itself went silent: the place it last gave grows old.
   expect(whereabouts(driving, 1.5).words).toBe("Driving");
   expect(whereabouts(driving, 30).words).toBe("No data for 0:30");
 });

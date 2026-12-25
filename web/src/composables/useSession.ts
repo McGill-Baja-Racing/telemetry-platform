@@ -2,7 +2,6 @@ import { parseResponse } from "hono/client";
 import { ref } from "vue";
 import { client } from "../api.ts";
 
-/** Whether this server has a password: the laptop at the track has none. */
 export const canSignOut = ref(false);
 
 export async function loadSession() {

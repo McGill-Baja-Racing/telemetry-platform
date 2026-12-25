@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import { client, useSend } from "../../api.ts";
+import { client, useDelete, useSend } from "../../api.ts";
 import { formatClock } from "../../format.ts";
 import type { Range } from "../chart/view.ts";
 import { runLink } from "../run/queries.ts";
@@ -10,13 +10,10 @@ import { durationOf } from "../run/run.ts";
 const api = client.api.notes;
 const notesKey = "notes";
 
-/** A note with its run and its replies. */
 export type Note = InferResponseType<typeof api.$get, 200>[number];
-/** A reply, or a note without what comes with it. */
 export type Reply = Note["replies"][number];
 
 type Written = { text: string; team: string; author: string };
-/** A new note, a reply to one, what a note or a reply becomes, or the words of a mark. */
 export type NoteDraft =
   | (Written &
       (
@@ -32,7 +29,6 @@ export function useNotes(query: MaybeRefOrGetter<InferRequestType<typeof api.$ge
   return useQuery({
     queryKey: [notesKey, params],
     queryFn: () => parseResponse(api.$get({ query: params.value })),
-    // Others write notes too: they are read again on coming back.
     staleTime: 0,
     // The list stays in place while a search is typed, but never shows another run's notes.
     placeholderData: (previous) => (params.value.run ? undefined : previous),
@@ -61,10 +57,7 @@ export function useSaveNote() {
 }
 
 export function useDeleteNote() {
-  return useSend(
-    (id: number) => parseResponse(api[":id"].$delete({ param: { id: String(id) } })),
-    [notesKey],
-  );
+  return useDelete(api[":id"], [notesKey]);
 }
 
 /** Where a note is in its run, such as "at 8:38". */

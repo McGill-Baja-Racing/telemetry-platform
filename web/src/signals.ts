@@ -3,9 +3,7 @@ import type { ChartSeries } from "./components/chart/types.ts";
 import { teamNamed } from "./navigation.ts";
 
 /**
- * How the app shows the signals the car sends, until someone chooses otherwise in the app; the
- * server already gives their values in physical units. Signals with the same `chart` share one
- * chart. A signal missing here is shown under its own name.
+ * Signals with the same `chart` share one. A signal missing from `styles` shows under its own name.
  */
 type Style = { label: string; short: string; color: string; chart: string; digits?: number };
 
@@ -97,13 +95,11 @@ const styles: Record<string, Style> = {
   },
 };
 
-/** Signals that have no chart, and so no style. */
 const otherLabels: Record<string, string> = {
   gps_latitude: "GPS latitude",
   gps_longitude: "GPS longitude",
 };
 
-/** Calculated signals by key, such as `calc_3`, as the formulas loaded last name them. */
 const calculated = shallowRef(new Map<string, { name: string; team: string }>());
 
 export function nameCalculated(formulas: { key: string; name: string; team: string }[]) {
@@ -113,7 +109,7 @@ export function nameCalculated(formulas: { key: string; name: string; team: stri
 /** A calculated signal's name and team, or none for a signal of the car. */
 export const calculatedOf = (name: string) => calculated.value.get(name);
 
-/** What someone chose for a signal, by its name, or for a board, by its `boardKey`. */
+/** `key` is a signal's name, or a board's `boardKey`. */
 export type Chosen = {
   key: string;
   label: string | null;
@@ -178,10 +174,8 @@ const spareColors = ["chassis", "electronics", "info", "suspension"];
 const moreColors = ["drivers", "powertrain", "brakes", "gearbox", "axis-y", "rear-brake"];
 const order: Record<string, number> = { calculated: 1, unknown: 2 };
 
-/** `node` is the name for people of the `board` that sends it. */
 export type Signal = Required<Style> & { name: string; board: string; node: string; unit: string };
 
-/** Signals put on one chart can have the same colour, or units that do not share an axis. */
 function fitted(signal: Signal, before: Signal[]): Signal {
   const other = before.find(({ chart }) => chart === signal.chart);
   const chart =
@@ -240,3 +234,10 @@ export function chartsOf(signals: Signal[], values: Record<string, ChartSeries["
     ),
   }));
 }
+
+/** The signals of every group, in the groups' order. */
+export const allOf = (groups: Map<string, Signal[]>) => [...groups.values()].flat();
+
+/** The signals whose name is in `names`, in the order of `signals`. */
+export const pickedOf = (signals: Signal[], names: string[]) =>
+  signals.filter((signal) => names.includes(signal.name));

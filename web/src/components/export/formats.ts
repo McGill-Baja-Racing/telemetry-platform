@@ -1,26 +1,25 @@
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import { client, useSend } from "../../api.ts";
+import { client, useDelete, useSend } from "../../api.ts";
 import { useDecimal } from "../../composables/useDecimal.ts";
 import { signalLabel } from "../../signals.ts";
 
 const api = client.api.exports;
 const formatsKey = "export-formats";
-/** Its file name has the run's name, and its rows the format's columns. */
+/** Query key of the CSV preview: renaming a run or saving a format reads it again. */
 export const previewKey = "csv-preview";
 
 export type Format = InferResponseType<typeof api.formats.$get>[number];
 export type Draft = InferRequestType<typeof api.formats.$post>["json"] & { id?: number };
 
-/** The CSV every run has: one row per sample, as the logger writes it. */
 export const allSignals = {
   id: "all",
   name: "All signals",
   detail: "Every sample of every signal, one per row, as the logger writes it",
 } as const;
 
-/** The export formats that teams have saved, for the CSV dialog. */
+/** The export formats that teams have saved. */
 export function useFormats() {
   return useQuery({ queryKey: [formatsKey], queryFn: () => parseResponse(api.formats.$get()) });
 }
@@ -39,10 +38,7 @@ export function useSaveFormat() {
 }
 
 export function useDeleteFormat() {
-  return useSend(
-    (id: number) => parseResponse(api.formats[":id"].$delete({ param: { id: String(id) } })),
-    [formatsKey],
-  );
+  return useDelete(api.formats[":id"], [formatsKey]);
 }
 
 /**
@@ -58,7 +54,7 @@ export function rowsText(rows: Format["rows"]) {
   return "hz" in rows ? `${rows.hz} rows a second` : `a row per ${signalLabel(rows.signal)} sample`;
 }
 
-/** The pseudo-signals a column can show instead of a signal, with their default headings. */
+/** Columns that are not signals, with their default headings. */
 export const times: Record<string, { label: string; heading: string }> = {
   time: { label: "Time from the start", heading: "Time (s)" },
   utc: { label: "Time of day, UTC", heading: "Time (UTC)" },
@@ -85,10 +81,6 @@ export function csvFields(line: string, decimal: "." | "," = ".") {
   );
 }
 
-/**
- * The name the server gives the CSV and its first `count` lines, read from the start of its
- * download, which is then cancelled.
- */
 async function firstLines(path: string, count: number, decimal: "." | ",", signal: AbortSignal) {
   const response = await fetch(path, { signal });
   if (!response.ok || !response.body) {

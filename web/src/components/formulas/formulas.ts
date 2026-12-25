@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue, watch } from "vue";
-import { client, useFailure, useSend } from "../../api.ts";
+import { client, useDelete, useFailure, useSend } from "../../api.ts";
 import { nameCalculated } from "../../signals.ts";
 
 const api = client.api.formulas;
@@ -11,7 +11,6 @@ const changed = ["formulas", "recording", "live-signals"];
 export type Formula = InferResponseType<typeof api.$get>[number];
 export type FormulaDraft = InferRequestType<typeof api.$post>["json"] & { id?: number };
 
-/** What a formula can use besides signals: how to call it, what that gives, and what to insert. */
 export const formulaFunctions = [
   { call: "abs(x)", help: "x without its sign", insert: "abs()" },
   { call: "sqrt(x)", help: "square root of x", insert: "sqrt()" },
@@ -43,10 +42,7 @@ export function useSaveFormula() {
 }
 
 export function useDeleteFormula() {
-  return useSend(
-    (id: number) => parseResponse(api[":id"].$delete({ param: { id: String(id) } })),
-    changed,
-  );
+  return useDelete(api[":id"], changed);
 }
 
 /** A formula as typed, over a run from `from` to `to` seconds, or why it cannot be calculated. */

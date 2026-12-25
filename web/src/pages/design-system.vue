@@ -10,7 +10,6 @@ import type { CarState } from "../components/shell/car.ts";
 import type { DayRange, MenuItem, Sort, Tone } from "../components/ui/types.ts";
 import UiButton from "../components/ui/UiButton.vue";
 import UiCheckbox from "../components/ui/UiCheckbox.vue";
-import UiChip from "../components/ui/UiChip.vue";
 import UiDateRange from "../components/ui/UiDateRange.vue";
 import UiDialog from "../components/ui/UiDialog.vue";
 import UiFigures from "../components/ui/UiFigures.vue";
@@ -56,8 +55,6 @@ const timeWindow = ref("30");
 const run = ref<string>();
 const signal = ref("");
 const days = ref<DayRange | null>(null);
-const mine = ref(true);
-const powertrain = ref(false);
 const ticked = ref(true);
 const format = ref("all");
 const dialog = ref(false);
@@ -85,11 +82,6 @@ const states: { state: CarState; detail?: string }[] = [
   { state: "reconnecting", detail: "No data for 6 s" },
   { state: "offline", detail: "Last seen at 17:12" },
   { state: "connected", detail: "Logs are collected automatically" },
-];
-const barValues = [
-  { label: "GPS speed", value: "48.4", unit: "km/h" },
-  { label: "Engine", value: "3,626", unit: "rpm" },
-  { label: "Front brake", value: "0", unit: "psi" },
 ];
 const noop = () => {};
 
@@ -181,8 +173,6 @@ const speed = [
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
         <UiCheckbox v-model="ticked" label="Select run" />
-        <UiChip v-model="mine">My team</UiChip>
-        <UiChip v-model="powertrain" color="powertrain">Powertrain</UiChip>
         <UiTag>GPS time</UiTag>
         <UiTag color="suspension">Suspension</UiTag>
         <UiKbd>⌘K</UiKbd>
@@ -319,7 +309,6 @@ const speed = [
           number="57"
           :state="item.state"
           :detail="item.detail"
-          :values="barValues"
         />
       </div>
     </UiSection>
@@ -332,14 +321,10 @@ const speed = [
           number="57"
           :state="item.state"
           :detail="item.detail"
-          :values="barValues"
           :warnings="1"
           @start="noop"
           @stop="noop"
           @mark="noop"
-          @cancel="noop"
-          @retry="noop"
-          @import="noop"
           @warnings="noop"
         />
       </div>

@@ -1,6 +1,5 @@
 import { cellOf } from "../ui/table.ts";
 
-/** A column of the spreadsheet: a number is written with `digits` decimals, or all of them. */
 export type SheetColumn<Row> = {
   label: string;
   value: (row: Row) => unknown;

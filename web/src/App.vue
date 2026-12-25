@@ -11,9 +11,7 @@ import SignIn from "./components/shell/SignIn.vue";
 
 const { hasCar } = useCar();
 
-/** Calculated signals are named by their formula on every page. */
 useFormulas();
-/** Signals and boards have the names people gave them, too. */
 useSharedViews();
 </script>
 

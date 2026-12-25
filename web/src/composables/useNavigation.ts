@@ -12,15 +12,13 @@ export function useNavigation() {
   const exists = (item: NavItem) => {
     // Null once the server has answered that it follows no car, such as the online one.
     if (item.to === "/live" && car.value === null) return false;
-    const record = router.resolve(item.to).matched.at(-1);
-    return record !== undefined && !record.redirect;
+    return router.resolve(item.to).matched.length > 0;
   };
 
   return {
     main: computed(() => mainNav.filter(exists)),
     teams: computed(() => teamNav.filter(exists)),
     phone: computed(() => mainNav.filter((item) => item.phone && exists(item))),
-    isActive: (item: NavItem) =>
-      route.path === item.to || (item.to !== "/" && route.path.startsWith(`${item.to}/`)),
+    isActive: (item: NavItem) => route.path === item.to || route.path.startsWith(`${item.to}/`),
   };
 }

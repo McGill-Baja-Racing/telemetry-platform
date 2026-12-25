@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { type InferResponseType, parseResponse } from "hono/client";
 import { client } from "../../api.ts";
+import { momentLink } from "../../components/run/queries.ts";
 import type { TeamFigure } from "../../components/teams/sinceBefore.ts";
 import TeamPage from "../../components/teams/TeamPage.vue";
 import TeamTable from "../../components/teams/TeamTable.vue";
-import { momentLink, type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
+import { type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
 import UiFigures from "../../components/ui/UiFigures.vue";
 import { formatValue } from "../../format.ts";
 
@@ -30,7 +31,6 @@ const figuresOf = ({ count, ratio, comparable, highestFront, highestRear }: Brak
       unit: "psi",
       to: highestRear && momentLink(highestRear),
     },
-    // The balance is the car's own setting. Counts and peaks follow the track and the driving.
     { label: "Rear to front", value: ratio, digits: 2, like: comparable ? {} : undefined },
   ] satisfies TeamFigure[];
 

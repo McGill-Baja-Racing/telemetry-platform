@@ -1,7 +1,7 @@
 import { computed, ref, watch } from "vue";
 import { onLetter } from "../../composables/onLetter.ts";
-import { sameRange } from "../chart/useChartView.ts";
 import type { Range } from "../chart/view.ts";
+import { sameRange } from "../chart/view.ts";
 import { momentRange, useNotes } from "../notes/notes.ts";
 import { secondsParam } from "./queries.ts";
 
@@ -16,10 +16,8 @@ export function useRunNotes(page: {
   cursor: () => number;
 }) {
   const { data } = useNotes(() => ({ run: page.runId() }));
-  /** Those about the whole run first, then in the order of their moments. */
   const notes = computed(() => (data.value ?? []).toSorted((a, b) => (a.at ?? -1) - (b.at ?? -1)));
 
-  /** The note whose moment is shown, as a link from the Notes page does. */
   const linked = computed(() => {
     const range = page.range();
     return notes.value.find(
@@ -32,7 +30,6 @@ export function useRunNotes(page: {
     picked.value = undefined;
     writing.value = undefined;
   });
-  /** A link opens its note, which stays open when the charts move on. */
   watch(
     linked,
     (note) => {

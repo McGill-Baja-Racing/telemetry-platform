@@ -3,7 +3,6 @@ import { computed, type Ref } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { formatChange, formatValue, shortDay } from "../../format.ts";
 
-/** A figure at the top of a team's page. */
 export type TeamFigure = {
   label: string;
   value: number | null | undefined;
@@ -12,13 +11,11 @@ export type TeamFigure = {
   hint?: string;
   to?: RouteLocationRaw;
   /**
-   * Set when two days' figures can be compared. `from` names what read it, as two sensors can
-   * disagree, and `place` where it happened, for a figure that depends on the ground.
+   * Set when two days can be compared: `from` names the sensor, `place` matters if the ground does.
    */
   like?: { from?: string | null; place?: Place };
 };
 
-/** In degrees, null without a fix. */
 type Place = { lat: number | null; lon: number | null };
 
 /** How far apart two readings at the same place can be, in degrees: about 2 km. */
@@ -35,7 +32,6 @@ function alike(figure: TeamFigure, before: TeamFigure) {
   return near(here.lat, there.lat) && near(here.lon, there.lon);
 }
 
-/** A figure's value on an earlier day. */
 export type Past = { value: number; day: string };
 
 /**
@@ -77,9 +73,7 @@ type Sources<Data> = {
   key: string;
   read: (query: { runs: string }) => Promise<Data>;
   figuresOf: (data: Data) => TeamFigure[];
-  /** What `read` gave for the day shown. */
   data: Ref<unknown>;
-  /** The days before it that can hold a figure like its own, newest first. */
   earlier: Ref<{ day: string; ids: string }[]>;
 };
 

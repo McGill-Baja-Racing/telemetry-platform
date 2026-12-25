@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { InferResponseType } from "hono/client";
 import { computed } from "vue";
+import type { client } from "../../api.ts";
 import { formatChange, formatClock, formatLap, formatValue } from "../../format.ts";
 import type { Signal } from "../../signals.ts";
 import { type Lap, lapGap, sectorTimes } from "../run/run.ts";
@@ -7,7 +9,7 @@ import type { Column } from "../ui/types.ts";
 import UiTable from "../ui/UiTable.vue";
 import UiValue from "../ui/UiValue.vue";
 
-type Stats = Record<string, { min: number; max: number; mean: number } | null>;
+type Stats = InferResponseType<(typeof client.api.recordings)[":id"]["stats"]["$get"], 200>;
 
 /**
  * Both laps' time and sectors, or the duration and distance of two whole runs, then each signal's
@@ -16,7 +18,6 @@ type Stats = Record<string, { min: number; max: number; mean: number } | null>;
  */
 const { laps, runs, stats, signals, labels } = defineProps<{
   laps?: [Lap, Lap];
-  /** Without laps: each run's seconds, and metres when the car moved. */
   runs?: { seconds: number; metres?: number }[];
   stats: [Stats | undefined, Stats | undefined];
   signals: Signal[];
@@ -56,7 +57,6 @@ function measure(
   return { label, first: a, second: b, change, unit, changeUnit: unit };
 }
 
-/** "Acceleration Z" reads "acceleration Z" after "Peak", but "GPS speed" stays as it is. */
 function lowerFirst(label: string) {
   return label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 }

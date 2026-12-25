@@ -4,16 +4,13 @@ import { readSamples, readStats, useRun } from "../run/queries.ts";
 import { bestLap, durationOf, type Lap, movedAt } from "../run/run.ts";
 import type { LapData } from "./align.ts";
 
-/** A whole run is longer than a lap, and its charts zoom into what is loaded. */
 const WHOLE_POINTS = 4000;
 
-/** Lap `number` from 1, or else the best lap that is not `taken`. */
 function pickLap(laps: Lap[], number: number | undefined, taken: Lap | undefined) {
   if (number !== undefined) return laps[number - 1];
   return bestLap(laps.filter((lap) => lap.start !== taken?.start)) ?? bestLap(laps) ?? laps[0];
 }
 
-/** Why a run has no lap to compare. */
 function whyNoLap(loaded: ReturnType<typeof useRun>, lap: Lap | undefined, number?: number) {
   if (loaded.track.data.value && !loaded.hasTrack.value) {
     return "No GPS track of the car moving, so no laps";
@@ -31,18 +28,15 @@ type Side = {
   taken?: MaybeRefOrGetter<Lap | undefined>;
 };
 
-/** A run to compare, and the lap of it: its `number` from 1, or else the best one not `taken`. */
 function useSide(side: Side) {
   const loaded = useRun(side.id);
   const lap = computed(() => pickLap(loaded.laps.value, toValue(side.number), toValue(side.taken)));
-  /** Whether it is known what laps the run has. */
   const settled = computed(
     () => !!loaded.run.data.value && !!loaded.track.data.value && loaded.lapsRead.value,
   );
   return { id: computed(() => toValue(side.id)), number: side.number, loaded, lap, settled };
 }
 
-/** The part of a run compared, as a lap: its lap, or all of it from when the car moves. */
 function partOf({ loaded, lap }: ReturnType<typeof useSide>, whole: boolean): Lap | undefined {
   if (!whole) return lap.value;
   const run = loaded.run.data.value;
@@ -61,7 +55,6 @@ type Shown = {
   points: MaybeRefOrGetter<number>;
 };
 
-/** The samples and stats of the part of a run compared. */
 function useReadings(
   side: ReturnType<typeof useSide>,
   part: MaybeRefOrGetter<Lap | undefined>,
@@ -74,7 +67,10 @@ function useReadings(
     if (!shown || (toValue(whole) && shown.start === 0)) return null;
     return [shown.start, shown.end];
   });
-  const names = computed(() => toValue(signals));
+  const names = computed(() => {
+    const recorded = side.loaded.run.data.value?.signals.map(({ name }) => name) ?? [];
+    return toValue(signals).filter((name) => recorded.includes(name));
+  });
   const count = computed(() => (toValue(whole) ? WHOLE_POINTS : toValue(points)));
   const enabled = computed(() => toValue(part) !== undefined && names.value.length > 0);
   const samples = useQuery({
@@ -90,7 +86,6 @@ function useReadings(
   return { samples, stats };
 }
 
-/** What to show of a side: the samples and stats of its lap, or of its whole run. */
 function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
   const { loaded, lap, settled } = side;
   const { laps } = loaded;
@@ -113,7 +108,6 @@ function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
     return { lap: part.value, track, samples: loadedSamples, whole: toValue(shown.whole) };
   });
 
-  /** The run's track, while it has no start line. */
   const unlined = computed(() =>
     loaded.hasTrack.value && loaded.lines.value.length === 0 ? loaded.track.data.value : undefined,
   );
@@ -124,7 +118,6 @@ function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
     laps,
     lap,
     number: computed(() => (lap.value ? laps.value.indexOf(lap.value) + 1 : undefined)),
-    /** Metres driven, none for a car that did not move. */
     distance: loaded.distance,
     stats: computed(() => stats.data.value),
     data,

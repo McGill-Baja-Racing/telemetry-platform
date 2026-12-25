@@ -4,13 +4,12 @@ import { formatValue } from "../../format.ts";
 import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
 import { indexAt } from "../chart/view.ts";
 import { type Frame, fittedFrame, fromMap, heldFrame, toMap, WIDTH } from "./frame.ts";
-import type { Gate } from "./queries.ts";
+import type { Gate } from "./laps.ts";
 import { type Outline, type Point, speedByPlace, speedScale, type Track } from "./run.ts";
 
 /**
- * The GPS track of a run, north up, with the shown range coloured by speed, the car at the cursor
- * and the lines that cut its laps. With `@place`, a click places the start line while there is
- * none; then every line moves by dragging it, or with the arrow keys.
+ * The GPS track of a run, north up, with the shown range coloured by speed, the car and the lines
+ * that cut its laps. With `@place`, a click or the arrow keys move those lines.
  */
 const {
   track,
@@ -21,21 +20,17 @@ const {
   fill,
   onPlace,
 } = defineProps<{
-  /** A run's, or the one a car is still driving, drawn in one colour. */
   track: Track | Outline;
-  /** Seconds from the start of the run; the whole run when null. */
+  /** In seconds from the start of the run; the whole run when null. */
   range?: [number, number] | null;
   cursor?: number | null;
-  /** Where the car is, on a track it is still driving: `isOld` when it may have left since. */
   car?: Point & { isOld: boolean };
   gates?: Gate[];
-  /** As high as its parent. The scale then holds until a growing track leaves the map. */
   fill?: boolean;
   onPlace?: (line: number, point: Point) => void;
 }>();
 
 const svg = useTemplateRef("svg");
-/** Shades from slow to fast, all of GPS speed's own colour. */
 const SHADES = Array.from({ length: 8 }, (_, i) => {
   const share = Math.round(28 + (72 * i) / 7);
   return `color-mix(in oklab, var(--color-drivers) ${share}%, var(--color-sunk))`;
@@ -46,20 +41,17 @@ const frame = computed<Frame>((held) => {
   const { lat, lon } = car ?? { lat: [], lon: [] };
   return heldFrame({ lat: track.lat.concat(lat), lon: track.lon.concat(lon) }, held);
 });
-const placed = (point: Point) => toMap(frame.value, point);
+const onMap = (point: Point) => toMap(frame.value, point);
 
 const pointAt = (fix: number) => ({ lat: track.lat[fix], lon: track.lon[fix] });
-/** A run, with its times and speeds. */
 const run = computed(() => ("time" in track ? track : null));
-/** Whether GPS dropped out before this fix. */
 const isApart = (fix: number) =>
   "time" in track
     ? fix === 0 || track.time[fix] - track.time[fix - 1] > MAX_SPAN_SECONDS
     : track.starts[fix];
-/** Each fix on the map. */
 const fixes = computed(() =>
   track.lat.map((_, i) => ({
-    at: placed(pointAt(i))
+    at: onMap(pointAt(i))
       .map((value) => value.toFixed(1))
       .join(" "),
     apart: isApart(i),
@@ -68,7 +60,6 @@ const fixes = computed(() =>
 
 const whole = computed(() => fixes.value.map(({ at, apart }) => (apart ? "M" : "L") + at).join(""));
 const scale = computed(() => run.value && speedScale(run.value));
-/** One path per shade. */
 const shaded = computed(() => {
   if (!run.value || !scale.value) return [];
   const { time } = run.value;
@@ -85,12 +76,11 @@ const shaded = computed(() => {
   return paths;
 });
 const dot = computed(() => {
-  if (car) return placed(car);
+  if (car) return onMap(car);
   if (cursor === null || !run.value) return null;
-  return placed(pointAt(indexAt(run.value.time, cursor)));
+  return onMap(pointAt(indexAt(run.value.time, cursor)));
 });
 
-/** The line being dragged, and the fix it goes to. */
 const dragged = ref<{ line: number; fix: number }>();
 
 function closestFix(point: Point) {
@@ -137,9 +127,8 @@ function step(event: KeyboardEvent, { line, gate: [a, b] }: Gate) {
   onPlace?.(line, pointAt(Math.min(Math.max(fix, 0), track.lat.length - 1)));
 }
 
-/** Past the end of the line, in its direction: a word further than a number. */
 function labelAt({ gate, auto }: Gate) {
-  const [[x, y], [otherX, otherY]] = gate.map(placed);
+  const [[x, y], [otherX, otherY]] = gate.map(onMap);
   const past = (auto ? 56 : 32) / Math.hypot(x - otherX, y - otherY);
   return [x + (x - otherX) * past, y + (y - otherY) * past];
 }
@@ -190,7 +179,7 @@ function nameOf({ sector, auto }: Gate) {
         <path
           v-for="width in [90, 10]"
           :key="width"
-          :d="`M${gate.gate.map((point) => placed(point).join(' ')).join('L')}`"
+          :d="`M${gate.gate.map((point) => onMap(point).join(' ')).join('L')}`"
           :stroke-width="width"
           stroke-linecap="round"
           :class="width === 90 ? 'stroke-transparent' : 'stroke-fg group-focus-visible:stroke-info'"
@@ -212,8 +201,8 @@ function nameOf({ sector, auto }: Gate) {
       </g>
       <circle
         v-if="dragged"
-        :cx="placed(pointAt(dragged.fix))[0]"
-        :cy="placed(pointAt(dragged.fix))[1]"
+        :cx="onMap(pointAt(dragged.fix))[0]"
+        :cy="onMap(pointAt(dragged.fix))[1]"
         r="22"
         stroke-width="8"
         class="pointer-events-none fill-none stroke-fg"

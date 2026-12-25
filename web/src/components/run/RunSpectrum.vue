@@ -11,9 +11,8 @@ import { usePageChartView } from "../chart/useChartView.ts";
 import { readSamples } from "./queries.ts";
 
 /**
- * The frequencies of a chart's signals `names` over the range shown of the run `runId`, read
- * sample by sample: chart points are each a bucket's lowest and highest value once a range is long,
- * which no frequency survives. The default slot is the chart's options.
+ * The frequencies of a chart's signals over the range shown, read sample by sample: the lowest and
+ * highest values of chart buckets would lose them.
  */
 const { runId, names, title, unit, series } = defineProps<{
   runId: string;
@@ -24,7 +23,6 @@ const { runId, names, title, unit, series } = defineProps<{
 }>();
 
 const view = usePageChartView();
-/** Read once the range settles, not at every step of a zoom or a drag. */
 const range = refDebounced(view.view, 400);
 const { data: samples, isFetching, error } = useQuery({
   queryKey: ["spectrum", () => runId, () => names, range],
@@ -38,7 +36,6 @@ const frequencies = computed(() => {
   if (!read || read.bucket !== null) return null;
   return spectrum(read.time, names.map((name) => read.values[name] ?? []));
 });
-/** Why there is no spectrum, once the samples are read. */
 const missing = computed(() => {
   if (failure.value) return failure.value;
   if (!samples.value) return "Reading every sample…";
@@ -48,10 +45,7 @@ const missing = computed(() => {
   return "Too few samples here for frequencies: show a longer part of the run";
 });
 
-/**
- * The first line's strongest frequency, which the legend shows until the cursor moves. A flat line
- * has none. Below `LOWEST_HZ`, the course itself shows over a range of minutes, rather than the car.
- */
+/** Below this, a range of minutes shows the course itself rather than the car. */
 const LOWEST_HZ = 0.5;
 const peak = computed(() => {
   const read = frequencies.value;

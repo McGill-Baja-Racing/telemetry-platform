@@ -15,9 +15,7 @@ import type { TeamDay } from "./teamDay.ts";
 const { team, day, sensor, lines = [] } = defineProps<{
   team: string;
   day: TeamDay;
-  /** What the team's sensors measure, such as "brake pressure". */
   sensor?: string;
-  /** What else to know about the day's readings, before using them. */
   lines?: string[];
 }>();
 

@@ -50,13 +50,11 @@ export function useLiveRows(rate: () => string) {
         frozen.value = paused ? rows.value : null;
       },
     }),
-    /** Where the car is and the ground it drove on, `silentSeconds` ago. Neither can be paused. */
     place,
     track,
     silentSeconds: computed(
       () => Math.max(now.value.getTime() - placedAt.value.getTime(), 0) / 1000,
     ),
-    /** Until the server answers again. */
     lost: computed(() => error.value !== null),
   };
 }

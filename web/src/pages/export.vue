@@ -22,24 +22,26 @@ import {
   useRecordings,
   useRun,
 } from "../components/run/queries.ts";
-import { partLabel } from "../components/run/run.ts";
+import { durationOf, partLabel } from "../components/run/run.ts";
 import { useRunViews } from "../components/run/views.ts";
 import TeamFold from "../components/shell/TeamFold.vue";
 import type { Column } from "../components/ui/types.ts";
 import UiButton from "../components/ui/UiButton.vue";
+import UiLoading from "../components/ui/UiLoading.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiRadioList from "../components/ui/UiRadioList.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
+import UiSetting from "../components/ui/UiSetting.vue";
 import UiTable from "../components/ui/UiTable.vue";
 import { useDecimal } from "../composables/useDecimal.ts";
 import { formatValue, localDay, momentFormat } from "../format.ts";
 import { signalLabel } from "../signals.ts";
 
-/** `?runs=20,21`, or one run and the part of it shown on its page: `?runs=20&from=512&to=601`. */
+/** `?runs=20,21`, or `?runs=20&from=512&to=601` in seconds. */
 const route = useRoute("/export");
 const ids = computed(() => listParam(route.query.runs).filter(Boolean));
-const { data: recordings } = useRecordings();
+const { data: recordings, error, refetch } = useRecordings();
 const chosen = computed(() =>
   (recordings.value ?? []).filter((run) => ids.value.includes(String(run.id))),
 );
@@ -48,7 +50,6 @@ const single = computed(() => (ids.value.length === 1 ? chosen.value[0] : undefi
 const { run, laps } = useRun(() => ids.value[0]);
 const signals = computed(() => run.data.value?.signals ?? []);
 
-/** The runs of the same test day, to export a whole day from one of its runs. */
 const dayRuns = computed(() => {
   const one = single.value;
   if (!one?.gpsTime) return [];
@@ -58,7 +59,6 @@ const dayRuns = computed(() => {
   );
 });
 const scope = ref<"run" | "day">("run");
-/** Oldest first, as the CSV has them. */
 const runs = computed(() =>
   (scope.value === "day" ? dayRuns.value : chosen.value).toSorted((a, b) =>
     a.startedAt.localeCompare(b.startedAt),
@@ -81,7 +81,6 @@ const span = computed(() => {
 });
 
 const names = new Intl.ListFormat(undefined, { type: "conjunction" });
-/** A few runs by name, more by how many and when, such as "14 runs, Sep 25, 2026, 12:36 – 8:54 PM". */
 const runsText = computed(() => {
   const list = runs.value;
   if (list.length <= 3) return names.format(list.map((each) => logTitle(each.name)));
@@ -91,10 +90,8 @@ const runsText = computed(() => {
 });
 
 const { data: formats } = useFormats();
-/** The format used last, kept on this computer. */
 const formatId = useLocalStorage("export-format", allSignals.id);
 const format = computed(() => formats.value?.find((each) => String(each.id) === formatId.value));
-/** All signals, when the format used last has been deleted. */
 const picked = computed({
   get: () => (format.value ? formatId.value : allSignals.id),
   set: (id: string) => {
@@ -121,21 +118,18 @@ const href = computed(() => {
   return list ? csvPath({ runs: list, format: picked.value, ...span.value }) : undefined;
 });
 
-/** The most rows a sheet of Excel holds under its heading. */
 const EXCEL_ROWS = 1_048_575;
-/** About how many rows the file has, when they can be known before reading it. */
 const rowCount = computed(() => {
   const rows = format.value?.rows;
   if (rows && !("hz" in rows)) return 0;
   const { from, to } = span.value;
   return runs.value.reduce((sum, run) => {
-    const whole = (Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000;
+    const whole = durationOf(run);
     const seconds = from === undefined ? whole : Number(to) - Number(from);
     return sum + (rows ? seconds * rows.hz : run.sampleCount * (seconds / whole || 1));
   }, 0);
 });
 
-/** The CSV's heading and first rows, as cells keyed by their column's position. */
 const preview = useCsvPreview(href, decimal);
 const previewColumns = computed(() => {
   const [heading = [], ...rows] = preview.data.value?.lines ?? [];
@@ -149,7 +143,6 @@ const previewColumns = computed(() => {
 const previewRows = computed(() =>
   preview.data.value?.lines.slice(1).map((row, line) => ({ ...row, line })),
 );
-/** A format with a row per sample of a signal has none where that signal has no samples. */
 const noRows = computed(() => {
   const rows = format.value?.rows;
   return rows && "signal" in rows
@@ -162,7 +155,6 @@ watch(formatId, () => {
   draft.value = null;
 });
 
-/** A new format starts from the signals the run page shows, for your team. */
 const { view, team } = useRunViews();
 function startNew() {
   const shownSignals = signals.value.filter((signal) => view.value.signals.includes(signal.name));
@@ -199,7 +191,7 @@ const parents = computed(() => {
     </template>
 
     <p v-if="ids.length === 0" class="text-faint">Pick the runs to export on the Runs page</p>
-    <p v-else-if="!recordings" class="text-faint">Loading the runs…</p>
+    <UiLoading v-else-if="!recordings" what="the runs" :error @retry="refetch()" />
     <div v-else class="flex flex-col gap-10 @4xl:flex-row @4xl:items-start">
       <div class="grid gap-10 @4xl:w-80 @4xl:flex-none">
         <UiSection v-if="dayRuns.length > 1 || partOptions.length || runs.length > 1" title="Data">
@@ -229,14 +221,10 @@ const parents = computed(() => {
           >
             <UiRadioList v-model="picked" label="Format" :options="shown" />
           </TeamFold>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-muted">Decimals</span>
-            <UiSegmented v-model="decimal" label="Decimals" :options="decimals" />
-          </div>
+          <UiSetting v-model="decimal" label="Decimals" :options="decimals" />
         </UiSection>
       </div>
 
-      <!-- The file as it downloads, or the format being written, with room for its columns. -->
       <section class="@container min-w-0 flex-1 rounded-xl bg-raised">
         <header class="flex min-h-13 items-center justify-between gap-3 border-b border-line py-2 pr-3 pl-5">
           <h2 v-if="draft">{{ draft.id === undefined ? "New format" : "Edit format" }}</h2>

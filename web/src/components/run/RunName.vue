@@ -8,9 +8,8 @@ import { logTitle } from "../live/logName.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 
 /**
- * A run's name as a heading, with a pencil that turns it into a field: Enter or clicking away
- * saves, Escape cancels. Only the name here changes, not the file on the car: the collector knows
- * that file by its own records, so nothing is downloaded again.
+ * A run's name as a heading that can be edited. It renames the run here only, not the file on the
+ * car, so nothing is downloaded again.
  */
 const { run, tag } = defineProps<{ run: { id: number; name: string }; tag: "h1" | "h2" }>();
 
@@ -24,7 +23,7 @@ const { mutate, error, isPending, reset } = useSend(
     parseResponse(
       client.api.recordings[":id"].$patch({ param: { id: String(run.id) }, json: { name: renamed } }),
     ),
-  // Read again before the field closes, so the old name never shows in between.
+  // Read again before the field closes, or the old name shows in between.
   ["recordings", "recording", previewKey],
 );
 
@@ -35,10 +34,7 @@ async function edit() {
   input.value?.select();
 }
 
-/**
- * When the field had the focus, it stays here, so that Tab goes on from the name. The field is
- * closed first: moving the focus blurs it, which must not save a name being cancelled.
- */
+/** Closed before the focus moves: the blur must not save a name being cancelled. */
 function close() {
   const focused = document.activeElement === input.value;
   editing.value = false;
@@ -56,14 +52,9 @@ function save() {
 
 <template>
   <div ref="root" tabindex="-1" class="grid min-w-0 gap-1 outline-none">
-    <!-- The pencil keeps its place while editing, so a long name wraps where it did. -->
     <div class="flex min-w-0 items-center gap-1">
       <component :is="tag" class="min-w-0 wrap-anywhere">
-        <!--
-          The field is the size of the name: a hidden copy of the text, wrapped the same way, gives
-          it its width and lines. Its padding is taken back by margins, so the name stays exactly
-          where it was.
-        -->
+        <!-- A hidden copy of the text sizes the field, so the name stays where it was. -->
         <span v-if="editing" class="inline-grid max-w-full min-w-8 grid-cols-1">
           <span class="invisible col-start-1 row-start-1 pr-px whitespace-pre-wrap">{{ name }}</span>
           <textarea

@@ -13,9 +13,8 @@ import UiTextField from "../ui/UiTextField.vue";
 import { type NoteDraft, type Reply, useDeleteNote, useSaveNote } from "./notes.ts";
 
 /**
- * Writes a note at a moment of a run or a reply to a note, edits one of them, or says something
- * about a moment marked on the car, which is saved already. Emits `done` once saved, deleted or
- * given up, with the id of what was saved.
+ * Writes or edits a note or a reply, or says something about a moment marked on the car. Emits
+ * `done` with the id saved, or none once deleted or given up.
  */
 const { target } = defineProps<{
   target: { runId: number; at: number } | { replyTo: number } | { edit: Reply } | { mark: number };
@@ -23,7 +22,6 @@ const { target } = defineProps<{
 const emit = defineEmits<{ done: [id?: number] }>();
 
 const edited = "edit" in target ? target.edit : undefined;
-/** The moment it can be about; a note on the whole run and a reply have none. */
 const moment = "runId" in target ? target.at : (edited?.at ?? null);
 const myName = useMyName();
 const { team: myTeam } = useRunViews();
@@ -36,7 +34,6 @@ const save = useSaveNote();
 const remove = useDeleteNote();
 const error = useFailure(save.error, remove.error);
 const isMark = "mark" in target;
-/** A mark can be given a name and a team without a word. */
 const complete = computed(
   () => author.value.trim() !== "" && (isMark || text.value.trim() !== ""),
 );
@@ -60,7 +57,6 @@ function submit() {
   });
 }
 
-/** Enter saves and Shift+Enter makes a line, except on a touch keyboard, which has no Shift. */
 function onEnter(event: KeyboardEvent) {
   if (matchMedia("(pointer: coarse)").matches) return;
   event.preventDefault();

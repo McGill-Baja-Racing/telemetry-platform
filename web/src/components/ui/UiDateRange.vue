@@ -28,9 +28,8 @@ import UiIconButton from "./UiIconButton.vue";
 import UiPickerButton from "./UiPickerButton.vue";
 
 /**
- * Picks one day or a range of days on a calendar. A click picks that day at once; a click on
- * another day makes the range and closes the calendar. `marked` lists the days that have
- * something, such as runs, oldest first: they stand out, and the calendar opens on the last one.
+ * Picks a day or a range of days on a calendar. `marked` lists the days with something, oldest
+ * first: the calendar opens on the last one.
  */
 const { label, marked = [] } = defineProps<{ label: string; marked?: string[] }>();
 const model = defineModel<DayRange | null>({ default: null });

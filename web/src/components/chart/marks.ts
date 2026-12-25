@@ -1,9 +1,7 @@
 import uPlot from "uplot";
 
-/** Ranges of the x axis to shade, in a colour token, such as the moments a signal is high. */
 export type ChartMarks = { spans: [number, number][]; color: string };
 
-/** Shades each span across the plot, under the lines, at least 2 px wide so a short one shows. */
 function shade(chart: uPlot, spans: [number, number][], color: string) {
   const { ctx, bbox } = chart;
   const right = bbox.left + bbox.width;
@@ -20,7 +18,6 @@ function shade(chart: uPlot, spans: [number, number][], color: string) {
   ctx.restore();
 }
 
-/** A dashed line across the plot at `value`, with `label` on the y axis over the tick labels. */
 function referenceLine(chart: uPlot, value: number, label: string, style: LineStyle) {
   const { ctx, bbox } = chart;
   const y = Math.round(chart.valToPos(value, "y", true));
@@ -47,7 +44,6 @@ function referenceLine(chart: uPlot, value: number, label: string, style: LineSt
 
 type LineStyle = { color: string; background: string; font: string };
 
-/** A line down the plot at one moment of the x axis, such as a note's. */
 function momentLine(chart: uPlot, at: number, color: string) {
   const { ctx, bbox } = chart;
   const x = Math.round(chart.valToPos(at, "x", true));
@@ -84,7 +80,6 @@ export function markHooks(
   font: string,
 ): Partial<uPlot.Hooks.Arrays> {
   const style = { color: token("muted"), background: token("screen"), font };
-  // Red, as the cursor: a moment in time, never a series.
   const live = token("live");
   return {
     drawClear: [

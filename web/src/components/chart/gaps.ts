@@ -1,10 +1,8 @@
-/** A signal silent for longer than this shows a gap in its line. */
 export const MAX_SPAN_SECONDS = 2;
 
 /**
- * uPlot breaks a line at `null` and draws across `undefined`. Signals recorded at different rates
- * leave nulls between each other's samples: those become `undefined`, so only a real silence, such
- * as a GPS dropout, stays a gap. `maxSpan` is in the units of `time`.
+ * Turns the nulls between another signal's samples into `undefined`, which uPlot draws across: only
+ * a silence over `maxSpan`, in the units of `time`, stays a gap.
  */
 export function withGaps(time: number[], values: (number | null)[], maxSpan = MAX_SPAN_SECONDS) {
   const drawn: (number | null | undefined)[] = [...values];

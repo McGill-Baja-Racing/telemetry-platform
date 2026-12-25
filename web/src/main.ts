@@ -9,7 +9,6 @@ import { loadSession } from "./composables/useSession.ts";
 import { keepPlace, scrollBehavior } from "./pageScroll.ts";
 import "./style.css";
 
-// Runs is the first page until Home exists.
 const router = createRouter({
   history: createWebHistory(),
   routes: [{ path: "/", redirect: "/runs" }, ...routes],
@@ -19,8 +18,8 @@ router.beforeEach((_to, from) => keepPlace(from));
 if (import.meta.hot) handleHotUpdate(router);
 if (import.meta.env.DEV) import("./overflow.ts");
 
-// A recording never changes once imported, so what was loaded is not read again.
-const queries = { staleTime: Number.POSITIVE_INFINITY };
+// A recording never changes. `shallow`: a Vue proxy on every sample is measurably slow.
+const queries = { staleTime: Number.POSITIVE_INFINITY, shallow: true };
 
 // Before the first paint, so the app never flashes in front of the sign-in page.
 await loadSession();

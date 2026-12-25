@@ -1,4 +1,4 @@
-/** A stretch of a chart's x axis, in its units: seconds, or metres on a distance axis. */
+/** In the units of the x axis: seconds, or metres on a distance axis. */
 export type Range = [number, number];
 
 type Wheel = Pick<
@@ -6,8 +6,17 @@ type Wheel = Pick<
   "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "metaKey" | "shiftKey"
 >;
 
-/** Where a pointer is on an element that shows `axis`: `at` from 0 to 1 across its `width` px. */
+/** `at` goes from 0 to 1 across the element's `width` px. */
 export type Place = { at: number; width: number; axis: Range };
+
+/** The address keeps seconds to the millisecond. */
+export const MS = 0.001;
+
+/** Whether two ranges are the same to the millisecond. */
+export function sameRange(a: Range | null, b: Range | null) {
+  if (!a || !b) return a === b;
+  return Math.abs(a[0] - b[0]) < MS && Math.abs(a[1] - b[1]) < MS;
+}
 
 /** The index of the last of the sorted `times` at or before `seconds`, or 0. */
 export function indexAt(times: number[], seconds: number) {
@@ -26,7 +35,6 @@ export function indexAt(times: number[], seconds: number) {
   return found;
 }
 
-/** `span` wide from `from`, moved back inside `bounds`, and never wider than them. */
 function within(from: number, span: number, [low, high]: Range, minSpan: number): Range {
   const width = Math.min(Math.max(span, minSpan), high - low);
   const start = Math.min(Math.max(from, low), high - width);
@@ -71,9 +79,8 @@ export function touchView(
 }
 
 /**
- * What a wheel event over `place` does to `view`: ⌘ or Ctrl with the wheel, and a trackpad pinch,
- * zoom around the pointer; Shift with the wheel, and a sideways swipe, pan. Null for a plain scroll,
- * which stays the page's.
+ * ⌘, Ctrl or a pinch zoom around the pointer, Shift or a sideways swipe pan. Null for a plain
+ * scroll, which stays the page's.
  */
 export function wheelView(event: Wheel, place: Place, view: Range, bounds: Range, minSpan: number) {
   // 1 is `WheelEvent.DOM_DELTA_LINE`, which tests in Node cannot read.

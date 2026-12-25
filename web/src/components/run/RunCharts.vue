@@ -1,32 +1,29 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { chartsOf, type Signal } from "../../signals.ts";
-import type { ChartSettings } from "../chart/types.ts";
+import { allOf, chartsOf, pickedOf, type Signal } from "../../signals.ts";
 import { indexAt } from "../chart/view.ts";
 import UiKbd from "../ui/UiKbd.vue";
 import RunChart from "./RunChart.vue";
 import { type Highlight, momentsOf, type Samples } from "./run.ts";
+import { removeSignals, setChart, type View } from "./views.ts";
 
 /**
  * A chart for each group of the shown signals, with the highlighted moments shaded. The default
  * slot goes above the charts.
  */
-const { groups, samples, highlight, moment } = defineProps<{
+const { groups, samples, view, highlight, moment } = defineProps<{
   runId: string;
   groups: Map<string, Signal[]>;
   samples?: Samples;
+  view: View;
   highlight: Highlight | null;
-  /** The moment of the note opened, in seconds. */
+  /** In seconds. */
   moment?: number;
 }>();
-/** The names of the signals, and how each chart is drawn, by title. */
-const shown = defineModel<string[]>("shown", { required: true });
-const settings = defineModel<Record<string, ChartSettings>>("settings", { required: true });
 const emit = defineEmits<{ cursor: [index: number | null] }>();
 
-/** Shaded from the samples shown, as precise as the lines, in the highlighted signal's colour. */
 const marks = computed(() => {
-  const signal = [...groups.values()].flat().find((s) => s.name === highlight?.signal);
+  const signal = allOf(groups).find((s) => s.name === highlight?.signal);
   if (!samples || !highlight || !signal) return undefined;
   return { spans: momentsOf(samples, highlight), color: signal.color };
 });
@@ -34,13 +31,10 @@ const marks = computed(() => {
 const charts = computed(() => {
   const data = samples;
   if (!data) return [];
-  const loaded = [...groups.values()]
-    .flat()
-    .filter((signal) => shown.value.includes(signal.name) && signal.name in data.values);
+  const loaded = pickedOf(allOf(groups), view.signals).filter(({ name }) => name in data.values);
   return chartsOf(loaded, data.values);
 });
 
-/** Whether the values are the samples as recorded, or the highest and lowest of each bucket. */
 const detail = computed(() => {
   const bucket = samples?.bucket;
   if (!bucket) return "Every sample, as recorded";
@@ -66,9 +60,9 @@ const modifier = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
       :moment
       :at="samples && moment !== undefined ? indexAt(samples.time, moment) : undefined"
       :reference="highlight && chart.names.includes(highlight.signal) ? highlight.value : undefined"
-      :settings="settings[chart.title] ?? {}"
-      @update:settings="settings = { ...settings, [chart.title]: $event }"
-      @remove="shown = shown.filter((name) => !chart.names.includes(name))"
+      :settings="view.charts[chart.title] ?? {}"
+      @update:settings="setChart(view, chart.title, $event)"
+      @remove="removeSignals(view, chart.names)"
       @cursor="emit('cursor', $event)"
     />
     <p v-if="charts.length === 0" class="text-faint">Pick signals to chart</p>

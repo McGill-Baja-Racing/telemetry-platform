@@ -5,7 +5,6 @@ import { client } from "../../api.ts";
 
 export type LogImport =
   | { step: "uploading"; name: string; progress: number }
-  /** The connection is lost: the rest goes once the server answers again. */
   | { step: "waiting"; name: string; progress: number }
   | { step: "importing"; name: string }
   | { step: "done"; name: string; id: number; isNew: boolean }
@@ -31,21 +30,16 @@ export function pairLog<File extends { name: string }>(files: File[]) {
 }
 
 const RETRY_MS = 3_000;
-/** Without progress for this long, the connection is lost, whatever the browser says. */
 const STALLED_MS = 15_000;
 /** The answers of a server that restarts, or that no longer has what arrived before a cut. */
 const PASSING = [409, 502, 503, 504];
 
-/** Names an upload, so that the server finds what arrived of it after a cut. */
 function newKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * Posts `body` and tells how many bytes of it are sent. Rejects when the connection is lost.
- * XMLHttpRequest, as `fetch` cannot tell how much was sent.
- */
+/** XMLHttpRequest, as `fetch` cannot tell how much was sent. */
 function post(url: string, body: Blob, onSent: (bytes: number) => void, signal: AbortSignal) {
   return new Promise<XMLHttpRequest>((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -72,7 +66,6 @@ function post(url: string, body: Blob, onSent: (bytes: number) => void, signal: 
   });
 }
 
-/** Waits until the server answers again, and gives how many bytes of the log called `key` it has. */
 async function receivedOf(key: string, signal: AbortSignal) {
   while (!signal.aborted) {
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
@@ -83,14 +76,15 @@ async function receivedOf(key: string, signal: AbortSignal) {
   return 0;
 }
 
+const state = ref<LogImport | null>(null);
+let upload = new AbortController();
+
 /**
  * Uploads a log with its progress, then waits while the server imports it. After a lost connection,
  * it sends the rest as soon as the server answers again.
  */
 export function useLogImport(onImported: (id: number) => void) {
-  const state = ref<LogImport | null>(null);
   const queryClient = useQueryClient();
-  let upload = new AbortController();
 
   async function start(files: File[]) {
     const pair = pairLog(files);

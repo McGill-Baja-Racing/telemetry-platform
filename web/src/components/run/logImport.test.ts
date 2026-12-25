@@ -30,7 +30,6 @@ test("refuses anything else", () => {
   }
 });
 
-/** What the browser sends, for the test to answer or to cut. */
 class FakeRequest {
   static sent: FakeRequest[] = [];
   upload: { onprogress?: (event: { loaded: number }) => void; onload?: () => void } = {};
@@ -53,7 +52,6 @@ class FakeRequest {
   }
 }
 
-/** What the server says it has of the log, or null while it cannot be reached. */
 let received: number | null;
 
 beforeEach(() => {
@@ -93,7 +91,6 @@ test("sends the rest of a log once the server answers again", async () => {
   expect([rest.query.get("from"), rest.size]).toEqual(["40", 60]);
   expect(state.value).toMatchObject({ step: "uploading", progress: 0.4 });
 
-  // Nothing moves for 15 s, though the browser says nothing of it.
   await vi.advanceTimersByTimeAsync(15_000);
   expect(state.value).toMatchObject({ step: "waiting" });
   received = 100;

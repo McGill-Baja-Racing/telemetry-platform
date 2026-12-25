@@ -3,11 +3,12 @@ import { useQueries } from "@tanstack/vue-query";
 import { parseResponse } from "hono/client";
 import { computed } from "vue";
 import { client, useFailure, useSend } from "../../api.ts";
-import { markSkipped, readLaps, useRun, useSharedLaps } from "../../components/run/queries.ts";
+import { markSkipped, readLaps, useSharedLaps } from "../../components/run/laps.ts";
+import { momentLink, useRun } from "../../components/run/queries.ts";
 import { bestLap } from "../../components/run/run.ts";
 import TeamPage from "../../components/teams/TeamPage.vue";
 import TeamTable from "../../components/teams/TeamTable.vue";
-import { momentLink, type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
+import { type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
 import UiFigures from "../../components/ui/UiFigures.vue";
 import UiTextField from "../../components/ui/UiTextField.vue";
 import { formatClock, formatLap, formatValue } from "../../format.ts";
@@ -15,7 +16,6 @@ import { formatClock, formatLap, formatValue } from "../../format.ts";
 const api = client.api.teams.drivers;
 const day = useTeamDay("drivers", (query) => parseResponse(api.$get({ query })));
 
-/** The run with the most of the track: the team's lines on it cut every run of the day into laps. */
 const longest = computed(() => {
   const [run] = (day.data?.runs ?? []).toSorted((a, b) => b.moving - a.moving);
   return run && String(run.run);
@@ -94,7 +94,6 @@ const columns: TeamColumn<Row>[] = [
 const { mutate: save, error } = useSend(
   ({ run, driver }: { run: number; driver: string }) =>
     parseResponse(api[":id"].$patch({ param: { id: String(run) }, json: { driver } })),
-  // Lists of runs show who drove too.
   ["team-day", "recordings", "recording"],
 );
 const failure = useFailure(error);

@@ -27,7 +27,6 @@ const canSave = computed(
   () => draft.value.name.trim() !== "" && draft.value.since !== "" && !save.isPending.value,
 );
 
-/** The app goes back to the car in use. */
 function done() {
   picked.value = undefined;
   car.value = undefined;

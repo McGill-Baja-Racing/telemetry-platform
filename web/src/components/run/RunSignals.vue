@@ -3,8 +3,9 @@ import { Pencil, Plus, Search } from "@lucide/vue";
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
 import { computed, ref, watch } from "vue";
 import { useFailure } from "../../api.ts";
+import { withItem } from "../../lists.ts";
 import { matches } from "../../search.ts";
-import { builtInBoard, calculatedOf, type Signal } from "../../signals.ts";
+import { allOf, builtInBoard, calculatedOf, pickedOf, type Signal } from "../../signals.ts";
 import FormulaEditor from "../formulas/FormulaEditor.vue";
 import { type Formula, useFormulas } from "../formulas/formulas.ts";
 import TeamFold from "../shell/TeamFold.vue";
@@ -19,9 +20,8 @@ import { useSharedViews } from "./sharedViews.ts";
 import { useRunViews, viewNames } from "./views.ts";
 
 /**
- * The view to show, then a list of the run's signals by node to show or hide. Typing filters them,
- * and Enter shows the first one found. Formulas are written and edited from here on a run, `runId`,
- * signals and boards named, and a team's view shared.
+ * Picks the view, and the signals to show among the run's. Formulas, names and a team's view are
+ * edited from here.
  */
 const { groups } = defineProps<{ groups: Map<string, Signal[]>; runId?: string }>();
 const view = defineModel<string>("view", { required: true });
@@ -38,54 +38,45 @@ const options = computed(() =>
 );
 const open = ref(false);
 const query = ref("");
-/** A view can name signals this run does not have. */
-const count = computed(
-  () => [...groups.values()].flat().filter((signal) => shown.value.includes(signal.name)).length,
-);
+const all = computed(() => allOf(groups));
+const count = computed(() => pickedOf(all.value, shown.value).length);
 
 const found = computed(() => {
-  const matching = [...groups.values()]
-    .flat()
-    .filter((signal) => matches(`${signal.label} ${signal.name}`, query.value.trim()));
+  const matching = all.value.filter((signal) => matches(`${signal.label} ${signal.name}`, query.value.trim()));
   return Map.groupBy(matching, (signal) => signal.node);
 });
 
 function show(name: string, on: boolean) {
-  const others = shown.value.filter((n) => n !== name);
-  shown.value = on ? [...others, name] : others;
+  shown.value = withItem(shown.value, name, on);
 }
 
 const { data: formulas } = useFormulas();
 const { data: shared } = useSharedViews();
-const carSignals = computed(() => [...groups.values()].flat().filter((s) => !calculatedOf(s.name)));
-/** The signal or the board being named. */
+const carSignals = computed(() => all.value.filter((signal) => !calculatedOf(signal.name)));
 const naming = ref<Signal | string>();
 const writing = ref(false);
-/** The formula being edited, or none for a new one. */
 const editing = ref<Formula>();
 
-function write(key?: string) {
+function openFormula(key?: string) {
   editing.value = formulas.value?.find((formula) => formula.key === key);
   open.value = false;
   writing.value = true;
 }
 
-function edit(signal: Signal) {
-  if (calculatedOf(signal.name)) return write(signal.name);
-  name(signal);
+function openEditor(signal: Signal) {
+  if (calculatedOf(signal.name)) return openFormula(signal.name);
+  openNaming(signal);
 }
 
-function name(target: Signal | string) {
+function openNaming(target: Signal | string) {
   open.value = false;
   naming.value = target;
 }
-/** Back to the list, for a new board has several signals to name in a row. */
 watch(naming, (target) => {
   if (!target) open.value = true;
 });
 
-/** Shown on the row pointed at, and on every row of a touch screen. */
-const edits = "hidden group-focus-within:grid group-hover:grid pointer-coarse:grid";
+const editButtonClass = "hidden group-focus-within:grid group-hover:grid pointer-coarse:grid";
 
 function showFirst() {
   const first = [...found.value.values()].flat().find((signal) => !shown.value.includes(signal.name));
@@ -117,13 +108,12 @@ function showFirst() {
               v-if="shared && builtInBoard(list[0].board)"
               :label="`Rename ${node}`"
               size="sm"
-              :class="edits"
-              @click="name(list[0].board)"
+              :class="editButtonClass"
+              @click="openNaming(list[0].board)"
             >
               <Pencil />
             </UiIconButton>
           </div>
-          <!-- Other teams' formulas stay folded, unless shown or searched for. -->
           <TeamFold
             v-slot="{ shown: listed }"
             :items="list"
@@ -142,8 +132,8 @@ function showFirst() {
                 v-if="calculatedOf(signal.name) ? runId : shared"
                 :label="`Edit ${signal.label}`"
                 size="sm"
-                :class="edits"
-                @click="edit(signal)"
+                :class="editButtonClass"
+                @click="openEditor(signal)"
               >
                 <Pencil />
               </UiIconButton>
@@ -151,7 +141,7 @@ function showFirst() {
           </TeamFold>
         </template>
         <p v-if="found.size === 0" class="px-2 pt-4 text-sm text-faint">No signal matches</p>
-        <UiButton v-if="runId" variant="quiet" size="sm" class="mt-2 justify-self-start" @click="write()">
+        <UiButton v-if="runId" variant="quiet" size="sm" class="mt-2 justify-self-start" @click="openFormula()">
           <Plus />New formula
         </UiButton>
         <div v-if="isChanged" class="sticky -bottom-2 -mx-2 -mb-2 grid gap-2 border-t border-line bg-popover px-3 py-2.5">

@@ -1,11 +1,9 @@
-/** A run's health as the API gives it, and how the app words it. */
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { client } from "../../api.ts";
 import { formatClock, formatValue } from "../../format.ts";
 import { nodeLabel } from "../../signals.ts";
-import { runLink } from "../run/queries.ts";
 import type { Tone } from "../ui/types.ts";
 
 const api = client.api.diagnostics;
@@ -31,7 +29,6 @@ export function useCarRuns() {
   });
 }
 
-/** Nothing loads while `id` is undefined. */
 function askedFor(id: MaybeRefOrGetter<number | string | undefined>) {
   return {
     param: computed(() => ({ id: String(toValue(id) ?? "") })),
@@ -68,9 +65,4 @@ export function howOften({ count, atLeast, seconds }: Problem) {
   if (count > 1) return `${atLeast ? "over " : ""}${formatValue(count, 0)} times`;
   if (seconds > 1) return `for ${formatClock(seconds, false)}`;
   return count === 1 ? "once" : "";
-}
-
-/** The run page at a problem: a few seconds around it, or around its first minute. */
-export function momentLink(runId: number | string, from: number, to: number) {
-  return runLink(runId, [Math.max(0, from - 5), Math.min(to, from + 55) + 5]);
 }

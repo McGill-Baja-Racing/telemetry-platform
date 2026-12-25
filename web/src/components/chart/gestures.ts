@@ -1,17 +1,12 @@
 import type { ChartView } from "./useChartView.ts";
 import { type Range, touchView, wheelView, zoomAround } from "./view.ts";
 
-/** Where `clientX` is across `element`, from 0 to 1. */
 function fraction(element: HTMLElement, clientX: number) {
   const box = element.getBoundingClientRect();
   return (clientX - box.left) / box.width;
 }
 
-/**
- * The wheel and the trackpad over `element`, whose width shows `axis`: ⌘ or Ctrl scroll and a
- * pinch zoom around the pointer, Shift scroll and a sideways swipe pan. A plain scroll still
- * scrolls the page.
- */
+/** Binds `wheelView` to `element`, whose width shows `axis`. */
 export function bindWheel(element: HTMLElement, view: ChartView, axis: () => Range) {
   // Safari sends a trackpad pinch as gesture events rather than as Ctrl scroll. On a touch screen
   // it sends them too, but there `bindTouch` already follows the fingers.

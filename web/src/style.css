@@ -1,21 +1,17 @@
 @import "tailwindcss";
 
-/* `dark:` follows the theme the app picked, not only the computer's setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * BajaApp design tokens, from the "Design system" board of the design.
- * Only these exist: Tailwind's default colours and type sizes are removed, so every page uses the
- * same palette. The values here are the dark theme; [data-theme="light"] below swaps them.
- * `static` keeps every token, even one no class uses, since charts and team colours read them
- * as var(--color-…).
+ * Tailwind's default colours and type sizes are removed: only these tokens exist. These are the
+ * dark theme, [data-theme="light"] below swaps them. `static` keeps unused ones, which charts and
+ * team colours read as var(--color-…).
  */
 @theme static {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  /* Surfaces: the sidebar and car bar sit on chrome, pages on screen. */
   --color-chrome: #18191c;
   --color-screen: #0d0e10;
   --color-raised: #17181b;
@@ -25,10 +21,8 @@
   --color-line-strong: rgb(255 255 255 / 0.13);
   --color-hover: rgb(255 255 255 / 0.05);
   --color-selected: rgb(255 255 255 / 0.09);
-  /* Dims the page behind a dialog. */
   --color-scrim: rgb(0 0 0 / 0.55);
 
-  /* Text, and the primary button ("ink"). */
   --color-fg: #f2f2f3;
   --color-muted: #abadb4;
   --color-faint: #86888f;
@@ -43,17 +37,14 @@
   --color-warn: #f4cf5c;
   --color-crit: #ff4d61;
   --color-info: #7cc4ff;
-  /* The best lap and sector times, purple as in Formula 1. */
   --color-best: #cb8cff;
 
-  /* Signals: each keeps its colour on every chart. */
   --color-axis-x: #6f9cf5;
   --color-axis-y: #f39e45;
   --color-axis-z: #b48cf2;
   --color-gearbox: #e0b04a;
   --color-rear-brake: #9d3f73;
 
-  /* Teams: their icon, the top edge of their space, and their signals by default. */
   --color-suspension: #6f9cf5;
   --color-powertrain: #a48bfa;
   --color-brakes: #f472b6;
@@ -64,7 +55,7 @@
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
 
-  /* Text sizes, from axis labels (2xs) up to live values (6xl). Body text is base. */
+  /* Text sizes, from axis labels (2xs) up to large figures (4xl). */
   --text-*: initial;
   --text-2xs: 11px;
   --text-2xs--line-height: 1.2;
@@ -86,10 +77,6 @@
   --text-3xl--line-height: 1;
   --text-4xl: 28px;
   --text-4xl--line-height: 1.12;
-  --text-5xl: 44px;
-  --text-5xl--line-height: 1;
-  --text-6xl: 52px;
-  --text-6xl--line-height: 1;
 
   --font-weight-normal: 450;
   --font-weight-medium: 560;
@@ -120,11 +107,7 @@
 
   --container-page: 81rem;
 
-  /*
-   * Motion: short, and fast at the start so the app answers at once. Hover and press use
-   * `transition` (150 ms); menus open with animate-pop-in and close faster with animate-pop-out.
-   * Live values, charts and menu highlights never animate.
-   */
+  /* Motion: short and fast at the start. Live values, charts and menu highlights never animate. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --default-transition-timing-function: var(--ease-out);
   --animate-pop-in: pop-in 160ms var(--ease-out);
@@ -150,7 +133,6 @@
     color-scheme: dark;
   }
 
-  /* Light theme, for the track in full sun. */
   [data-theme="light"] {
     color-scheme: light;
     --color-chrome: #e8e8eb;
@@ -219,7 +201,6 @@
     font-weight: var(--font-weight-semibold);
   }
 
-  /* Selected text is tinted with ink, not with the computer's accent colour. */
   ::selection {
     background: color-mix(in srgb, var(--color-ink) 16%, transparent);
   }
@@ -229,7 +210,6 @@
     outline-offset: 1px;
   }
 
-  /* Numbers are typed: the browser's arrows would only crowd the field. */
   input[type="number"] {
     appearance: textfield;
   }
@@ -240,7 +220,6 @@
     margin: 0;
   }
 
-  /* Every Lucide icon: 16 px, thin enough to sit next to text. A size-* class overrides it. */
   .lucide {
     width: 1rem;
     height: 1rem;
@@ -259,23 +238,19 @@
   }
 }
 
-/* Measured values: tabular, slightly condensed digits, so columns of numbers line up. */
 @utility num {
   font-variant-numeric: tabular-nums;
   font-stretch: 86%;
 }
 
-/* What opens over the page from a control: a menu, a list of options, a calendar. */
 @utility popover {
   @apply z-50 rounded-xl bg-popover shadow-popover data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in;
 }
 
-/* A row that scrolls sideways on a small screen, with no scroll bar under it. */
 @utility scrollbar-none {
   scrollbar-width: none;
 }
 
-/* Room for the iPhone's notch and home bar, or a small margin elsewhere. */
 @utility pt-safe {
   padding-top: max(env(safe-area-inset-top), --spacing(3));
 }
