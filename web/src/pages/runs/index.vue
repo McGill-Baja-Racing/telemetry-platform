@@ -20,6 +20,7 @@ import {
   runLabel,
   SHORT_SECONDS,
 } from "../../components/run/run.ts";
+import AllCarsButton from "../../components/shell/AllCarsButton.vue";
 import type { Column, DayRange, Sort } from "../../components/ui/types.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiCheckbox from "../../components/ui/UiCheckbox.vue";
@@ -65,7 +66,7 @@ const listLink = (show?: "short" | "archived") => ({ path: "/runs", query: { ...
 
 const sort = ref<Sort>({ key: "started", descending: true });
 
-const { shown: car, picked: pickedCar, isNarrowed, isOfCar } = useCars();
+const { shown: car, isNarrowed, isOfCar } = useCars();
 
 /** Newest first, as the API lists them. Without GPS time, a run counts from 1970 and has no day. */
 const all = computed(() =>
@@ -243,9 +244,7 @@ function importFiles(input: HTMLInputElement) {
         <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: { show: route.query.show } })">
           {{ days ? "Clear the filters" : "Clear the search" }}
         </button>
-        <button v-if="isNarrowed" type="button" class="ml-3 cursor-pointer text-fg hover:underline" @click="pickedCar = 'all'">
-          Show all cars
-        </button>
+        <AllCarsButton />
       </p>
 
       <div v-else class="flex items-start gap-10">
