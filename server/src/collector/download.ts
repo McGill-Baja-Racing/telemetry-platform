@@ -12,10 +12,9 @@ const debug = debuglog("collector");
 export type Download = { sampleCount: number; utcBytes: number };
 
 /**
- * Saves the `.utc` companion, which has the GPS time, then the `.bin` log to `path`. Together they
- * are 5× smaller than the master's CSV export, and the master does not have to format any rows.
- * Gives up when `signal` aborts, or when the master sends nothing for 15 s: that is how a lost Wi-Fi
- * link shows up.
+ * Saves the `.utc` companion, which has the GPS time, then the `.bin` log to `path`: together 5×
+ * smaller than the master's CSV export, which also has it format every row. Gives up when `signal`
+ * aborts or the master goes silent (`idleWatch`).
  */
 export async function downloadLog(
   master: Master,
@@ -61,7 +60,6 @@ export async function downloadLog(
   return { sampleCount: Math.floor((bytes - utcBytes) / RECORD_BYTES), utcBytes };
 }
 
-/** Logs recorded before the master stored GPS time have no `.utc` companion. */
 function withoutCompanion(error: unknown): null {
   if (!(error instanceof MasterError)) throw error;
   if (error.status === 404) return null;

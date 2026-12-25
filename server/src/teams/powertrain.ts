@@ -1,15 +1,11 @@
-import { isDriving, middle, quantile, type Range, type Second } from "./seconds.ts";
+import { quantile } from "../math.ts";
+import { isDriving, middle, type Range, type Second } from "./seconds.ts";
 
-/** Road speeds the ratio is read at, in km/h, with the seconds within `BAND` of them. */
-const SPEEDS = [20, 30, 40];
+const SPEEDS_KMH = [20, 30, 40];
 const BAND = 2.5;
-/** Fewer seconds than this do not tell a usual value. */
 const FEWEST = 3;
 
-/**
- * The speed of a shaft over a second when it stayed about the same, else undefined. This leaves out
- * the zeros and the peaks the engine node sends for a moment while the engine runs.
- */
+/** Leaves out the zeros and the peaks the engine node sends for a moment while the engine runs. */
 function steady(range: Range | undefined) {
   return range && range.min > 0 && range.max <= 1.25 * range.min ? middle(range) : undefined;
 }
@@ -28,9 +24,8 @@ function engineOf(seconds: Second[]) {
   };
 }
 
-/** Engine turns for one of the gearbox bearing at each of `SPEEDS`, or null with too few seconds. */
 function ratiosOf(seconds: Second[], from: "aim" | "engine" | null) {
-  return SPEEDS.map((at) => {
+  return SPEEDS_KMH.map((at) => {
     const ratios = seconds.flatMap(({ speed, bearing, ...second }) => {
       if (!speed || !from || Math.abs(middle(speed) - at) > BAND) return [];
       const [engine, gearbox] = [steady(second[from]), steady(bearing)];
@@ -50,5 +45,5 @@ export function gearingOf(seconds: Second[]) {
   const runs = [...Map.groupBy(seconds.filter(isDriving), ({ run }) => run)]
     .map(([run, list]) => ({ run, ...summaryOf(list) }))
     .filter(({ engine }) => engine !== null);
-  return { speeds: SPEEDS, runs };
+  return { speeds: SPEEDS_KMH, runs };
 }

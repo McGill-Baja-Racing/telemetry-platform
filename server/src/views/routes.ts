@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { signalNames, teamViews } from "../db/schema.ts";
-import { validated } from "../recordings/routes.ts";
+import { validated } from "../requests.ts";
 
 const name = z.string().trim().min(1).max(60);
 
@@ -33,7 +33,6 @@ const teamBody = validated(
   }),
 );
 
-/** How people chose to show the car's signals, for everyone. */
 export const viewRoutes = new Hono()
   .get("/", async (c) => {
     const [names, teams] = await Promise.all([
@@ -42,7 +41,6 @@ export const viewRoutes = new Hono()
     ]);
     return c.json({ names, teams });
   })
-  /** With nothing chosen, the signal or board is shown as the app does by itself. */
   .put("/names", nameBody, async (c) => {
     const { key, ...set } = c.req.valid("json");
     if (Object.values(set).every((value) => value === null)) {

@@ -1,8 +1,8 @@
 import { sql } from "../db/index.ts";
-import { CAN_ID_SPEED } from "../recordings/track.ts";
+import { CAN_ID_SPEED } from "../master/log-format.ts";
+import { DRIVING_SPEED } from "../recordings/track.ts";
 import { divisorOf } from "../recordings/units.ts";
 
-/** The signals the team pages read, by CAN ID. */
 export const CAN_IDS = {
   speed: CAN_ID_SPEED,
   frontBrake: 0x0b1,
@@ -20,15 +20,9 @@ export const CAN_IDS = {
 };
 export type SignalKey = keyof typeof CAN_IDS;
 
-/** In km/h. Slower than this, the car is pushed, parked or on stands. */
-export const DRIVING_SPEED = 10;
-/** In km/h, as the run page counts a stop: a parked car's GPS speed is not quite zero. */
-export const STOPPED_SPEED = 3;
-
-/** The lowest and highest value of a signal in a second, and whether the lowest came first. */
 export type Range = { min: number; max: number; minFirst: boolean };
 
-/** A second of a run, `at` seconds from its start, with the signals that have a sample in it. */
+/** `at` is in seconds from the start of the run. */
 export type Second = { run: number; at: number } & { [Key in SignalKey]?: Range };
 
 /** A part of a run, in seconds from its start. */
@@ -63,15 +57,6 @@ export function isDriving({ speed }: Second) {
 
 /** Halfway between the lowest and highest value of a second, which stands for that second. */
 export const middle = ({ min, max }: Range) => (min + max) / 2;
-
-/** The value that `share` of `values` are under, such as 0.5 for the median, or null for none. */
-export function quantile(values: number[], share: number) {
-  if (values.length === 0) return null;
-  const sorted = values.toSorted((a, b) => a - b);
-  const place = (sorted.length - 1) * share;
-  const [below, above] = [sorted[Math.floor(place)], sorted[Math.ceil(place)]];
-  return below + (above - below) * (place - Math.floor(place));
-}
 
 /** The `count` largest of `list`, largest first. */
 export function largest<T>(list: T[], count: number, sizeOf: (item: T) => number) {

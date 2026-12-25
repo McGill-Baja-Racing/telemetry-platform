@@ -3,7 +3,9 @@ import { Hono } from "hono";
 import { db } from "../db/index.ts";
 import { samples } from "../db/schema.ts";
 import { calculate } from "../formulas/calculate.ts";
-import { idParam, msRange, rangeQuery, validated, withTimes } from "./routes.ts";
+import { idParam, validated } from "../requests.ts";
+import { msRange, withTimes } from "./lookup.ts";
+import { rangeQuery } from "./routes.ts";
 import { divisorOf } from "./units.ts";
 
 type Stats = { min: number; max: number; mean: number };
@@ -18,10 +20,7 @@ function statsOf(values: Float64Array): Stats {
   return { min, max, mean: sum / values.length };
 }
 
-/**
- * The lowest, highest and mean value of each signal over a range of the recording, in physical
- * units, or null for a signal without samples there.
- */
+/** A signal without samples in the range is null. */
 export const statsRoutes = new Hono().get(
   "/:id/stats",
   idParam,

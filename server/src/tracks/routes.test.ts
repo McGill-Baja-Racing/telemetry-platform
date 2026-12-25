@@ -1,32 +1,21 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { deleteRecordings } from "../recordings/test-recordings.ts";
+import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-08T17:00:00.000Z");
 const runs: number[] = [];
 
 /** A run of ten minutes that starts `late` seconds after its first sample. */
 async function addRun(name: string, late = 0) {
-  const startedAt = START_MS + late * 1000;
-  const [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name,
-      sha256: randomUUID(),
-      started_at: new Date(startedAt).toISOString(),
-      ended_at: new Date(startedAt + 600_000).toISOString(),
-      gps_time: true,
-      sample_count: 1,
-    })}
-    returning id
-  `;
-  await sql`
-    insert into samples (time, recording_id, can_id, value)
-    values (${new Date(START_MS).toISOString()}, ${id}, 224, 0)
-  `;
+  const id = await addRecording({
+    name,
+    startMs: START_MS + late * 1000,
+    durationMs: 600_000,
+    samples: [{ ms: -late * 1000, canId: 224, value: 0 }],
+  });
   runs.push(id);
   return id;
 }

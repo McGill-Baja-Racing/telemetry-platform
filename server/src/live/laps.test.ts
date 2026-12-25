@@ -27,7 +27,6 @@ function fixAt(seconds: number): Fix {
   };
 }
 
-/** The laps after `until` seconds, with the car out of range during each of `holes`. */
 function lapsAfter(until: number, holes: [number, number][] = [], lines = [line]) {
   const timer = new LapTimer(() => [{ lines }]);
   for (let seconds = 5; seconds <= until; seconds += 0.25) {
@@ -92,7 +91,6 @@ test("a new recording starts over, and laps may be missing in one found on its w
   expect(timer.at(310_000)).toMatchObject({ count: 1, atLeast: true });
 });
 
-/** A start line and two formulas, one that a single sample of each signal gives, and one not. */
 async function saveWork({ onTestFinished }: TestContext) {
   const expressions = ["if(gps_speed > 3, engine_rpm / bearing_rpm)", "derivative(engine_rpm)"];
   const made = await db

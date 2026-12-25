@@ -88,7 +88,6 @@ export async function exchangeRuns(cloud: Cloud) {
   if (refused) throw refused;
 }
 
-/** The names of signals that only the online server knows: here, they come from the car first. */
 function newNames(here: SharedRuns, online: SharedRuns) {
   const named = ({ signals }: SharedRuns) => signals.filter(({ node }) => node !== UNKNOWN_NODE);
   const known = new Set(named(here).map(({ canId }) => canId));

@@ -3,19 +3,27 @@ import { Hono } from "hono";
 import { db, sql } from "../db/index.ts";
 import { recordings, sampleSeconds, signals } from "../db/schema.ts";
 import { readArchived } from "../recordings/archive.ts";
-import { idParam, notFound } from "../recordings/routes.ts";
-import { CURRENT_STATUS, EVENT_COUNT_MAX, EVENT_ID, STATUS_ID } from "./decode.ts";
-import { buildReport, type Frame } from "./report.ts";
+import { notFound, timesOf } from "../recordings/lookup.ts";
+import { idParam } from "../requests.ts";
+import {
+  CURRENT_STATUS,
+  DIAGNOSTICS_ID,
+  EVENT_COUNT_MAX,
+  EVENT_COUNT_SHIFT,
+  EVENT_ID,
+  EVENT_KIND_BITS,
+  NODES,
+  RESET_BITS,
+  STATUS_ID,
+} from "./decode.ts";
+import { buildReport, type Frame, timelineStepMs } from "./report.ts";
 
-/** Runs read to say for how long a node has been in trouble. */
 const LOOK_BACK = 10;
+const DAY_MS = 86_400_000;
 
-/**
- * The health frames of runs, one row per node, content and `bucket` of time. The IDs and masks are
- * `app_protocol.h`'s: statuses from 208, events from 224, diagnostics 240 to 248. Of an event, the
- * low 17 bits say what happened and the top 9 how often; of diagnostics, the top 16 are the resets.
- */
-function readFrames(recordingIds: number[], bucket: string) {
+/** Events are few, and when each happened matters: their bucket is a second. */
+function readFrames(recordingIds: number[], bucketMs: number) {
+  const isEvent = sql`can_id between ${EVENT_ID} and ${DIAGNOSTICS_ID - 1}`;
   return sql<(Frame & { recordingId: number })[]>`
     select recording_id as "recordingId", can_id as "canId", word::float8 as word,
       sum(count)::int as count, bool_or(count = ${EVENT_COUNT_MAX}) as capped, count(*)::int as frames,
@@ -24,23 +32,22 @@ function readFrames(recordingIds: number[], bucket: string) {
     from (
       select recording_id, can_id, time,
         case
-          when can_id < 224 then raw
-          when can_id < 240 then raw & 131071
-          else raw & 4294901760
+          when can_id < ${EVENT_ID} then raw
+          when can_id < ${DIAGNOSTICS_ID} then raw & ${EVENT_KIND_BITS}
+          else raw & ${RESET_BITS}
         end as word,
-        case when can_id between 224 and 239 then raw >> 23 else 0 end as count
+        ${isEvent} as is_event,
+        case when ${isEvent} then raw >> ${EVENT_COUNT_SHIFT} else 0 end as count
       from (
         select recording_id, can_id, time, value::bigint & 4294967295 as raw
         from samples
-        where recording_id in ${sql(recordingIds)} and can_id between 208 and 248
+        where recording_id in ${sql(recordingIds)} and can_id between ${STATUS_ID} and ${DIAGNOSTICS_ID + NODES.length - 1}
       ) frames
     ) keyed
-    group by recording_id, can_id, word, time_bucket(${bucket}::interval, time)
+    group by recording_id, can_id, word, time_bucket(
+      case when is_event then 1000 else ${bucketMs}::float8 end * interval '1 millisecond', time
+    )
   `;
-}
-
-function timesOf(run: { startedAt: Date; endedAt: Date }) {
-  return { startMs: run.startedAt.getTime(), endMs: run.endedAt.getTime() };
 }
 
 /** Without GPS time a run starts in 1970, so its import dates it. */
@@ -70,24 +77,22 @@ async function signalNames() {
 }
 
 export const diagnosticsRoutes = new Hono()
-  /** The runs whose health frames can be read, newest first. */
   .get("/", async (c) => c.json(await readableRuns()))
-  /** One run: how each node did over it, and what failed. */
   .get("/:id", idParam, async (c) => {
     const { id } = c.req.valid("param");
     const [run] = await db.select().from(recordings).where(eq(recordings.id, id));
     if (!run) return c.json(notFound, 404);
+    const times = timesOf(run);
     const [frames, names, recorded] = await Promise.all([
-      readFrames([id], "1 second"),
+      readFrames([id], timelineStepMs(times)),
       signalNames(),
       sql<{ canId: number }[]>`
         select distinct can_id as "canId" from sample_seconds where recording_id = ${id}
       `,
     ]);
     const canIds = recorded.map((row) => row.canId);
-    return c.json({ run, ...buildReport(frames, timesOf(run), names, canIds) });
+    return c.json({ run, ...buildReport(frames, times, names, canIds) });
   })
-  /** For how many runs each node has been as it was in this one, up to `LOOK_BACK`. */
   .get("/:id/streaks", idParam, async (c) => {
     const { id } = c.req.valid("param");
     const readable = (await readableRuns()).filter((run) => run.id === id || !run.archived);
@@ -95,7 +100,7 @@ export const diagnosticsRoutes = new Hono()
     if (at < 0) return c.json(notFound, 404);
     const runs = readable.slice(at, at + LOOK_BACK);
     const ids = runs.map((run) => run.id);
-    const read = Map.groupBy(await readFrames(ids, "1 day"), (frame) => frame.recordingId);
+    const read = Map.groupBy(await readFrames(ids, DAY_MS), (frame) => frame.recordingId);
     const states = runs.map((run) => {
       const { nodes } = buildReport(read.get(run.id) ?? [], timesOf(run), new Map());
       return new Map(nodes.map(({ node, state }) => [node, state]));

@@ -20,6 +20,12 @@ test("quotes the fields that need it", () => {
   expect(csvLine(["a,b", "c;d"], ",")).toBe('a,b;"c;d"\r\n');
 });
 
+test("leaves out what a spreadsheet would run as a formula", () => {
+  expect(csvLine(['=HYPERLINK("x")', "+-@1", "-5 mm", "a=b"], ".")).toBe(
+    '"HYPERLINK(""x"")",1,5 mm,a=b\r\n',
+  );
+});
+
 test("rows at a fixed rate hold each value up to a second, across batches", async () => {
   const samples = batches(
     [

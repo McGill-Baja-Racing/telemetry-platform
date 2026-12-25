@@ -16,7 +16,6 @@ export class RepeatedError {
     return isNew;
   }
 
-  /** After a round without one: the same error is then new again. */
   clear() {
     this.#last = null;
   }

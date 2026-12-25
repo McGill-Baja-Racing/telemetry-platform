@@ -22,9 +22,8 @@ export type Translate = (kind: string, id: string | number) => string | number;
 
 type Kind = {
   table: PgTable & { id: AnyPgColumn };
-  /** Set for something typed about a run: the column of `recordings` that holds it. */
+  /** The column of `recordings` that holds the run it is typed about. */
   column?: string;
-  /** The row with each id of another row translated. */
   refs?: (row: Row, to: Translate) => Row;
   /** Throws on what would break this server, such as a formula that only a newer one can read. */
   check?: (row: Row) => void;
@@ -36,7 +35,6 @@ function signalRef(name: string, to: Translate) {
   return name.replace(/^calc_(.+)$/, (_, id) => formulaKey(to("formulas", id)));
 }
 
-/** The signals of a view: one whose formula is deleted leaves it, rather than hold the view back. */
 function viewSignals(names: string[], to: Translate) {
   return names.flatMap((name) => {
     try {

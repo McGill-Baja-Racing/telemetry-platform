@@ -5,6 +5,7 @@ import { db, sql } from "../db/index.ts";
 import { recordings } from "../db/schema.ts";
 import { connectCar, filled, patience } from "../live/test-live.ts";
 import { Master } from "../master/client.ts";
+import { RECORD_BYTES } from "../master/log-format.ts";
 import { record } from "../master/test-logs.ts";
 import { deleteRecordings } from "../recordings/test-recordings.ts";
 import { cardLogs, sync } from "./collector.ts";
@@ -49,3 +50,18 @@ test("collects a log during live, and lets a command go first", async (context) 
   await sync(new Master(masterUrl));
   expect(countOf("GET /api/logs/download")).toBe(4);
 }, 30_000);
+
+test("refuses a log that comes without its end, and tries again 10 minutes later", async (context) => {
+  const { master, masterUrl } = await connectCar(context, { missingBytes: RECORD_BYTES });
+  const samples = Array.from({ length: 9 }, (_, i) => record(0x0b1, i + 1, i));
+  master.logs.set(RENAMED, Buffer.concat(samples));
+  const before = await runs();
+  await sync(new Master(masterUrl));
+  expect(await runs()).toEqual(before);
+  expect(await cardLogs()).toMatchObject([{ state: "failed" }]);
+
+  const now = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(now + 11 * 60_000);
+  expect(await cardLogs()).toMatchObject([{ state: "waiting" }]);
+  clock.mockRestore();
+});

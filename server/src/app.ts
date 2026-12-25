@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { compress } from "hono/compress";
+import { csrf } from "hono/csrf";
 import { carRoutes } from "./cars/routes.ts";
 import { savedWorkRoutes, sharedRunRoutes } from "./cloud/routes.ts";
 import { collectorRoutes } from "./collector/routes.ts";
@@ -18,7 +19,8 @@ import { viewRoutes } from "./views/routes.ts";
 
 /**
  * Keep the calls chained: `AppType` carries the route types to the frontend. Every route after
- * `signedIn` needs a session.
+ * `signedIn` needs a session, and `csrf` keeps another site open in the same browser from starting
+ * or stopping the car.
  */
 export const app = new Hono()
   .basePath("/api")
@@ -26,6 +28,7 @@ export const app = new Hono()
   .get("/health", (c) => c.json({ ok: true }))
   .route("/session", sessionRoutes)
   .use(signedIn)
+  .use("/live/*", csrf())
   .route("/cars", carRoutes)
   .route("/collector", collectorRoutes)
   .route("/diagnostics", diagnosticsRoutes)

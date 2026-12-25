@@ -5,10 +5,8 @@ export type Sample = [ms: number, canId: number, value: number];
 
 export type ExportRun = { name: string; startMs: number; gpsTime: boolean };
 
-/** A column: the run's name, a time, or a signal whose logged value is divided by `divisor`. */
 export type Cell = "run" | "time" | "utc" | { canId: number; divisor: number };
 
-/** A row `stepMs` apart, or one per sample of the signal `canId`. */
 export type Rows = { stepMs: number } | { canId: number };
 
 /** The decimal mark of the computer that opens the file. With a comma, its Excel parts fields with ";". */
@@ -16,8 +14,13 @@ export type Decimal = "." | ",";
 
 function csvOf(decimal: Decimal) {
   const separator = decimal === "," ? ";" : ",";
-  const field = (text: string) =>
-    text.includes(separator) || /["\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const field = (typed: string) => {
+    // A spreadsheet would run what starts like a formula.
+    const text = typed.replace(/^[=+@\t\r-]+/, "");
+    return /["\r\n]/.test(text) || text.includes(separator)
+      ? `"${text.replaceAll('"', '""')}"`
+      : text;
+  };
   return {
     separator,
     field,
@@ -30,7 +33,6 @@ export function csvLine(fields: string[], decimal: Decimal) {
   return csvOf(decimal).line(fields);
 }
 
-/** Seconds from the start of the run, and the time of day when the run has GPS time. */
 function times(run: ExportRun, number: (text: string) => string) {
   return {
     time: (ms: number) => number(((ms - run.startMs) / 1000).toFixed(3)),
@@ -40,7 +42,6 @@ function times(run: ExportRun, number: (text: string) => string) {
 
 type Span = { fromMs: number; toMs: number };
 
-/** Writes the row at a time: a signal's cell holds its last value up to `HOLD_MS`. */
 function rowWriter(run: ExportRun, cells: Cell[], latest: Map<number, Sample>, decimal: Decimal) {
   const { separator, field, number } = csvOf(decimal);
   const { time, utc } = times(run, number);
@@ -57,10 +58,7 @@ function rowWriter(run: ExportRun, cells: Cell[], latest: Map<number, Sample>, d
   return (ms: number) => `${write.map((cell) => cell(ms)).join(separator)}\r\n`;
 }
 
-/**
- * The times of the rows `stepMs` apart that fall before a time. Each is computed from the start, so
- * that steps such as 1000 / 3 ms do not drift.
- */
+/** Each time is computed from the start, so that steps such as 1000 / 3 ms do not drift. */
 function gridTimes(stepMs: number, { fromMs, toMs }: Span) {
   let step = 0;
   return function* (beforeMs: number) {
@@ -74,19 +72,17 @@ function gridTimes(stepMs: number, { fromMs, toMs }: Span) {
   };
 }
 
-/** Text is sent once it is this long, so that a long gap or a large batch streams too. */
 const CHUNK_LENGTH = 1 << 20;
 
-/** A last sample after every other, of no signal, for the rows that wait for the next sample. */
 async function* withEnd(batches: AsyncIterable<Sample[]> | Iterable<Sample[]>) {
   yield* batches;
   yield [[Number.POSITIVE_INFINITY, -1, 0] satisfies Sample];
 }
 
 /**
- * One row per time with a column per cell, from a run's samples in time order. Samples before
- * `fromMs` only fill the first rows. A row per sample of a signal is written once every sample of
- * its millisecond is in, so the other cells are not one sample behind.
+ * One row per time with a column per cell, from a run's samples in time order; those before
+ * `fromMs` only fill the first rows. A row per sample of a signal waits for every sample of its
+ * millisecond.
  */
 export async function* wideRows(
   batches: AsyncIterable<Sample[]> | Iterable<Sample[]>,

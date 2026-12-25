@@ -7,10 +7,11 @@ import { etag } from "hono/etag";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { recordings } from "../db/schema.ts";
+import { notFound } from "../recordings/lookup.ts";
 import { importRebuilt, rebuiltLog } from "../recordings/rebuild.ts";
-import { notFound, validated } from "../recordings/routes.ts";
 import { receive } from "../recordings/transit.ts";
 import { sentLog, transitKey } from "../recordings/upload.ts";
+import { validated } from "../requests.ts";
 import { accept, readSavedWork } from "./exchange.ts";
 import { readSharedRuns } from "./runs.ts";
 
@@ -26,7 +27,6 @@ const sentBody = z.array(
   }),
 );
 
-/** The online server's side of the exchange: the laptop reads all, then sends what is missing. */
 export const savedWorkRoutes = new Hono()
   .get("/", etag(), async (c) => c.json(await readSavedWork()))
   .post("/", validated("json", sentBody), async (c) => c.json(await accept(c.req.valid("json"))));
@@ -34,7 +34,6 @@ export const savedWorkRoutes = new Hono()
 const sentRun = z.object({ ...sentLog, importedAt: z.coerce.date() });
 const runParam = zValidator("param", z.object({ sha256: transitKey }));
 
-/** The online server's side of `exchangeRuns`, with each run as `rebuiltLog` makes it. */
 export const sharedRunRoutes = new Hono()
   .get("/", etag(), async (c) => c.json(await readSharedRuns()))
   .get("/:sha256", runParam, validated("query", z.object({ from: sentLog.from })), async (c) => {

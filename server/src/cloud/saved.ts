@@ -17,12 +17,10 @@ export type Held = Item & { settled: number };
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** The id here of the row of each thing, and of each run, by `nameOf`. */
 type Ids = Map<string, number | null>;
 
 export const nameOf = ({ kind, uid }: Pick<Item, "kind" | "uid">) => `${kind} ${uid}`;
 
-/** What an item refers to is not here, such as the run of a note that is still being sent. */
 class NotHere extends Error {}
 
 /** All that is saved here, each thing after the ones it refers to. */
@@ -54,7 +52,6 @@ export async function load(tx: Tx) {
   return { items, ids };
 }
 
-/** Writes `content` in the row of a thing, or in a new one, and gives the row's id. */
 async function put(tx: Tx, ids: Ids, kind: string, uid: string, content: Row) {
   const { table, column, refs, check } = kinds[kind];
   const toId: Translate = (kind, uid) => {

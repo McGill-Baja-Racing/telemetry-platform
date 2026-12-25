@@ -5,17 +5,16 @@ import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { env } from "../env.ts";
-import { validated } from "../recordings/routes.ts";
+import { validated } from "../requests.ts";
 
 const COOKIE = "session";
 const SESSION_SECONDS = 90 * 24 * 60 * 60;
 const WRONG_PER_MINUTE = 20;
 
 const password = env.APP_PASSWORD;
-/** Signs the cookies. It comes from the password, so changing the password signs everyone out. */
+/** It comes from the password, so changing the password signs everyone out. */
 const key = password ? scryptSync(password, "bajaapp-session", 32) : null;
 
-/** Wrong passwords in the last minute, by address. */
 const wrong = new Map<string, number>();
 setInterval(() => wrong.clear(), 60_000).unref();
 

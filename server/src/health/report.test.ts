@@ -136,6 +136,19 @@ test("reports the resets counted before the run, and no start as a restart", () 
   expect(problems).toMatchObject([{ title: "Restarted before the run", count: 4, from: null }]);
 });
 
+test("tells when a node restarted right after its start", () => {
+  const { problems } = buildReport(
+    [
+      frame(0xd1, FRAMES.statusOk, 1),
+      frame(0xe1, FRAMES.boot, 0.5, { count: 1 }),
+      frame(0xe1, FRAMES.boot, 3, { count: 1 }),
+    ],
+    RUN,
+    SIGNALS,
+  );
+  expect(problems).toMatchObject([{ title: "Restarted during the run", count: 1, from: 3, to: 3 }]);
+});
+
 test("says what last happened before the run, without a moment in it", () => {
   const { problems } = buildReport(
     [
@@ -169,7 +182,6 @@ test("keeps apart what a node's sensors, or two nodes, do not share", () => {
     SIGNALS,
   );
   const rows = Map.groupBy(problems, (problem) => problem.title);
-  // Each node has its own wiring to check, and one bad sensor says nothing of the next.
   for (const title of ["Sensor gives no readings", "Sensor reads failed"]) {
     expect(rows.get(title)?.map(({ nodes, signals }) => [...nodes, signals.length])).toEqual([
       ["brake_node_1", 1],

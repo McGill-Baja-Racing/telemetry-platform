@@ -1,14 +1,8 @@
 import { sql } from "../db/index.ts";
 import { readArchived } from "../recordings/archive.ts";
+import { DRIVING_SPEED, STOPPED_SPEED } from "../recordings/track.ts";
 import { PRESSED } from "./brakes.ts";
-import {
-  CAN_IDS,
-  DRIVING_SPEED,
-  isDriving,
-  type Second,
-  type SignalKey,
-  STOPPED_SPEED,
-} from "./seconds.ts";
+import { CAN_IDS, isDriving, type Second, type SignalKey } from "./seconds.ts";
 import { ACCELERATIONS, POT_TOP, SHOCKS } from "./suspension.ts";
 
 const idsOf = (keys: readonly SignalKey[]) => sql(keys.map((key) => CAN_IDS[key]));

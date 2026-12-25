@@ -7,7 +7,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { marks, notes } from "../db/schema.ts";
 import { firstUtc, RECORD_BYTES, readSamples } from "../master/log-format.ts";
-import { recordingTimes } from "../recordings/routes.ts";
+import { recordingTimes } from "../recordings/lookup.ts";
 
 /**
  * A mark this far outside a run is from another log of the same name. Within it, such as a moment
@@ -77,7 +77,6 @@ export async function placeMarks(log: string, recordingId: number, path: string,
   });
 }
 
-/** GPS time minus the car's clock, as the import works it out: 0 for a log without GPS time. */
 async function gpsOffsetMs(path: string, utcBytes: number) {
   const first = utcBytes > 0 && (await firstUtc(createReadStream(path, { end: utcBytes - 1 })));
   if (!first) return 0;

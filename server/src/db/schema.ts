@@ -18,7 +18,6 @@ import {
 export const recordings = pgTable("recordings", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   name: text().notNull(),
-  /** Identifies a log even after it is renamed on the master. */
   sha256: text().notNull().unique(),
   /** Health events that the car kept from before the run have samples earlier than this. */
   startedAt: timestamp({ withTimezone: true }).notNull(),
@@ -27,7 +26,6 @@ export const recordings = pgTable("recordings", {
   gpsTime: boolean().notNull(),
   sampleCount: integer().notNull(),
   importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  /** Who drove, typed on the Drivers page: the car does not say. */
   driver: text(),
   /** On the laptop, whether the online server had the run when it last answered. */
   online: boolean().notNull().default(false),
@@ -62,7 +60,6 @@ export const samples = signalTable("samples", { value: doublePrecision().notNull
 export const sampleSeconds = signalTable("sample_seconds", {
   min: doublePrecision().notNull(),
   max: doublePrecision().notNull(),
-  /** Whether the lowest value came before the highest. */
   minFirst: boolean().notNull(),
 });
 
@@ -74,19 +71,17 @@ export const signals = pgTable("signals", {
 });
 
 /**
- * A CSV a team downloads again and again. `signal` is a signal's name, or `time` (seconds from the
- * start of the run) or `utc` (time of day).
+ * `signal` is a signal's name, or `time` (seconds from the start of the run) or `utc` (time of
+ * day).
  */
 export const exportFormats = pgTable("export_formats", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   name: text().notNull(),
   team: text().notNull(),
   columns: jsonb().$type<{ signal: string; heading: string }[]>().notNull(),
-  /** A row `hz` times a second, or one per sample of `signal`. */
   rows: jsonb().$type<{ hz: number } | { signal: string }>().notNull(),
 });
 
-/** A calculated signal, such as a CVT ratio: a formula over the car's signals, for the whole club. */
 export const formulas = pgTable("formulas", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   name: text().notNull(),
@@ -95,7 +90,6 @@ export const formulas = pgTable("formulas", {
   team: text().notNull(),
 });
 
-/** What someone writes, and when: a mark holds it for the note it becomes. */
 const writtenColumns = () => ({
   text: text().notNull(),
   team: text().notNull(),
@@ -103,7 +97,6 @@ const writtenColumns = () => ({
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
-/** What someone saw at a moment of a run, or about the whole of it, and the replies to that. */
 export const notes = pgTable(
   "notes",
   {
@@ -111,31 +104,25 @@ export const notes = pgTable(
     recordingId: integer()
       .notNull()
       .references(() => recordings.id, { onDelete: "cascade" }),
-    /** The note this one answers, or null for a note of its own. */
     replyTo: integer().references((): AnyPgColumn => notes.id, { onDelete: "cascade" }),
-    /**
-     * Seconds from the start of the run, which stay right whatever its clock says. Null for the
-     * whole run, and for a reply.
-     */
+    /** Seconds from the start of the run, null for the whole run and for a reply. */
     at: doublePrecision(),
     ...writtenColumns(),
   },
   (table) => [index().on(table.recordingId), index().on(table.replyTo)],
 );
 
-/** A moment marked while the car was recording, which its log's import turns into a note. */
 export const marks = pgTable("marks", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  /** The log's name on the car. */
   log: text().notNull(),
-  /** The car's clock then, which the log counts with: milliseconds since it powered on. */
+  /** The car's clock then, as in the log: milliseconds since it powered on. */
   carMs: integer().notNull(),
   ...writtenColumns(),
   /** Set once the note is made, so a mark never gives two. */
   noteId: integer().references(() => notes.id, { onDelete: "cascade" }),
 });
 
-/** The lines of a track, the start line first: every run that passes its start line uses them. */
+/** The start line first, then the sector lines. */
 export const trackLines = pgTable("track_lines", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   lines: jsonb().$type<{ lat: number; lon: number }[]>().notNull(),
@@ -147,8 +134,8 @@ export const trackLines = pgTable("track_lines", {
 
 /**
  * A moment inside a lap left out of the best times, so that the lap keeps its mark when a line
- * moves. A time like the samples', which stays right when the start of the run is corrected.
- * Nothing is unique: the same lap skipped on the laptop and online before they meet makes two rows.
+ * moves. Nothing is unique: the same lap skipped on the laptop and online before they meet makes
+ * two rows.
  */
 export const skippedLaps = pgTable(
   "skipped_laps",
@@ -163,13 +150,12 @@ export const skippedLaps = pgTable(
 );
 
 /**
- * What the team decided of a run: archived, the lists leave it out and nothing of it is deleted. One
- * brought back keeps its row, so that the last decision wins between the laptop and online: there, a
- * deletion would lose to the change it undoes.
+ * An archived run is left out of the lists and nothing of it is deleted. One brought back keeps its
+ * row, so that the last decision wins between laptop and online: a deletion would lose to the
+ * change it undoes.
  */
 export const archivedRuns = pgTable("archived_runs", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  /** The run's, which both servers know it by. */
   sha256: text()
     .notNull()
     .unique()
@@ -177,7 +163,7 @@ export const archivedRuns = pgTable("archived_runs", {
   archived: boolean().notNull(),
 });
 
-/** A season's car. A run belongs to the car in use on its day: the last one to start by then. */
+/** A run belongs to the car in use on its day: the last one to start by then. */
 export const cars = pgTable("cars", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   /** Empty until the car gets one. */
@@ -187,10 +173,7 @@ export const cars = pgTable("cars", {
   since: date().notNull(),
 });
 
-/**
- * How people chose to show a signal or name a board, for everyone. Null leaves it to
- * `web/src/signals.ts`.
- */
+/** Null leaves it to `web/src/signals.ts`. */
 export const signalNames = pgTable("signal_names", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   /** The signal's name on the car, or `node/` then the board's. */
@@ -201,7 +184,6 @@ export const signalNames = pgTable("signal_names", {
   digits: smallint(),
 });
 
-/** What a team's view shows, over the one in `web/src/components/run/views.ts`. */
 export const teamViews = pgTable("team_views", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   /** The team. */
@@ -214,13 +196,12 @@ export const teamViews = pgTable("team_views", {
 });
 
 /**
- * What the laptop and the online server know of each thing people save, so that both end up with
- * the same: see `src/cloud/exchange.ts`. Triggers fill it, whatever changes a row.
+ * What the two servers know of each saved thing (`src/cloud/exchange.ts`). Triggers fill it,
+ * whatever changes a row.
  */
 export const savedWork = pgTable(
   "saved_work",
   {
-    /** A kind of `src/cloud/kinds.ts`. */
     kind: text().notNull(),
     /** The same on both servers, where a row's id is not: a run's `sha256`, or a `key`. */
     uid: text().notNull(),
@@ -234,7 +215,6 @@ export const savedWork = pgTable(
   (table) => [primaryKey({ columns: [table.kind, table.uid] })],
 );
 
-/** Lets the collector skip logs it already downloaded. */
 export const masterLogs = pgTable(
   "master_logs",
   {

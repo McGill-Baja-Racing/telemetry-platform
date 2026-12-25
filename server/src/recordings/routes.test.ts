@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { writeSeconds } from "./import.ts";
-import { deleteRecordings } from "./test-recordings.ts";
+import { addRecording, deleteRecordings, type Logged } from "./test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
@@ -29,10 +27,7 @@ function onCircle(degrees: number) {
 }
 
 let recordingId: number;
-/** The same circle, joined on its other side. */
 let laterId: number;
-
-type Logged = { ms: number; canId: number; value: number };
 
 function fixAt(ms: number, degrees: number): Logged[] {
   const { lat, lon } = onCircle(degrees);
@@ -43,31 +38,8 @@ function fixAt(ms: number, degrees: number): Logged[] {
   ];
 }
 
-async function record(samples: Logged[]) {
-  const [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name: "test.bin",
-      sha256: randomUUID(),
-      started_at: new Date(START_MS).toISOString(),
-      ended_at: new Date(START_MS + 100_000).toISOString(),
-      gps_time: true,
-      sample_count: samples.length,
-    })}
-    returning id
-  `;
-  await sql`
-    insert into samples ${sql(
-      samples.map(({ ms, canId, value }) => ({
-        time: new Date(START_MS + ms).toISOString(),
-        recording_id: id,
-        can_id: canId,
-        value,
-      })),
-    )}
-  `;
-  await sql.begin((tx) => writeSeconds(tx, id));
-  return id;
-}
+const record = (samples: Logged[]) =>
+  addRecording({ startMs: START_MS, durationMs: 100_000, samples });
 
 /**
  * 100 s of engine RPM at 100 Hz, steady at 3000 except a spike then a dip 130 ms apart, and GPS

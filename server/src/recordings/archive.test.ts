@@ -1,13 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
+import { STATUS_ID } from "../health/decode.ts";
 import { FRAMES } from "../health/test-frames.ts";
 import { CAN_IDS } from "../teams/seconds.ts";
-import { writeSeconds } from "./import.ts";
-import { deleteRecordings } from "./test-recordings.ts";
+import { addRecording, deleteRecordings } from "./test-recordings.ts";
 
 /** Far ahead, so that the runs are the latest whatever else the database holds. */
 const START_MS = Date.parse("2098-01-01T12:00:00.000Z");
@@ -16,28 +15,12 @@ let first: number;
 let earlier: number;
 let later: number;
 
-/** 10 s at 20 km/h, with a node's status, so that every list has the run. */
-async function record(startMs: number, status: number) {
-  const [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name: "short.bin",
-      sha256: randomUUID(),
-      started_at: new Date(startMs).toISOString(),
-      ended_at: new Date(startMs + 10_000).toISOString(),
-      gps_time: true,
-      sample_count: 2,
-    })}
-    returning id
-  `;
-  const sample = { time: new Date(startMs).toISOString(), recording_id: id };
-  await sql`
-    insert into samples ${sql([
-      { ...sample, can_id: CAN_IDS.speed, value: 20 },
-      { ...sample, can_id: 0xd0, value: status | 0 },
-    ])}
-  `;
-  await sql.begin((tx) => writeSeconds(tx, id));
-  return id;
+function record(startMs: number, status: number) {
+  const samples = [
+    { ms: 0, canId: CAN_IDS.speed, value: 20 },
+    { ms: 0, canId: STATUS_ID, value: status | 0 },
+  ];
+  return addRecording({ startMs, durationMs: 10_000, samples });
 }
 
 beforeAll(async () => {
@@ -54,7 +37,6 @@ afterAll(async () => {
 const put = (runs: number[], archived: boolean) =>
   recordings.archived.$put({ json: { runs, archived } });
 
-/** What each list, then the run itself, says of it. */
 async function archivedIn(id: number) {
   const lists = await Promise.all([
     parseResponse(recordings.$get()),

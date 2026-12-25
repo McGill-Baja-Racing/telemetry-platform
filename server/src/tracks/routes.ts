@@ -3,28 +3,20 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { recordings, samples, skippedLaps, trackLines } from "../db/schema.ts";
-import {
-  idParam,
-  linePoints,
-  MAX_ID,
-  seconds,
-  validated,
-  withTimes,
-} from "../recordings/routes.ts";
+import { withTimes } from "../recordings/lookup.ts";
+import { id, idParam, linePoints, seconds, validated } from "../requests.ts";
 
 const lines = linePoints.min(1);
 const linesBody = validated("json", z.object({ lines }));
 
 const lapBody = validated("json", z.object({ from: seconds, to: seconds, skipped: z.boolean() }));
 
-/** The lines and skipped laps that a browser kept for itself, before the server did. */
+/** What a browser still keeps in `localStorage`, brought over to the server. */
 const browserBody = validated(
   "json",
   z.object({
     tracks: z.array(lines).max(1000),
-    skipped: z
-      .array(z.object({ run: z.number().int().min(0).max(MAX_ID), at: z.array(seconds).max(1000) }))
-      .max(10_000),
+    skipped: z.array(z.object({ run: id, at: z.array(seconds).max(1000) })).max(10_000),
   }),
 );
 
@@ -43,9 +35,7 @@ export function readTracks() {
     .orderBy(trackLines.createdAt, trackLines.id);
 }
 
-/** What the team shares about its tracks: their lines, and the laps left out of the bests. */
 export const trackRoutes = new Hono()
-  /** Tracks oldest first, and the skipped moments of each run in seconds from its start. */
   .get("/", async (c) => {
     const tracks = await readTracks();
     const moments = await db
@@ -66,7 +56,6 @@ export const trackRoutes = new Hono()
     const [saved] = await db.insert(trackLines).values(c.req.valid("json")).returning();
     return c.json(saved, 201);
   })
-  /** The last save wins. */
   .put("/:id", idParam, linesBody, async (c) => {
     const [saved] = await db
       .update(trackLines)
@@ -75,7 +64,6 @@ export const trackRoutes = new Hono()
       .returning();
     return saved ? c.json(saved) : c.json(noTrack, 404);
   })
-  /** Leaves the lap of run `id` that goes from `from` to `to` out of the bests, or counts it. */
   .put("/skipped/:id", idParam, withTimes, lapBody, async (c) => {
     const { id } = c.req.valid("param");
     const { from, to, skipped } = c.req.valid("json");
