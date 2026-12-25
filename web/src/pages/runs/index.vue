@@ -186,7 +186,7 @@ const picker = useTemplateRef("picker");
 const logImport = useLogImport((id) => {
   picked.value = id;
 });
-const importing = computed(() => ["uploading", "importing"].includes(logImport.state.value?.step ?? ""));
+const importing = computed(() => ["uploading", "waiting", "importing"].includes(logImport.state.value?.step ?? ""));
 
 function importFiles(input: HTMLInputElement) {
   logImport.start([...(input.files ?? [])]);

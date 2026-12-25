@@ -91,13 +91,14 @@ An export opens by double-click in Excel. **Decimals 1,5** makes the file that E
 
 ## Sharing with the online server
 
-Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop, then start the app again. Every run it imports from then on also waits in `server/outbox`, and goes to the online server once there is internet. The car bar says how many are left.
+Set `CLOUD_URL` and `CLOUD_PASSWORD` in `server/.env` on the laptop, then start the app again. Once there is internet, the runs that the online server does not have go there, and the ones that only it has come here: a new computer gets them all. The car bar says how many are left.
 
-- After a cut, the run that was being sent starts over, and the ones already sent do not. A run that is already online is recognized by its content.
+- After a cut, only the rest is sent. A run is recognized by its content, whatever its name, so it never comes twice.
+- A run travels compressed, at a twentieth of the size of the car's file: about 140 MB for the first 626 runs.
 - Notes, drivers, run names, formulas, export formats, track lines, skipped laps, archived runs, cars, names of signals and team views go both ways, so anyone can write on the laptop or online.
 - When both changed the same note, formula or format before they met, the last version stays and the other is kept beside it. Anything else, such as a driver or a track line, is the last one saved. A deletion never removes what the other side changed or answered since.
-- Set `CLOUD_URL` right after restoring the laptop's database online. Notes on a run that is not online stay on the laptop, and the car bar counts them.
-- Nothing starts being sent while the car's logs are coming in.
+- Notes on a run that is not online yet stay on the laptop until it is, and the car bar counts them.
+- No run starts being sent or fetched while the car's logs are coming in.
 
 ## The online server
 
@@ -118,11 +119,7 @@ Members sign in with the club's password. Changing it in `deploy/.env` and runni
 
 **Restore.** `./restore.sh backups/<file>` in `deploy/`. Nothing changes if it fails.
 
-**Start with the laptop's runs.** Save its database, copy the file to the server and restore it there:
-
-```bash
-docker compose exec -T db pg_dump -U baja --format=custom telemetry > runs.dump
-```
+It starts empty: the laptop sends it every run and note once its `CLOUD_URL` is set.
 
 ## Commands
 
@@ -150,7 +147,7 @@ server/src/env.ts       environment variables, checked at startup
 server/src/db/          Drizzle schema and migrations
 server/src/master/      the master board: its HTTP API and the format of its log files
 server/src/collector/   pulls new logs from the master
-server/src/cloud/       sends the laptop's runs to the online server, and exchanges notes and other saved work with it
+server/src/cloud/       exchanges runs, notes and other saved work between the laptop and the online server
 server/src/session/     sign-in with the club's password, when the server has one
 server/src/recordings/  imports logs, serves recordings and their samples to the charts, and finds a start line for laps when the team set none
 server/src/exports/     CSV downloads of runs, and the formats teams save for them
