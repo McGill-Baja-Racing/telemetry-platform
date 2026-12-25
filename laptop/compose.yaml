@@ -15,8 +15,6 @@ services:
     # Every device on the computer's network reaches it, as phones in the pits do.
     ports:
       - "${APP_PORT:-80}:3000"
-    volumes:
-      - ./server/outbox:/app/server/outbox
 
   backup:
     extends:

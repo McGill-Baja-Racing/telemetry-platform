@@ -1,10 +1,10 @@
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { debuglog } from "node:util";
+import { idleWatch } from "../idle.ts";
 import { type Master, MasterError, type MasterLog } from "../master/client.ts";
 import { RECORD_BYTES, UTC_BYTES } from "../master/log-format.ts";
 
-const IDLE_TIMEOUT_MS = 15_000;
 const PROGRESS_LOG_INTERVAL_MS = 5_000;
 
 const debug = debuglog("collector");
@@ -28,15 +28,10 @@ export async function downloadLog(
   const startedAt = performance.now();
   let loggedAt = startedAt;
 
-  const controller = new AbortController();
-  const idle = setTimeout(
-    () => controller.abort(new Error(`no data for ${IDLE_TIMEOUT_MS / 1000} s`)),
-    IDLE_TIMEOUT_MS,
-  );
-  const signal = AbortSignal.any([controller.signal, options.signal]);
+  const idle = idleWatch();
+  const signal = AbortSignal.any([idle.signal, options.signal]);
   async function* track(chunks: AsyncIterable<Uint8Array>) {
     for await (const chunk of chunks) {
-      idle.refresh();
       bytes += chunk.length;
       const progress = Math.min(bytes / total, 1);
       options.onProgress(progress);
@@ -50,14 +45,16 @@ export async function downloadLog(
 
   let utcBytes = 0;
   try {
+    idle.expect();
     // First, so that a master without `utc` fails before the large `.bin` is downloaded.
     const utc = await master.download(log.name, "utc", signal).catch(withoutCompanion);
-    if (utc) await pipeline(utc, track, createWriteStream(path));
+    if (utc) await pipeline(utc, idle.watch, track, createWriteStream(path));
     utcBytes = bytes;
+    idle.expect();
     const bin = await master.download(log.name, "bin", signal);
-    await pipeline(bin, track, createWriteStream(path, { flags: "a" }));
+    await pipeline(bin, idle.watch, track, createWriteStream(path, { flags: "a" }));
   } finally {
-    clearTimeout(idle);
+    idle.stop();
   }
 
   debug(`${log.name}: downloaded ${transferred(bytes, startedAt)}`);

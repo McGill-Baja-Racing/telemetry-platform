@@ -6,14 +6,20 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { db, sql } from "../db/index.ts";
 import { recordings, sampleSeconds, samples, signals } from "../db/schema.ts";
-import { env } from "../env.ts";
 import { record, utc } from "../master/test-logs.ts";
 import { importRecording } from "./import.ts";
 import { deleteRecordings } from "./test-recordings.ts";
 
-vi.mock("../cloud/outbox.ts", () => ({
-  keepLog: () => Promise.reject(new Error("The disk is full")),
-}));
+/** How many samples too many the next logs seem to have. */
+let miscount = 0;
+vi.mock("../master/log-format.ts", async (load) => {
+  const actual = await load<typeof import("../master/log-format.ts")>();
+  const summarize: typeof actual.summarize = async (...log) => {
+    const summary = await actual.summarize(...log);
+    return { ...summary, sampleCount: summary.sampleCount + miscount };
+  };
+  return { ...actual, summarize };
+});
 
 const LISTED = 0x122;
 const UNNAMED = 0x123;
@@ -118,6 +124,13 @@ test("imports the same content once, and counts from power-on without a GPS fix"
   expect(recording).toEqual({ startedAt: new Date(800), gpsTime: false });
 });
 
+test("makes one run of a log that comes twice at once", async () => {
+  const records = session();
+  const twice = await Promise.all([importLog(records), importLog(records)]);
+  expect(twice[0].id).toBe(twice[1].id);
+  expect(twice.map(({ isNew }) => isNew).sort()).toEqual([false, true]);
+});
+
 test("starts a run after the health events kept from before it, and stores them", async () => {
   const boot = record(0xe0, 300, 0x00800c0e);
   const { id } = await importLog([boot, ...session()], utc(0, 0, FIX_MS));
@@ -207,9 +220,9 @@ test("leaves nothing of an import that fails after its samples are stored", asyn
     );
   const before = await counts();
   const records = session();
-  env.CLOUD_URL = "http://cloud.test";
-  await expect(importLog(records)).rejects.toThrow("The disk is full");
-  env.CLOUD_URL = undefined;
+  miscount = 1;
+  await expect(importLog(records)).rejects.toThrow("3 of 4 samples were stored");
+  miscount = 0;
 
   expect(await counts()).toEqual(before);
   expect((await importLog(records)).isNew).toBe(true);

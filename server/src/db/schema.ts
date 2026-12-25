@@ -29,6 +29,8 @@ export const recordings = pgTable("recordings", {
   importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   /** Who drove, typed on the Drivers page: the car does not say. */
   driver: text(),
+  /** On the laptop, whether the online server had the run when it last answered. */
+  online: boolean().notNull().default(false),
 });
 
 /**

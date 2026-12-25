@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import { app } from "../app.ts";
@@ -17,25 +17,42 @@ afterAll(async () => {
   await sql.end();
 });
 
-/** Sends the body 7 bytes at a time, so that chunks straddle the end of the `.utc`. */
-function upload(name: string, parts: Buffer[], utcBytes: number) {
+const newKey = () => randomBytes(32).toString("hex");
+
+/**
+ * Sends the bytes `from` and on, 7 at a time, so that chunks straddle the end of the `.utc`. The
+ * connection is lost after the byte `cut`, if given.
+ */
+function upload(
+  name: string,
+  parts: Buffer[],
+  { utcBytes = 0, key = newKey(), from = 0, cut = Number.POSITIVE_INFINITY } = {},
+) {
   const bytes = Buffer.concat(parts);
+  let at = from;
   const body = new ReadableStream({
-    start(controller) {
-      for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.subarray(i, i + 7));
-      controller.close();
+    pull(controller) {
+      if (at >= cut) return controller.error(new Error("The connection is lost"));
+      if (at >= bytes.length) return controller.close();
+      controller.enqueue(bytes.subarray(at, Math.min(at + 7, cut)));
+      at = Math.min(at + 7, bytes.length, cut);
     },
   });
-  const query = new URLSearchParams({ name, utcBytes: String(utcBytes) });
+  const query = new URLSearchParams({ name, utcBytes: `${utcBytes}`, key, from: `${from}` });
   return app.request(`/api/uploads?${query}`, { method: "POST", body, duplex: "half" });
 }
+
+const receivedOf = async (key: string) =>
+  (await (await app.request(`/api/uploads/${key}`)).json()) as { received: number };
 
 test("imports a log and its .utc once, recognized by the same hash as the collector's", async () => {
   // A unique value, so that the content is new on every run of the test.
   const bin = Buffer.concat([record(0x0b1, 1000, Date.now() % 1e6), record(0x0b1, 2500, 1600)]);
   const companion = utc(0, FIX_MS);
 
-  const response = await upload("upload.bin", [companion, bin], companion.length);
+  const response = await upload("upload.bin", [companion, bin], {
+    utcBytes: companion.length,
+  });
   expect(response.status).toBe(200);
   const { id, isNew } = (await response.json()) as { id: number; isNew: boolean };
   imported.push(id);
@@ -56,12 +73,39 @@ test("imports a log and its .utc once, recognized by the same hash as the collec
     gpsTime: true,
   });
 
-  const again = await upload("renamed.bin", [companion, bin], companion.length);
+  const again = await upload("renamed.bin", [companion, bin], {
+    utcBytes: companion.length,
+  });
+  expect(await again.json()).toEqual({ id, isNew: false });
+});
+
+test("goes on from what arrived before a cut, and answers again a sender that missed it", async () => {
+  const key = newKey();
+  const log = Array.from({ length: 20 }, (_, i) => record(0x0b1, i + 1, Date.now() % 1e6));
+  const size = Buffer.concat(log).length;
+  expect(await receivedOf(key)).toEqual({ received: 0 });
+  expect((await upload("cut.bin", log, { key, cut: 100 })).status).toBe(500);
+  const { received } = await receivedOf(key);
+  expect(received).toBe(100);
+
+  // As when the server lost what it had.
+  expect((await upload("cut.bin", log, { key, from: 200 })).status).toBe(409);
+  const response = await upload("cut.bin", log, { key, from: received });
+  const { id } = (await response.json()) as { id: number };
+  imported.push(id);
+  const [run] = await db.select().from(recordings).where(eq(recordings.id, id));
+  expect(run).toMatchObject({
+    sampleCount: 20,
+    sha256: createHash("sha256").update(Buffer.concat(log)).digest("hex"),
+  });
+
+  expect(await receivedOf(key)).toEqual({ received: size });
+  const again = await upload("cut.bin", log, { key, from: size });
   expect(await again.json()).toEqual({ id, isNew: false });
 });
 
 test("refuses a file without a whole sample", async () => {
-  const response = await upload("empty.bin", [Buffer.alloc(10)], 0);
+  const response = await upload("empty.bin", [Buffer.alloc(10)]);
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: "empty.bin has no samples" });
 });

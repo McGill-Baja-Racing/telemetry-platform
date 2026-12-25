@@ -13,7 +13,7 @@ import { and, gt, isNotNull, or } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { savedWork } from "../db/schema.ts";
 import { kinds, type Translate } from "./kinds.ts";
-import { type Cloud, request, signIn } from "./online.ts";
+import { type Cloud, readUnlessSame, request, signIn } from "./online.ts";
 import {
   addCopy,
   attempt,
@@ -134,21 +134,6 @@ export const readSavedWork = () =>
     isolated,
   );
 
-/** What the online server last answered, which it does not send again while nothing changes. */
-let seen: { etag: string; items: Item[] } = { etag: "", items: [] };
-
-async function readOnline(cloud: Cloud, cookie: string) {
-  const headers = { cookie, "if-none-match": seen.etag };
-  const response = await request(cloud, PATH, { headers });
-  if (response.status !== 304) {
-    seen = {
-      etag: response.headers.get("etag") ?? "",
-      items: (await response.json()) as Item[],
-    };
-  }
-  return seen.items;
-}
-
 let waiting = 0;
 /** How many changes made here the online server did not have after the last round. */
 export const waitingChanges = () => waiting;
@@ -158,7 +143,7 @@ export async function exchangeSavedWork(cloud: Cloud) {
   try {
     if (cloud.isCarBusy()) return;
     const cookie = await signIn(cloud);
-    const sent = await settle(await readOnline(cloud, cookie));
+    const sent = await settle(await readUnlessSame<Item[]>(cloud, cookie, PATH));
     if (sent.length === 0) return;
     const response = await request(cloud, PATH, {
       method: "POST",
