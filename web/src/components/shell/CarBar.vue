@@ -35,9 +35,9 @@ const { data: collector } = useQuery({
 });
 const queryClient = useQueryClient();
 watch(
-  () => collector.value?.current?.log,
-  (_, finished) => {
-    if (!finished) return;
+  [() => collector.value?.current?.log, () => collector.value?.toFetch],
+  ([, toFetch = 0], [finished, before = 0]) => {
+    if (!finished && toFetch >= before) return;
     queryClient.invalidateQueries({ queryKey: ["recordings"] });
     queryClient.invalidateQueries({ queryKey: ["card"] });
   },
@@ -55,9 +55,10 @@ const collecting = computed(() => {
       ? `Downloading ${logTitle(task.log)}, ${percent.format(task.progress)}`
       : `Importing ${logTitle(task.log)}`;
   }
-  const { toSend = 0, changesToSend = 0 } = collector.value ?? {};
+  const { toSend = 0, changesToSend = 0, toFetch = 0 } = collector.value ?? {};
   const waiting = [countOf(toSend, "run"), countOf(changesToSend, "change")].filter(Boolean);
-  return waiting.length ? `${waiting.join(" and ")} to send online` : undefined;
+  if (waiting.length) return `${waiting.join(" and ")} to send online`;
+  return toFetch ? `${countOf(toFetch, "run")} to get from online` : undefined;
 });
 
 const file = computed(() => car.value?.status?.file ?? null);

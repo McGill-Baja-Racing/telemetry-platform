@@ -57,6 +57,18 @@ export function decodedValue(canId: number, value: number) {
   return canId === CAN_ID_GPS_SPEED ? value / 100 : value;
 }
 
+/** Writes at `offset` the record that `readSamples` reads as this sample. */
+export function writeRecord(
+  records: Buffer,
+  offset: number,
+  { canId, value, timestampMs }: Omit<Sample, "index">,
+) {
+  records.writeUInt32LE(canId, offset);
+  records.writeUInt32LE(0, offset + 4);
+  records.writeInt32LE(canId === CAN_ID_GPS_SPEED ? Math.round(value * 100) : value, offset + 8);
+  records.writeUInt32LE(timestampMs, offset + 12);
+}
+
 /** The unit of `decodedValue`: the one the car names, except for the GPS speed. */
 export function decodedUnits(canId: number, units: string): string {
   return canId === CAN_ID_GPS_SPEED ? "km/h" : units;

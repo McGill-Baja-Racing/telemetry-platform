@@ -3,6 +3,5 @@ deploy
 **/.env
 **/dist
 **/node_modules
-**/outbox
 laptop
 **/*.dump

@@ -3,7 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import { compress } from "hono/compress";
 import { app } from "./app.ts";
-import { runOutbox } from "./cloud/outbox.ts";
+import { runExchange } from "./cloud/sync.ts";
 import { runCollector, status } from "./collector/collector.ts";
 import { env } from "./env.ts";
 import { followCar } from "./live/routes.ts";
@@ -33,7 +33,7 @@ serve(
 if (env.MASTER_URL) runCollector(env.MASTER_URL);
 followCar();
 if (env.CLOUD_URL) {
-  runOutbox({
+  runExchange({
     url: env.CLOUD_URL,
     password: env.CLOUD_PASSWORD,
     isCarBusy: () => status.current !== null,

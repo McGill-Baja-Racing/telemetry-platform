@@ -3,9 +3,7 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Sql, TransactionSql } from "postgres";
-import { keepLog } from "../cloud/outbox.ts";
 import { sql } from "../db/index.ts";
-import { env } from "../env.ts";
 import type { SignalInfo } from "../master/client.ts";
 import {
   decodedUnits,
@@ -17,7 +15,8 @@ import {
 
 /** The most rows that TimescaleDB compresses together. */
 const COMPRESSED_ROWS = 1_000;
-const UNKNOWN_NODE = "unknown";
+/** The board of a signal that the car has not named. */
+export const UNKNOWN_NODE = "unknown";
 
 type StoredSignal = SignalInfo & { canId: number };
 
@@ -34,7 +33,23 @@ type LogFile = {
   /** The size of the companion, 0 without one. */
   utcBytes: number;
   signals: Map<number, SignalInfo>;
+  /** What another server knows of the run, for a file that is not the car's own but one rebuilt. */
+  run?: RunElsewhere;
 };
+
+/** `importedAt` is the only date of a run without GPS time, so it is the same everywhere. */
+export type RunElsewhere = { sha256: string; importedAt: Date };
+
+async function sha256Of(path: string) {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(path), hash);
+  return hash.digest("hex");
+}
+
+async function idOf(sha256: string) {
+  const [run] = await sql<{ id: number }[]>`select id from recordings where sha256 = ${sha256}`;
+  return run?.id;
+}
 
 /**
  * Imports a log as a recording, unless one with the same content exists. Reads the samples twice:
@@ -42,13 +57,9 @@ type LogFile = {
  */
 export async function importRecording(file: LogFile): Promise<{ id: number; isNew: boolean }> {
   const { path, utcBytes } = file;
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(path), hash);
-  const sha256 = hash.digest("hex");
-  const [existing] = await sql<{ id: number }[]>`
-    select id from recordings where sha256 = ${sha256}
-  `;
-  if (existing) return { id: existing.id, isNew: false };
+  const sha256 = file.run?.sha256 ?? (await sha256Of(path));
+  const existing = await idOf(sha256);
+  if (existing) return { id: existing, isNew: false };
 
   const samples = () => readSamples(createReadStream(path, { start: utcBytes }));
   const first = utcBytes > 0 ? await firstUtc(createReadStream(path, { end: utcBytes - 1 })) : null;
@@ -56,8 +67,8 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
   if (summary.sampleCount === 0) throw new Error(`${file.name} has no samples`);
   const offsetMs = summary.clockOffsetMs ?? 0;
 
-  return sql.begin(async (tx) => {
-    const [{ id }] = await tx<{ id: number }[]>`
+  const imported = await sql.begin(async (tx) => {
+    const [added] = await tx<{ id: number }[]>`
       insert into recordings ${tx({
         name: file.name,
         sha256,
@@ -65,9 +76,14 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
         ended_at: new Date(offsetMs + summary.lastTimestampMs).toISOString(),
         gps_time: summary.clockOffsetMs !== null,
         sample_count: summary.sampleCount,
+        imported_at: (file.run?.importedAt ?? new Date()).toISOString(),
       })}
+      on conflict (sha256) do nothing
       returning id
     `;
+    // The same log was being imported, and that has just ended.
+    if (!added) return null;
+    const { id } = added;
 
     const signals = [...summary.canIds].map((canId) => {
       const info = file.signals.get(canId);
@@ -87,11 +103,10 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
       );
     }
     await writeSeconds(tx, id);
-    // Before the commit, so that no run is ever stored here without being sent.
-    if (env.CLOUD_URL) await keepLog(path, sha256, utcBytes);
-
-    return { id, isNew: true };
+    return id;
   });
+  if (imported !== null) return { id: imported, isNew: true };
+  return { id: (await idOf(sha256)) as number, isNew: false };
 }
 
 /**

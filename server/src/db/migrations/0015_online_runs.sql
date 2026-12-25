@@ -1,0 +1,1 @@
+ALTER TABLE "recordings" ADD COLUMN "online" boolean DEFAULT false NOT NULL;

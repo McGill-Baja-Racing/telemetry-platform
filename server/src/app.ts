@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { carRoutes } from "./cars/routes.ts";
-import { savedWorkRoutes } from "./cloud/routes.ts";
+import { savedWorkRoutes, sharedRunRoutes } from "./cloud/routes.ts";
 import { collectorRoutes } from "./collector/routes.ts";
 import { exportRoutes } from "./exports/routes.ts";
 import { formulaRoutes } from "./formulas/routes.ts";
@@ -36,6 +36,7 @@ export const app = new Hono()
   .route("/recordings", recordingRoutes)
   .route("/recordings", statsRoutes)
   .route("/saved-work", savedWorkRoutes)
+  .route("/shared-runs", sharedRunRoutes)
   .route("/teams", teamRoutes)
   .route("/tracks", trackRoutes)
   .route("/uploads", uploadRoutes)

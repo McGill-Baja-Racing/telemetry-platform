@@ -112,13 +112,18 @@ const archiveBody = z.object({
   archived: z.boolean(),
 });
 
-const listed = {
-  id: recordings.id,
+/** The columns that name and date a run: `importedAt` is the only date of one without GPS time. */
+export const dated = {
   name: recordings.name,
   startedAt: recordings.startedAt,
   endedAt: recordings.endedAt,
   gpsTime: recordings.gpsTime,
   importedAt: recordings.importedAt,
+};
+
+const listed = {
+  id: recordings.id,
+  ...dated,
   sampleCount: recordings.sampleCount,
   driver: recordings.driver,
 };
