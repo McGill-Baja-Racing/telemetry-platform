@@ -3,10 +3,7 @@ import type { Lap, Samples } from "../run/run.ts";
 
 export type Axis = "distance" | "time";
 
-/**
- * A lap, the samples loaded for it, and its run's GPS track in seconds and metres. A `whole` run
- * stands for a lap without a start line: from when the car moves to the end of the run.
- */
+/** A `whole` run stands for a lap without a start line. */
 export type LapData = {
   lap: Lap;
   samples: Samples;
@@ -16,28 +13,20 @@ export type LapData = {
 
 type Values = Record<string, (number | null)[]>;
 
-/** Two laps on one x axis, in metres or seconds into the lap. */
 export type Aligned = {
   x: number[];
   values: [Values, Values];
-  /**
-   * Seconds the first lap is behind the second there, negative when it is ahead. None for whole
-   * runs, which start at no common place.
-   */
+  /** Seconds the first lap is behind the second, negative when ahead. None for whole runs. */
   delta?: (number | null)[];
 };
 
-/** `ys` at `x` on the line through the points of the sorted `xs`, flat past either end. */
 function interpolate(xs: number[], ys: number[], x: number) {
   const i = indexAt(xs, x);
   if (x <= xs[i] || i + 1 >= xs.length) return ys[i];
   return ys[i] + ((x - xs[i]) / (xs[i + 1] - xs[i])) * (ys[i + 1] - ys[i]);
 }
 
-/**
- * The lap's GPS fixes in seconds and metres into the lap, stretched to `length` metres: GPS
- * measures the same lap a few metres longer or shorter, and both laps must end together.
- */
+/** Stretched to `length` metres: GPS measures the same lap a few metres longer or shorter. */
 function fixesOf({ lap, track }: LapData, length: number) {
   const start = interpolate(track.time, track.distance, lap.start);
   const scale = length / lap.distance;
@@ -52,10 +41,7 @@ function fixesOf({ lap, track }: LapData, length: number) {
   return { time, distance };
 }
 
-/**
- * The values at `positions` in `cells` equal cells across `range`, two per cell: the lowest and the
- * highest in the order they happened, so a one-sample peak still shows. Null where a cell is empty.
- */
+/** Two values per cell, the lowest and the highest in order, so a one-sample peak still shows. */
 function resample(positions: number[], values: (number | null)[], cells: number, range: Range) {
   const [start, end] = range;
   const low = new Array<number>(cells).fill(-1);
@@ -98,7 +84,7 @@ export function align(
   const durations = laps.map(({ lap }) => lap.end - lap.start);
   const cells = Math.max(Math.floor(points / 2), 1);
   const [start, end] = range;
-  // Evenly across, both ends included, so the delta ends on the difference in lap time.
+  // Both ends included, so the delta ends on the difference in lap time.
   const x = Array.from(
     { length: cells * 2 },
     (_, i) => start + (i * (end - start)) / (cells * 2 - 1),

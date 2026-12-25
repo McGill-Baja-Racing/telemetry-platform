@@ -20,6 +20,7 @@ import { useQueryParam } from "../composables/useQueryParam.ts";
 import { momentFormat } from "../format.ts";
 import { teamOptions } from "../navigation.ts";
 
+/** Every run's notes, searched or narrowed to a team. */
 const ALL = "all";
 const search = useQueryParam("q");
 const team = useQueryParam("team", ALL);
@@ -34,7 +35,6 @@ const notes = computed(() => data.value?.filter(({ run }) => isOfCar(run)));
 const drawn = ref(ROWS_AT_ONCE);
 const filtered = computed(() => search.value !== "" || team.value !== ALL);
 const myTeam = useMyTeam();
-/** Other teams' notes only fold in the whole list, and when this team has some to show. */
 const unfolded = computed(
   () => filtered.value || !notes.value?.some((note) => note.team === myTeam.value),
 );

@@ -18,8 +18,8 @@ import {
 } from "./formats.ts";
 
 /**
- * A format being written, in place of the one shown, with the run's `signals` to pick from. Enter
- * saves and Escape cancels. Emits `done` with the id of the format saved, or none once deleted.
+ * Writes an export format with the run's `signals`. Emits `done` with the id saved, or none once
+ * deleted.
  */
 const { signals } = defineProps<{ signals: { name: string; units: string }[] }>();
 const draft = defineModel<Draft>({ required: true });
@@ -29,7 +29,6 @@ const rowOptions = computed(() => [
   ...[1, 10, 20, 50, 100, 200].map((hz) => ({ label: `${hz} a second`, value: String(hz) })),
   ...signals.map(({ name }) => ({ label: `Per ${signalLabel(name)} sample`, value: name })),
 ]);
-/** A rate, such as "100", or the name of the signal whose samples make the rows. */
 const rows = computed({
   get: () => ("hz" in draft.value.rows ? String(draft.value.rows.hz) : draft.value.rows.signal),
   set: (value: string) => {
@@ -81,7 +80,6 @@ function submit() {
     </div>
 
     <div class="grid grid-cols-1">
-      <!-- In a narrow panel, a column's signal goes above its name. -->
       <div class="hidden gap-3 pb-2 text-sm text-faint @lg:flex">
         <span class="flex-1">Signal</span>
         <span class="w-48 @xl:w-64">Column name</span>

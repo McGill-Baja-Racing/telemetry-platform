@@ -1,7 +1,6 @@
 import { Moon, Sun, SunMoon } from "@lucide/vue";
 import { createSharedComposable, useColorMode } from "@vueuse/core";
 
-/** In the order the phone's theme button goes through them. */
 export const themes = [
   { label: "Auto", value: "auto", icon: SunMoon },
   { label: "Light", value: "light", icon: Sun },

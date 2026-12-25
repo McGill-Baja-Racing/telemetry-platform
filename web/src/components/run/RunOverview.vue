@@ -9,9 +9,8 @@ import type { Note } from "../notes/notes.ts";
 import { type Lap, lapAt, lapOf } from "./run.ts";
 
 /**
- * The whole run as a strip, with its laps, the moments of its notes and the range the charts show.
- * Dragging that range moves it, dragging one of its edges resizes it, and dragging elsewhere shows a
- * new range. Clicking a lap shows it, and clicking a note's dot emits `note`.
+ * The whole run as a strip with its laps and notes, where the range the charts show is dragged,
+ * resized or drawn. A note's dot emits `note`.
  */
 const { time, values, duration, laps, notes } = defineProps<{
   time: number[];
@@ -29,7 +28,6 @@ const strip = useTemplateRef("strip");
 const { width } = useElementSize(strip);
 
 type Grab = "move" | "start" | "end" | "select";
-/** How near an edge a press resizes the range, wider for a finger. */
 const EDGE_PX = { mouse: 6, pen: 6, touch: 16 };
 const grabbed = ref<{ grab: Grab; from: number; to: number; shown: Range; moved: boolean }>();
 const hovered = ref<Grab>("select");
@@ -52,16 +50,16 @@ const picked = computed(() => {
 const WIDTH = 1000;
 const HEIGHT = 40;
 
-/** The values as a filled area, the highest one 4 units below the top. */
 const area = computed(() => {
-  const max = values.reduce<number>((top, value) => Math.max(top, value ?? 0), 0) || 1;
+  const max = values.reduce<number>((top, value) => Math.max(top, value ?? 0), 0);
+  const min = values.reduce<number>((low, value) => Math.min(low, value ?? 0), 0);
   const xs: number[] = [];
   const ys: number[] = [];
   time.forEach((t, i) => {
     const value = values[i];
     if (value === null) return;
     xs.push((t / duration) * WIDTH);
-    ys.push(HEIGHT - (value / max) * (HEIGHT - 4));
+    ys.push(HEIGHT - ((value - min) / (max - min || 1)) * (HEIGHT - 4));
   });
   if (xs.length === 0) return "";
   const line = xs.map((x, i) => `${x.toFixed(1)} ${ys[i].toFixed(1)}`).join("L");
@@ -85,7 +83,6 @@ function secondsAt(event: PointerEvent) {
   return Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1) * duration;
 }
 
-/** What a press at the pointer takes: the shown range, one of its edges, or a new range. */
 function grabAt(event: PointerEvent): Grab {
   const shown = view.view.value;
   const box = strip.value?.getBoundingClientRect();
@@ -120,7 +117,6 @@ function move(event: PointerEvent) {
   if (drag.grab === "end") view.show([from, Math.max(at, from + view.minSpan)]);
 }
 
-/** A press that does not move is a click: it shows the lap under it. */
 function release() {
   const drag = grabbed.value;
   grabbed.value = undefined;
@@ -130,7 +126,6 @@ function release() {
   else if (!drag.moved && lap) view.show([lap.start, lap.end]);
 }
 
-/** A lap's number and time, where they fit. */
 function lapLabel(lap: Lap, index: number) {
   const fits = ((lap.end - lap.start) / duration) * width.value > 56;
   return fits ? `${index + 1}  ${formatClock(lap.end - lap.start, false)}` : "";

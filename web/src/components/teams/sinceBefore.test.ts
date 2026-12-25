@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import { lastAlike, sinceText, type TeamFigure } from "./sinceBefore.ts";
 
-/** Two places 12 km apart. */
 const [shore, campus] = [
   { lat: 45.524, lon: -73.422 },
   { lat: 45.505, lon: -73.576 },
@@ -37,7 +36,6 @@ test("each figure is set against the last day with one like it", async () => {
       return figures;
     },
   );
-  // A day without a start, then a start elsewhere, are passed over; so is the other sensor.
   expect(found).toEqual({
     "To 30 km/h": { value: 2.57, day: "2026-10-30" },
     "Engine speed": { value: 3100, day: "2026-10-31" },

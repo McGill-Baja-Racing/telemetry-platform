@@ -4,9 +4,8 @@ import { useMyTeam } from "../../composables/useMyTeam.ts";
 import UiButton from "../ui/UiButton.vue";
 
 /**
- * Gives its slot the `items` of the team this browser works for first, and folds the other teams'
- * behind a button, so that a team finds its own among the whole club's. `keep` shows an item
- * whatever its team, such as the one picked. Nothing folds before a team is picked.
+ * Gives its slot the `items` of this browser's team, and folds the other teams' behind a button.
+ * `keep` shows an item whatever its team.
  */
 const { items, teamOf, keep = () => false } = defineProps<{
   items: T[];

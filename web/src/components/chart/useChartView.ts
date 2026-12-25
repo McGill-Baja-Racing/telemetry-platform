@@ -9,17 +9,15 @@ import {
   ref,
   watch,
 } from "vue";
-import { panBy, type Range, zoomAround } from "./view.ts";
+import { panBy, type Range, sameRange, zoomAround } from "./view.ts";
 
 export type ChartView = {
-  /** What the charts show, null while it is all of `bounds`. */
   view: ComputedRef<Range | null>;
   shown: ComputedRef<Range>;
   bounds: () => Range;
-  /** The narrowest the view gets, in the axis' units. */
   minSpan: number;
   show: (range: Range | null) => void;
-  /** Below 1 zooms in, around the middle. */
+  /** Below 1 zooms in. */
   zoom: (factor: number) => void;
   /** By a share of the view: −0.25 moves back a quarter of it. */
   pan: (share: number) => void;
@@ -30,16 +28,10 @@ const key: InjectionKey<ChartView> = Symbol("chart view");
 /** While one of these has the focus, the arrows are its own. */
 const WIDGETS = "[role=listbox],[role=menu],[role=tablist],[role=radiogroup],[role=dialog]";
 
-/** Whether two ranges are the same to the millisecond, as the address keeps them. */
-export function sameRange(a: Range | null, b: Range | null) {
-  if (!a || !b) return a === b;
-  return Math.abs(a[0] - b[0]) < 0.001 && Math.abs(a[1] - b[1]) < 0.001;
-}
-
 /**
- * The x range shared by every chart of a page, and by what moves it: the strip of the whole run,
- * the map, buttons and keys (+ and − zoom, ← and → pan, 0 shows it all). Charts follow at once;
- * `range` follows when the moving pauses, so the page loads data only for where it settles.
+ * The x range shared by every chart of a page, moved by the strip, the map, buttons and keys.
+ * Charts follow at once; `range` follows when the moving pauses, so data loads only where it
+ * settles.
  */
 export function provideChartView(range: Ref<Range | null>, bounds: () => Range, minSpan: number) {
   const view = ref<Range | null>(range.value);

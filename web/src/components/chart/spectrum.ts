@@ -1,4 +1,3 @@
-/** Samples beyond this are left out of a spectrum: 2^16, over 10 minutes at 100 Hz. */
 const MOST = 65_536;
 
 /** Fast Fourier transform of `re` and `im` in place; their length is a power of two. */
@@ -28,13 +27,11 @@ function fft(re: Float64Array, im: Float64Array) {
   }
 }
 
-/** The times and values of a line where it has samples. */
 function samplesOf(time: number[], values: (number | null)[]) {
   const at = time.filter((_, i) => values[i] !== null);
   return { at, known: values.filter((value) => value !== null) };
 }
 
-/** A line's samples `step` seconds apart from `from`, drawn straight between the samples it has. */
 function evenly(
   { at, known }: ReturnType<typeof samplesOf>,
   from: number,
@@ -57,9 +54,8 @@ function evenly(
 }
 
 /**
- * How strongly each frequency shows in each line, up to half the fastest line's sample rate,
- * as the amplitude of a sine at that frequency. Lines are resampled evenly at that rate, their mean
- * removed and a Hann window applied, so the edges of the range add no frequencies of their own.
+ * The amplitude of each frequency of each line, up to half the fastest sample rate. Lines are
+ * resampled evenly, mean removed, under a Hann window.
  */
 export function spectrum(time: number[], lines: (number | null)[][]) {
   const samples = lines.map((values) => samplesOf(time, values));

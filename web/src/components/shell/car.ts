@@ -13,8 +13,6 @@ type Car = NonNullable<InferResponseType<typeof api.$get>>;
 /** `connected` is for when the app reaches the car without knowing whether it records. */
 export type CarState = Car["state"];
 
-export type CarValue = { label: string; value: string; unit?: string };
-
 /** While it records, in range or not: a moment can be marked. */
 export const isMarkable = (state: CarState) => state === "recording" || state === "reconnecting";
 
@@ -39,7 +37,6 @@ export const useCar = createSharedComposable(() => {
   return { car: data, hasCar: computed(() => Boolean(data.value)), state };
 });
 
-/** Sends the car a command. Its answer is the car's new state, known at once everywhere here. */
 function useCommand<T>(send: (input: T) => Promise<Car | null>, during?: CarState) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -60,7 +57,6 @@ export function useStart() {
   return useCommand(send, "starting");
 }
 
-/** A refusal shows for a while, then the car's state again. */
 function passing<Command extends { error: Ref<Error | null>; reset: () => void }>(
   command: Command,
 ) {

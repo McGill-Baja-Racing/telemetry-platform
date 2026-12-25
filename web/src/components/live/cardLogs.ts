@@ -13,7 +13,6 @@ export function useCardLogs() {
     refetchInterval: 10_000,
     enabled: hasCar,
   });
-  /** The page of the last recording's run, once it is here. */
   const lastRun = computed(() => {
     const id = logs.value?.find((log) => log.name === car.value?.status?.file)?.runId;
     return id === undefined ? undefined : `/runs/${id}`;

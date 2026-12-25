@@ -4,13 +4,13 @@ import { onKeyStroke, useLocalStorage } from "@vueuse/core";
 import { computed, ref, watch } from "vue";
 import { useFailure } from "../../api.ts";
 import { formatValue } from "../../format.ts";
-import { chartableSignals, chartsOf } from "../../signals.ts";
+import { allOf, chartableSignals, chartsOf, pickedOf } from "../../signals.ts";
 import { lastValue } from "../chart/gaps.ts";
 import LineChart from "../chart/LineChart.vue";
 import { provideChartView } from "../chart/useChartView.ts";
 import RunChartOptions from "../run/RunChartOptions.vue";
 import RunSignals from "../run/RunSignals.vue";
-import { useRunViews } from "../run/views.ts";
+import { removeSignals, setChart, useRunViews } from "../run/views.ts";
 import { useCar, useStop } from "../shell/car.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiFigures from "../ui/UiFigures.vue";
@@ -34,9 +34,7 @@ const { rows, paused, lost, place, track, silentSeconds } = useLiveRows(() => ra
 const { data: known, error } = useLiveSignals();
 const groups = computed(() => chartableSignals(known.value ?? []));
 const { name: viewName, view } = useRunViews();
-const shown = computed(() =>
-  [...groups.value.values()].flat().filter(({ name }) => view.value.signals.includes(name)),
-);
+const shown = computed(() => pickedOf(allOf(groups.value), view.value.signals));
 
 const { show } = provideChartView(ref(null), () => [-Number(history.value), 0], 0.5);
 watch(history, () => show(null));
@@ -59,7 +57,6 @@ const charts = computed(() =>
   }),
 );
 
-/** The first signals of the view, in the order they were picked. */
 const figures = computed(() =>
   view.value.signals
     .flatMap((name) => shown.value.find((signal) => signal.name === name) ?? [])
@@ -85,7 +82,6 @@ const notice = computed(() => {
 
 const stale = computed(() => Boolean(notice.value) && !paused.value);
 
-/** Not when it presses the button or opens the list that has the focus. */
 onKeyStroke(" ", (event) => {
   if (event.target !== document.body) return;
   event.preventDefault();
@@ -94,7 +90,6 @@ onKeyStroke(" ", (event) => {
 </script>
 
 <template>
-  <!-- On a phone, the map and the values come before the settings. -->
   <div class="flex flex-wrap items-center gap-2.5 max-sm:order-2">
     <div class="flex min-w-60 items-center gap-2.5 max-sm:flex-1">
       <RunSignals v-model:view="viewName" v-model:shown="view.signals" :groups />
@@ -151,8 +146,8 @@ onKeyStroke(" ", (event) => {
             :model-value="chart.settings"
             :series="chart.series"
             time-only
-            @update:model-value="view.charts[chart.title] = $event"
-            @remove="view.signals = view.signals.filter((name) => !chart.names.includes(name))"
+            @update:model-value="setChart(view, chart.title, $event)"
+            @remove="removeSignals(view, chart.names)"
           />
         </template>
       </LineChart>

@@ -11,21 +11,17 @@ import UiTag from "../ui/UiTag.vue";
 import { bestSectors, type Lap, lapGap, sectorGaps, sectorsOf, stoppedTime, type Track } from "./run.ts";
 
 /**
- * The laps of a run with their sectors: the best times in purple, and beside each one how far it is
- * from the best lap, so that the sectors add up to the lap. Picking a time shows that part on the
- * charts, and a skipped lap is dimmed, without gaps. "Compare with…" opens the best two side by
- * side, to change from there.
+ * The laps of a run with their sectors: best times in purple, and beside each how far it is from
+ * the best lap. Picking a time shows that part on the charts.
  */
 const { runId, laps, best, track } = defineProps<{
   runId: string;
   laps: Lap[];
   best?: Lap;
-  /** None for a car that did not drive. */
   track?: Track;
 }>();
 const emit = defineEmits<{ pick: [range: Range]; skip: [lap: Lap] }>();
 
-/** Seconds a stop lasts at least: slower than that, the car may only have turned tightly. */
 const MIN_STOP = 5;
 
 const bests = computed(() => bestSectors(laps));
@@ -39,7 +35,6 @@ const columns = computed((): Column[] => [
 
 const lengthOf = (lap: Lap) => lap.end - lap.start;
 
-/** The time of the lap, then of each of its sectors, or null for one around a line it missed. */
 function timesOf(lap: Lap) {
   const other = lap === best || lap.skipped ? undefined : best;
   const gaps = other ? sectorGaps(lap, other) : [];
@@ -69,7 +64,6 @@ const rows = computed(() =>
   })),
 );
 
-/** How much faster the best lap would be with the best time of every sector. */
 const toGain = computed(() => {
   if (!best || bests.value.length === 0) return 0;
   return lengthOf(best) - bests.value.reduce((sum, time) => sum + time, 0);

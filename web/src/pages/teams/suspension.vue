@@ -7,7 +7,7 @@ import TeamTable from "../../components/teams/TeamTable.vue";
 import { type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
 import UiFigures from "../../components/ui/UiFigures.vue";
 import UiIssue from "../../components/ui/UiIssue.vue";
-import { formatValue } from "../../format.ts";
+import { formatPercent, formatValue } from "../../format.ts";
 import { signalLabel } from "../../signals.ts";
 
 const day = useTeamDay(
@@ -18,15 +18,14 @@ const day = useTeamDay(
 type Suspension = NonNullable<typeof day.data>;
 type Shock = Suspension["shocks"][number];
 
-/** On a course a shock never stays still for long: under this share, the sensor is in doubt. */
+/** A share of the time driven: a shock that moves less puts its sensor in doubt. */
 const DOUBTFUL = 0.25;
-const percent = (share: number) => `${formatValue(share * 100, 0)} %`;
 const issues = computed(() =>
   (day.data?.shocks ?? [])
     .filter(({ moving }) => moving < DOUBTFUL)
     .map(({ shock, usual, moving }) => ({
       title: `${signalLabel(shock)} hardly moved`,
-      effect: `It read ${formatValue(usual, 0)} mm most of the time, and moved in ${percent(moving)} of the time driven`,
+      effect: `It read ${formatValue(usual, 0)} mm most of the time, and moved in ${formatPercent(moving)} of the time driven`,
     })),
 );
 

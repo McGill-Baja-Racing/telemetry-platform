@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { parseResponse } from "hono/client";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { client, signedOut, useFailure } from "../../api.ts";
+import { useFailure } from "../../api.ts";
 import { useCars } from "../../composables/useCars.ts";
 import { useMyName } from "../../composables/useMyName.ts";
 import { formatClock, timeFormat } from "../../format.ts";
@@ -12,6 +10,7 @@ import { logTitle } from "../live/logName.ts";
 import { alertOf } from "../live/problem.ts";
 import RenameLog from "../live/RenameLog.vue";
 import StartRecording from "../live/StartRecording.vue";
+import { useCollector } from "../live/useCollector.ts";
 import { whereabouts } from "../live/whereabouts.ts";
 import NoteForm from "../notes/NoteForm.vue";
 import { useRunViews } from "../run/views.ts";
@@ -27,43 +26,10 @@ const { inUse } = useCars();
 const { lastRun } = useCardLogs();
 const router = useRouter();
 
-const { data: collector } = useQuery({
-  queryKey: ["collector"],
-  queryFn: () => parseResponse(client.api.collector.$get()),
-  refetchInterval: 2000,
-  enabled: () => !signedOut.value,
-});
-const queryClient = useQueryClient();
-watch(
-  [() => collector.value?.current?.log, () => collector.value?.toFetch],
-  ([, toFetch = 0], [finished, before = 0]) => {
-    if (!finished && toFetch >= before) return;
-    queryClient.invalidateQueries({ queryKey: ["recordings"] });
-    queryClient.invalidateQueries({ queryKey: ["card"] });
-  },
-);
-
-const percent = new Intl.NumberFormat(undefined, { style: "percent" });
-
-const countOf = (count: number, word: string) =>
-  count && `${count} ${word}${count === 1 ? "" : "s"}`;
-
-const collecting = computed(() => {
-  const task = collector.value?.current;
-  if (task) {
-    return task.step === "downloading"
-      ? `Downloading ${logTitle(task.log)}, ${percent.format(task.progress)}`
-      : `Importing ${logTitle(task.log)}`;
-  }
-  const { toSend = 0, changesToSend = 0, toFetch = 0 } = collector.value ?? {};
-  const waiting = [countOf(toSend, "run"), countOf(changesToSend, "change")].filter(Boolean);
-  if (waiting.length) return `${waiting.join(" and ")} to send online`;
-  return toFetch ? `${countOf(toFetch, "run")} to get from online` : undefined;
-});
+const { collecting, alert: computerAlert } = useCollector();
 
 const file = computed(() => car.value?.status?.file ?? null);
 
-/** What the state alone does not say. */
 const situation = computed(() => {
   const { silentSeconds = null, recordingSeconds = null, place } = car.value ?? {};
   const name = file.value && logTitle(file.value);
@@ -99,7 +65,6 @@ const detail = computed(() => {
 
 const myName = useMyName();
 const { team } = useRunViews();
-/** The moment just marked, while something can be said about it. */
 const marked = ref<{ id: number; title: string } | null>(null);
 function markMoment() {
   if (mark.isPending.value) return;
@@ -116,12 +81,10 @@ function markMoment() {
 }
 const starting = ref(false);
 const renaming = ref<string | null>(null);
-/** What can be done with the last recording. */
 const onLast = computed(() => ({
   ...(lastRun.value && { open: () => router.push(lastRun.value ?? "") }),
   ...(file.value && { rename: () => (renaming.value = file.value) }),
 }));
-/** What the crew must know at once, unless the line under the state answers a command. */
 const alert = computed(() => {
   const answering = mark.isPending.value || failure.value;
   if (state.value !== "recording" || answering) return undefined;
@@ -136,9 +99,8 @@ const shared = computed(() => ({
 </script>
 
 <template>
-  <!-- Something wrong with this computer: its backups or its disk. -->
-  <p v-if="collector?.alert" class="px-4.5 py-1.5 text-sm">
-    <UiStatus tone="warn">{{ collector.alert }}</UiStatus>
+  <p v-if="computerAlert" class="px-4.5 py-1.5 text-sm">
+    <UiStatus tone="warn">{{ computerAlert }}</UiStatus>
   </p>
   <CarBarSmall class="pt-2 lg:hidden" v-bind="shared" to="/live" @mark="markMoment" />
   <CarBarFull

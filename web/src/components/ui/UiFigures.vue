@@ -4,7 +4,7 @@ import UiValue from "./UiValue.vue";
 
 /** Up to four key values side by side, such as a run's best lap and top speed. */
 const { items } = defineProps<{
-  /** `change` is a line under the value, such as "−0.2 vs Nov 1": empty, it keeps its place. */
+  /** A line under the value, such as "−0.2 vs Nov 1": empty, it keeps its place. */
   items: {
     label: string;
     value: string;

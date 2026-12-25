@@ -4,8 +4,7 @@ import { computed, reactive } from "vue";
 import { client } from "../../api.ts";
 import { carOf, useCars } from "../../composables/useCars.ts";
 import { useQueryParam } from "../../composables/useQueryParam.ts";
-import { formatDays, localDay, testDay } from "../../format.ts";
-import { runLink } from "../run/queries.ts";
+import { countOf, formatDays, localDay, testDay } from "../../format.ts";
 import type { Column } from "../ui/types.ts";
 import type { SheetColumn } from "./copyTable.ts";
 import { type TeamFigure, useFigures } from "./sinceBefore.ts";
@@ -15,20 +14,17 @@ const api = client.api.teams;
 export type TeamRun = InferResponseType<typeof api.runs.$get>[number];
 type Sensor = "suspension" | "powertrain" | "brakes";
 
-/** Test days looked back through for a figure like the day's, before giving up. */
 const FURTHEST = 10;
 
 const idsOf = (runs: TeamRun[]) => runs.map((run) => run.id).join(",");
 
-/** A test day to pick from. */
 const dayOption = ([day, runs]: [string, TeamRun[]]) => ({
   label: testDay(`${day}T00:00`),
   value: day,
-  aside: runs.length === 1 ? "1 run" : `${runs.length} runs`,
+  aside: countOf(runs.length, "run"),
   text: formatDays([day, day]),
 });
 
-/** The days before `shown` that have a run `has`, newest first, from days newest first. */
 function daysBefore(
   days: [string, TeamRun[]][],
   shown: [string, TeamRun[]] | undefined,
@@ -42,9 +38,8 @@ function daysBefore(
 }
 
 /**
- * A test day, kept in the address, with what `read` gives for its runs. Without one in the address,
- * the last day that has something from the `sensor`. `figuresOf` gives the figures at the top of
- * the page, each with how it changed since an earlier day.
+ * A test day, kept in the address, with what `read` gives for its runs; by default the last day
+ * with data from the `sensor`. `figuresOf` gives the top figures, compared with an earlier day.
  */
 export function useTeamDay<Data>(
   key: string,
@@ -59,7 +54,6 @@ export function useTeamDay<Data>(
   });
   const { cars, isShown } = useCars();
   const has = (run: TeamRun) => !sensor || run[sensor];
-  /** Newest first. */
   const days = computed(() =>
     [
       ...Map.groupBy((runs.value ?? []).filter(isShown), (run) => localDay(run.startedAt)),
@@ -87,7 +81,6 @@ export function useTeamDay<Data>(
   const figures = useFigures({ key, read, figuresOf, data, earlier });
 
   return reactive({
-    /** The days on which the car drove, to pick from. */
     days: computed(() => days.value.map(dayOption)),
     day: computed({
       get: () => shown.value?.[0],
@@ -97,7 +90,6 @@ export function useTeamDay<Data>(
     }),
     runs: computed(() => shown.value?.[1] ?? []),
     without: computed(() => (shown.value?.[1] ?? []).filter((run) => !has(run)).length),
-    /** How many days came after this one, when none of them has the sensor. */
     daysSince: computed(() => {
       const later = days.value.slice(0, shown.value ? days.value.indexOf(shown.value) : 0);
       return later.some(([, list]) => list.some(has)) ? 0 : later.length;
@@ -110,22 +102,12 @@ export function useTeamDay<Data>(
 }
 export type TeamDay = Omit<ReturnType<typeof useTeamDay>, "data">;
 
-/** A part of a run, in seconds from its start. */
+/** In seconds from the start of the run. */
 export type Moment = { run: number; from: number; to: number };
 
-/** Seconds shown on each side of a moment, to see what led to it. */
-const AROUND = 5;
-
-/** Where a run shows the moment, or the whole run without `from` and `to`. */
-export function momentLink({ run, from, to }: { run: number } & Partial<Moment>) {
-  const whole = from === undefined || to === undefined;
-  return runLink(run, whole ? null : [Math.max(from - AROUND, 0), to + AROUND]);
-}
-
 /**
- * A column of numbers unless `align` says otherwise, whose cells can lead to a moment. A cell shows
- * `value` with `digits` decimals, or `text` when it shows more than that, such as a range: `parts`
- * then gives a copy of the table a spreadsheet column for each number.
+ * A cell shows `value` with `digits` decimals, or `text`. `parts` are its spreadsheet columns,
+ * `moment` what it opens.
  */
 export type TeamColumn<Row> = Column & {
   value?: (row: Row) => number | string | null | undefined;

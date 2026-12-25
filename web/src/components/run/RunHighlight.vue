@@ -5,6 +5,7 @@ import { computed, ref, watchEffect } from "vue";
 import { formatClock } from "../../format.ts";
 import type { Signal } from "../../signals.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
+import { MS } from "../chart/view.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
@@ -13,17 +14,16 @@ import { readSamples } from "./queries.ts";
 import { type Highlight, momentsOf } from "./run.ts";
 
 /**
- * Picks a signal and a value to highlight the moments it is above or below, counts them over the
- * whole run, and steps from one to the next.
+ * Highlights the moments a signal is above or below a value, counts them over the run and steps
+ * through them.
  */
 const { runId, signals } = defineProps<{ runId: string; signals: Signal[] }>();
 const highlight = defineModel<Highlight | null>({ required: true });
 const view = usePageChartView();
 
-const name = ref<string>();
-const direction = ref<"above" | "below">("above");
-const value = ref("");
-/** Only a signal of this run, in case the page moved to another run. */
+const name = ref(highlight.value?.signal);
+const direction = ref<"above" | "below">(highlight.value?.above === false ? "below" : "above");
+const value = ref(String(highlight.value?.value ?? ""));
 const picked = computed(() => signals.find((signal) => signal.name === name.value));
 const options = computed(() => signals.map((signal) => ({ label: signal.label, value: signal.name })));
 
@@ -34,7 +34,6 @@ watchEffect(() => {
   highlight.value = ready ? { signal, above: direction.value === "above", value: threshold } : null;
 });
 
-/** The whole run in as much detail as the API gives, to find every moment. */
 const { data: whole } = useQuery({
   queryKey: ["highlight", computed(() => runId), name],
   queryFn: () => readSamples({ id: runId }, [picked.value?.name ?? ""], 10_000, null),
@@ -44,8 +43,6 @@ const moments = computed(() =>
   whole.value && highlight.value ? momentsOf(whole.value, highlight.value) : [],
 );
 
-/** Moments are found by the middle of the range, to the millisecond the address keeps. */
-const MS = 0.001;
 const middle = computed(() => {
   const range = view.view.value;
   return range ? (range[0] + range[1]) / 2 : undefined;
@@ -73,7 +70,6 @@ const summary = computed(() => {
   return `${which}, ${formatClock(total, false)} in all`;
 });
 
-/** Shows a moment with some time around it. */
 function show(moment: [number, number] | undefined) {
   if (!moment) return;
   const around = Math.max(2, (moment[1] - moment[0]) / 2);
@@ -87,10 +83,7 @@ function clear() {
 </script>
 
 <template>
-  <!--
-    Every control has a fixed width, and the moments wrap as one block by their minimum width, so
-    picking a signal or stepping through moments never moves anything else.
-  -->
+  <!-- Fixed and minimum widths: picking or stepping moves nothing else. -->
   <div class="flex flex-wrap items-center gap-2">
     <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options class="w-full sm:w-80" />
     <UiSegmented

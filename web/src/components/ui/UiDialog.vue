@@ -21,7 +21,7 @@ const open = defineModel<boolean>("open", { required: true });
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
-      <!-- The window sits in the overlay, so a tall one scrolls with the page behind it dimmed. -->
+      <!-- The window sits in the overlay, so a tall one scrolls. -->
       <DialogOverlay class="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-scrim p-4">
         <DialogContent class="popover grid w-full max-w-2xl grid-cols-1 gap-5 p-6 max-sm:p-4.5" :aria-describedby="undefined">
           <div class="flex items-center justify-between gap-4">

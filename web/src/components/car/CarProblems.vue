@@ -2,9 +2,10 @@
 import { ChartLine } from "@lucide/vue";
 import { formatClock } from "../../format.ts";
 import { signalLabel } from "../../signals.ts";
+import { momentLink } from "../run/queries.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIssue from "../ui/UiIssue.vue";
-import { howOften, momentLink, nodeList, type Problem } from "./health.ts";
+import { howOften, nodeList, type Problem } from "./health.ts";
 
 /** What failed in a run, each with a link to its first moment on the run page: `show` when followed. */
 const { runId, problems } = defineProps<{ runId: number | string; problems: Problem[] }>();
@@ -34,7 +35,7 @@ function effectOf({ effect, signals }: Problem) {
           <UiButton
             v-if="problem.from !== null && problem.to !== null"
             size="sm"
-            :to="momentLink(runId, problem.from, problem.to)"
+            :to="momentLink({ run: runId, from: problem.from, to: Math.min(problem.to, problem.from + 55) })"
             @click="emit('show')"
             :aria-label="`Show ${problem.title} on the run at ${formatClock(problem.from, false)}`"
           >

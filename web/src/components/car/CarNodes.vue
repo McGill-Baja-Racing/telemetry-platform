@@ -10,7 +10,6 @@ import { NODE_STATES, type NodeHealth } from "./health.ts";
  */
 const { nodes, duration } = defineProps<{ nodes: NodeHealth[]; duration: number }>();
 
-/** Only what went wrong has a colour. */
 const colors = { ok: "bg-fg/20", warning: "bg-warn", failing: "bg-crit", dead: "bg-crit" };
 const share = (seconds: number) => `${(100 * seconds) / Math.max(duration, 1)}%`;
 const span = (from: number, to: number) =>

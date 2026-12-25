@@ -25,10 +25,7 @@ import {
   useSaveFormula,
 } from "./formulas.ts";
 
-/**
- * Writes a calculated signal, or edits `formula`, with the run's `signals` to insert and a preview
- * of what the charts show. Emits `saved` with the calculated signal's key.
- */
+/** Writes or edits a calculated signal, with a preview. Emits `saved` with its key. */
 const { runId, signals, formula } = defineProps<{
   runId: string;
   signals: Signal[];
@@ -38,7 +35,6 @@ const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ saved: [key: string] }>();
 
 const { team } = useRunViews();
-/** The formula to edit as a draft, or a blank one for the team of the run's view. */
 function draftOf(edited?: Formula): FormulaDraft {
   if (!edited) return { name: "", expression: "", units: "", team: team.value };
   const { id, name, expression, units } = edited;
@@ -59,7 +55,6 @@ const input = useTemplateRef("input");
 /** Set by an insertion until its menu has closed, since a closing menu moves the focus. */
 let caret: number | undefined;
 
-/** Inserts `text` at the caret, which then goes to its first gap, such as inside `abs()`. */
 function insert(text: string) {
   const { expression } = draft.value;
   const { selectionStart: start, selectionEnd: end } = input.value as HTMLTextAreaElement;
@@ -104,7 +99,6 @@ const series = computed(() => {
   return values ? [{ label: draft.value.name || "Formula", color: color.value, values }] : [];
 });
 
-/** Why there is no preview to show. */
 const missing = computed(() => {
   if (!draft.value.expression.trim()) return "Type a formula to see it on this run";
   if (previewError.value) return "No preview";

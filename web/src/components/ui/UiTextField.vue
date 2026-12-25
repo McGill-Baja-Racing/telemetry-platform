@@ -3,10 +3,8 @@ import { inject, onMounted, useTemplateRef } from "vue";
 import { fieldId } from "./field.ts";
 
 /**
- * A text input, with an optional icon in the default slot. Give it a `label` when no UiFormRow
- * names it. `list` is the id of a `<datalist>` of suggestions. With `takeFocus` it takes the focus
- * as it appears, its text selected, or the caret at the end of a `multiline` one, which grows with
- * what is written.
+ * A text input, with an optional icon in the default slot; give a `label` when no UiFormRow names
+ * it. `list` is the id of a `<datalist>`. `takeFocus` selects its text on appearing.
  */
 const {
   label,
@@ -32,7 +30,6 @@ const input = useTemplateRef("input");
 onMounted(() => {
   if (!takeFocus) return;
   input.value?.focus();
-  // A value is typed over; a longer text is added to.
   if (multiline) input.value?.setSelectionRange(model.value.length, model.value.length);
   else input.value?.select();
 });

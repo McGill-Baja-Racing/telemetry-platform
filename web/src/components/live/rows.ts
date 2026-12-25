@@ -1,7 +1,6 @@
 import type { LiveRow, TrackPart } from "server";
 import type { Outline } from "../run/run.ts";
 
-/** The longest history the charts offer. */
 const KEPT_MS = 120_000;
 
 /** `rows` with a new one, without those too old to show. They start over if the clock went back. */

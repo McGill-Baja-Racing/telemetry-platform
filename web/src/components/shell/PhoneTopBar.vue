@@ -16,7 +16,6 @@ const { store: theme } = useTheme();
 const index = computed(() => Math.max(themes.findIndex((option) => option.value === theme.value), 0));
 const current = computed(() => themes[index.value]);
 
-/** The team this phone works for, as the sidebar sets it on a computer. */
 const myTeam = useMyTeam();
 const team = computed(() => teamNamed(myTeam.value));
 const menuItems = computed((): MenuItem[] => [

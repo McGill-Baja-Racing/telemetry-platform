@@ -2,7 +2,7 @@
 import type { LivePlace } from "server";
 import { computed } from "vue";
 import { formatValue } from "../../format.ts";
-import type { Gate } from "../run/queries.ts";
+import type { Gate } from "../run/laps.ts";
 import type { Outline, Point } from "../run/run.ts";
 import TrackMap from "../run/TrackMap.vue";
 import UiStatus from "../ui/UiStatus.vue";
@@ -13,7 +13,6 @@ import { whereabouts } from "./whereabouts.ts";
 const { place, track, silentSeconds, startLine } = defineProps<{
   place: LivePlace;
   track: Outline;
-  /** Since `place` came from the server. */
   silentSeconds: number;
   startLine?: Point[];
 }>();

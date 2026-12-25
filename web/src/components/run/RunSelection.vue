@@ -3,14 +3,14 @@ import { Archive, ArchiveRestore, Download, GitCompare, Undo2, X } from "@lucide
 import { computed, ref } from "vue";
 import { useFailure } from "../../api.ts";
 import { onLetter } from "../../composables/onLetter.ts";
+import { countOf } from "../../format.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
 import { useArchive } from "./queries.ts";
 
 /**
- * What to do with the runs ticked in a list, by id, over the bottom of the page: compare two, export
- * them or archive them (A), and bring them back from the `archived` ones. Then what was done, to
- * undo (Z).
+ * Compares, exports, archives (A) or restores the ticked runs, over the bottom of the page, then
+ * offers to undo (Z).
  */
 const { list } = defineProps<{ list: "current" | "short" | "archived" }>();
 const selected = defineModel<number[]>({ required: true });
@@ -47,16 +47,14 @@ function clear() {
 
 onLetter("a", archive);
 onLetter("z", undo);
-
-const count = (runs: number[]) => (runs.length === 1 ? "1 run" : `${runs.length} runs`);
 </script>
 
 <template>
   <div v-if="selected.length || done" class="pointer-events-none sticky bottom-4 mb-4 flex justify-center px-4">
     <div class="pointer-events-auto flex animate-pop-in flex-wrap items-center gap-2 rounded-2xl bg-popover py-1.5 pr-1.5 pl-4 shadow-popover">
       <b class="mr-1.5 font-semibold whitespace-nowrap" role="status">
-        <template v-if="selected.length">{{ count(selected) }} selected</template>
-        <template v-else-if="done">{{ count(done.runs) }} {{ done.archived ? "archived" : "restored" }}</template>
+        <template v-if="selected.length">{{ countOf(selected.length, "run") }} selected</template>
+        <template v-else-if="done">{{ countOf(done.runs.length, "run") }} {{ done.archived ? "archived" : "restored" }}</template>
       </b>
       <span v-if="failure" role="alert" class="text-crit">{{ failure }}</span>
       <template v-if="selected.length">

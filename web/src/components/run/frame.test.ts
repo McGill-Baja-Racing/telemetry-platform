@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import { type Frame, heldFrame, toMap, WIDTH } from "./frame.ts";
 
-/** The first `degrees` of a round track of about 200 m across. */
 const driven = (degrees: number) => {
   const angles = Array.from({ length: degrees + 1 }, (_, i) => (i * Math.PI) / 180);
   return {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
+import { formatPercent } from "../../format.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiProgress from "../ui/UiProgress.vue";
@@ -9,8 +10,6 @@ import type { LogImport } from "./logImport.ts";
 /** Where the import of a log file stands, under the title of Runs. */
 const { state } = defineProps<{ state: LogImport }>();
 const emit = defineEmits<{ cancel: []; dismiss: [] }>();
-
-const percent = new Intl.NumberFormat(undefined, { style: "percent" });
 </script>
 
 <template>
@@ -19,7 +18,7 @@ const percent = new Intl.NumberFormat(undefined, { style: "percent" });
       <UiProgress :value="state.progress" label="Upload" class="w-32" />
       <span class="text-muted">
         {{ state.step === "uploading" ? "Uploading" : "Waiting for the connection to send" }}
-        {{ state.name }}, {{ percent.format(state.progress) }}
+        {{ state.name }}, {{ formatPercent(state.progress) }}
       </span>
       <UiButton size="sm" variant="quiet" @click="emit('cancel')">Cancel</UiButton>
     </template>

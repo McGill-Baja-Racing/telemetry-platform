@@ -1,6 +1,5 @@
 import type { Sort } from "./types.ts";
 
-/** Rows drawn at a time, see UiMore. */
 export const ROWS_AT_ONCE = 100;
 
 /** The value of a row under the column `key`, for tables whose rows can be of any type. */

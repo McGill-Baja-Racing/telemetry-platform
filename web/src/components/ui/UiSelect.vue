@@ -23,10 +23,8 @@ import UiMore from "./UiMore.vue";
 import UiPickerButton from "./UiPickerButton.vue";
 
 /**
- * Picks one value from a list, such as a run or a driver. A long list gets a field to search it.
- * `label` is shown before the value: give one when no UiFormRow names it. Neighbours of the same
- * `group` share a heading, and `text` is what the button shows of an option, if not its label. A
- * class, such as a width, goes on the button: Reka's root renders no element to take it.
+ * Picks one value from a list, searchable when long. Give a `label` when no UiFormRow names it. A
+ * class goes on the button: Reka's root renders no element.
  */
 defineOptions({ inheritAttrs: false });
 const {
@@ -38,13 +36,11 @@ const {
   options: (Option<T> & { group?: string; text?: string })[];
   label?: string;
   placeholder?: string;
-  /** What a long list can be searched by. */
   searchBy?: string;
 }>();
 const model = defineModel<T>();
 const id = inject(fieldId, undefined);
 
-/** Options that are read at a glance. */
 const GLANCE = 10;
 const searchable = computed(() => options.length > GLANCE);
 /** Taking the focus would bring up the keyboard, over the list. */

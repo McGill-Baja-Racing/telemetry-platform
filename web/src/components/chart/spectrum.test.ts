@@ -7,7 +7,6 @@ const peak = (hz: number[], amplitudes: number[]) => {
 };
 
 test("finds each line's frequency and amplitude, whatever its sample rate", () => {
-  // 10 s of a 5 Hz sine at 100 Hz, and of a 2 Hz sine at 50 Hz, on one time axis.
   const time = Array.from({ length: 1001 }, (_, i) => i / 100);
   const fast = time.map((t) => 2 * Math.sin(2 * Math.PI * 5 * t) + 7);
   const slow = time.map((t, i) => (i % 2 === 0 ? Math.sin(2 * Math.PI * 2 * t) : null));

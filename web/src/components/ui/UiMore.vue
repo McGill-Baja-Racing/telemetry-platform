@@ -4,9 +4,8 @@ import { useTemplateRef } from "vue";
 import { ROWS_AT_ONCE } from "./table.ts";
 
 /**
- * Goes last in a `relative` list, inside what scrolls, that draws only the first rows of its
- * `total`, and raises how many as their end comes within a screen: 3,000 runs drawn at once froze
- * the page for 4 seconds.
+ * Goes last in a `relative` list that draws only its first rows, and raises how many as their end
+ * comes near: 3,000 runs at once froze the page for 4 s.
  */
 const { total } = defineProps<{ total: number }>();
 const drawn = defineModel<number>({ required: true });

@@ -6,7 +6,6 @@ import { teamNamed, teamNav } from "../../navigation.ts";
 import type { ChartSettings } from "../chart/types.ts";
 import { useSharedViews, useShareView } from "./sharedViews.ts";
 
-/** The signals the run's charts show, and how each chart is drawn, by its title. */
 export type View = { signals: string[]; charts: Record<string, ChartSettings> };
 
 const brakes = ["front_brake_pressure", "rear_brake_pressure"];
@@ -27,6 +26,16 @@ const firstShown: Record<string, string[]> = {
 export const viewNames = Object.keys(firstShown);
 const [MY_VIEW] = viewNames;
 
+/** Changes how the view draws the chart called `title`. */
+export function setChart(view: View, title: string, settings: ChartSettings) {
+  view.charts[title] = settings;
+}
+
+/** Takes signals out of the view, such as those of a chart that is closed. */
+export function removeSignals(view: View, names: string[]) {
+  view.signals = view.signals.filter((name) => !names.includes(name));
+}
+
 const firstView = (name: string): View => ({ signals: [...firstShown[name]], charts: {} });
 const same = (a: View, b: View) => hashKey([a]) === hashKey([b]);
 
@@ -44,7 +53,6 @@ export const useRunViews = createSharedComposable(() => {
   const view = computed(() => views.value[name.value] ?? views.value[MY_VIEW]);
 
   const { data } = useSharedViews();
-  /** Each team's view as this browser last took it. */
   const taken = useLocalStorage<Record<string, View>>("team-views", {});
   function take(name: string) {
     views.value[name] = structuredClone(toRaw(taken.value[name])) ?? firstView(name);
@@ -62,7 +70,6 @@ export const useRunViews = createSharedComposable(() => {
     { immediate: true },
   );
 
-  /** Whether the view shown is a team's, changed here and not shared. */
   const isChanged = computed(
     () =>
       data.value !== undefined &&
@@ -74,7 +81,6 @@ export const useRunViews = createSharedComposable(() => {
   const share = () => mutate({ key: name.value, ...view.value });
   const undo = () => take(name.value);
 
-  /** Who owns what is made from here: the team this browser works for, else the view's team. */
   const myTeam = useMyTeam();
   const team = computed(() => myTeam.value || (teamNamed(name.value)?.label ?? teamNav[0].label));
   return { name, view, team, isChanged, share, undo, isSharing: isPending, shareError: error };

@@ -5,7 +5,8 @@ import "uplot/dist/uPlot.min.css";
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useTheme } from "../../composables/useTheme.ts";
 import { formatClock, formatValue } from "../../format.ts";
-import { lastValue, MAX_SPAN_SECONDS, withGaps } from "./gaps.ts";
+import ChartLegend from "./ChartLegend.vue";
+import { MAX_SPAN_SECONDS, withGaps } from "./gaps.ts";
 import { bindTouch, bindWheel } from "./gestures.ts";
 import { type ChartMarks, markHooks, yScale } from "./marks.ts";
 import { smooth } from "./smooth.ts";
@@ -14,12 +15,9 @@ import { useChartView } from "./useChartView.ts";
 import { indexAt, zoomAround } from "./view.ts";
 
 /**
- * A time series chart, drawn with uPlot. One unit per chart: two measures go in two charts with
- * the same `sync` key, which then share one cursor. The legend shows the values at the cursor, or
- * the lowest and highest values shown when the cursor is elsewhere: the last ones on an `ago` axis,
- * and nothing on a `frequency` axis. On a page with a chart view, every chart shows
- * its range and moves it: drag across to zoom in, double-click to zoom out, and the gestures of
- * `bindWheel` and `bindTouch`. The default slot goes under the title, and `options` at its end.
+ * A uPlot chart over time, distance or frequency, one unit each; charts with the same `sync` share
+ * a cursor. On a page with a chart view it shows and moves its range. The default slot goes under
+ * the title, `options` at its end.
  */
 const {
   title,
@@ -40,46 +38,34 @@ const {
 } = defineProps<{
   title: string;
   unit?: string;
-  /**
-   * Seconds since the start of the run, one per sample, or before now (`ago`, negative), metres on a
-   * distance axis, or hertz.
-   */
+  /** Seconds since the start of the run, or before now (`ago`, negative), metres or hertz. */
   time: number[];
   axis?: "time" | "ago" | "distance" | "frequency";
   series: ChartSeries[];
   height?: number;
-  /** Takes the height of its parent instead of `height`. */
   fill?: boolean;
   sync?: string;
-  /** Decimals shown in the legend. */
   digits?: number;
-  /** A fixed y axis; it fits the data otherwise. */
   yRange?: [number, number];
-  /** Seconds each line is averaged over, only as drawn. The legend shows the drawn values. */
+  /** In seconds. */
   smoothing?: number;
   marks?: ChartMarks;
-  /** A value drawn as a dashed line, such as a threshold. The y axis then fits it too. */
   reference?: number;
-  /** A place on the x axis drawn as a red line, such as a note's moment. */
   moment?: number;
-  /** The index the legend shows until the cursor is on the chart, such as a note's moment. */
   at?: number;
 }>();
 
 const emit = defineEmits<{
-  /** The index in `time` under the cursor, or null when the cursor leaves. */
   cursor: [index: number | null];
 }>();
 
 const frame = useTemplateRef("frame");
 const plot = useTemplateRef("plot");
 const theme = useTheme();
-/** A frequency axis has no times to show, so it keeps to itself. */
 const view = axis === "frequency" ? null : useChartView();
 const cursor = ref<{ index: number; left: number; top: number } | null>(null);
 let chart: uPlot | null = null;
 
-/** The samples between the two ends of the chart. */
 const shownIndexes = computed(() =>
   view ? view.shown.value.map((end) => indexAt(time, end)) : [0, time.length - 1],
 );
@@ -100,7 +86,7 @@ function formatX(value: number, precise = true) {
   return axis === "distance" ? `${Math.round(value)} m` : formatClock(value, precise);
 }
 
-/** The longest silence a line is drawn across: on a distance axis, about 2 s at 40 km/h. */
+/** On a distance axis, in metres: about 2 s at 40 km/h. */
 const maxSpan = () =>
   ({
     time: MAX_SPAN_SECONDS,
@@ -109,36 +95,18 @@ const maxSpan = () =>
     frequency: Number.POSITIVE_INFINITY,
   })[axis];
 
-function valueAt(values: (number | null)[], index: number) {
-  return formatValue(lastValue(time, values, index, maxSpan()), digits);
-}
-
-/** The lowest and highest values shown of each line, such as "14 to 77". */
-const ranges = computed(() =>
-  lines.value.map((values) => {
-    const [from, to] = shownIndexes.value;
-    let [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-    for (const value of values.slice(from, to + 1)) {
-      if (value === null) continue;
-      low = Math.min(low, value);
-      high = Math.max(high, value);
-    }
-    return low > high ? "–" : `${formatValue(low, digits)} to ${formatValue(high, digits)}`;
-  }),
-);
 /** A finger leaves its last place on the chart: a tap elsewhere takes it away. */
 onClickOutside(frame, () => chart?.setCursor({ left: -10, top: -10 }));
 
 /**
- * Amplitudes span decades, so a frequency axis has a log scale, down to 10,000 times less than the
- * strongest: lower is noise. uPlot then leaves some of its ticks null, unlabelled.
+ * Down to 10,000 times less than the strongest: lower is noise. uPlot leaves some ticks of a log
+ * scale null.
  */
 const amplitudeScale: uPlot.Scale = {
   distr: 3,
   range: (_, min, max) => uPlot.rangeLog(Math.max(min, max / 10_000), max, 10, true),
 };
 
-/** Keeps the grid lines at powers of ten, out of the ten that uPlot draws in each. */
 const decades: uPlot.Axis.Filter = (_, splits) =>
   splits.map((value) => (Number.isInteger(Math.log10(value)) ? value : null));
 
@@ -241,16 +209,8 @@ watch(
     if (shown) chart?.setScale("x", { min: shown[0], max: shown[1] });
   },
 );
-watch(
-  lines,
-  () => {
-    if (chart && chart.series.length === series.length + 1) {
-      chart.setData(data());
-    } else {
-      draw();
-    }
-  },
-);
+watch(() => series.map((line) => line.color).join(), draw);
+watch(lines, () => chart?.setData(data()));
 useResizeObserver(plot, ([entry]) => {
   if (!entry) return;
   const { width, height: room } = entry.contentRect;
@@ -260,31 +220,26 @@ useResizeObserver(plot, ([entry]) => {
 
 <template>
   <figure ref="frame" class="relative m-0 min-w-0" :class="{ 'flex h-full flex-col': fill }">
-    <!-- The options stay at the end of the title's line, centred on it, when the legend wraps. -->
     <figcaption class="flex items-start gap-2.5 pb-2" :class="{ 'pl-11': !fill }">
       <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
         <h3>{{ title }}</h3>
         <span v-if="unit" class="text-sm text-faint">{{ unit }}</span>
         <span v-if="smoothing" class="text-sm text-faint">smoothed over {{ smoothing }} s</span>
-        <span class="ml-auto flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-          <span v-for="(line, index) in series" :key="line.label" class="inline-flex items-baseline gap-1.5">
-            <i class="h-0.75 w-3 self-center rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
-            {{ line.label }}
-            <!-- The range keeps its place under the value, so that pointing at the chart moves nothing. -->
-            <b class="num grid min-w-8 text-right font-semibold text-fg">
-              <span v-if="axis !== 'ago' && axis !== 'frequency'" class="col-start-1 row-start-1" :class="{ invisible: legendIndex !== undefined }">
-                {{ ranges[index] }}
-              </span>
-              <span v-if="legendIndex !== undefined" class="col-start-1 row-start-1">{{ valueAt(lines[index], legendIndex) }}</span>
-            </b>
-          </span>
-        </span>
+        <ChartLegend
+          :series
+          :lines
+          :time
+          :index="legendIndex"
+          :shown="axis === 'ago' || axis === 'frequency' ? undefined : shownIndexes"
+          :digits
+          :max-span="maxSpan()"
+        />
       </div>
       <slot name="options" />
     </figcaption>
     <slot />
     <div ref="plot" class="chart-plot" :class="{ 'min-h-0 flex-1': fill }" />
-    <!-- Kept inside the chart: at an edge, half of it would stick out and scroll a phone sideways. -->
+    <!-- Kept inside the chart: half of it sticking out would scroll a phone sideways. -->
     <span
       v-if="cursor"
       class="num pointer-events-none absolute -translate-x-1/2 rounded-sm bg-live px-1.5 py-1 text-2xs leading-none font-semibold whitespace-nowrap text-on-live"
@@ -296,7 +251,7 @@ useResizeObserver(plot, ([entry]) => {
 </template>
 
 <style scoped>
-/* uPlot draws its cursor line in the page, outside the canvas: it is the live red, like the pill. */
+/* uPlot draws its cursor line in the page, outside the canvas. */
 .chart-plot :deep(.u-cursor-x) {
   border-right: 1.5px solid var(--color-live);
 }

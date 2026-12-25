@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
-import { DetailedError, hc } from "hono/client";
+import { type ClientResponse, DetailedError, hc, parseResponse } from "hono/client";
 import type { AppType } from "server";
 import { computed, type Ref, ref } from "vue";
 
-/** True once the server refuses a request without a session: the sign-in page then shows. */
 export const signedOut = ref(false);
 
 export const client = hc<AppType>("/", {
@@ -31,6 +30,15 @@ export function useSend<Input, Output>(send: (input: Input) => Promise<Output>, 
     onSuccess: () =>
       Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   });
+}
+
+type Deletable = {
+  $delete: (args: { param: { id: string } }) => Promise<ClientResponse<unknown>>;
+};
+
+/** Deletes the one of `route` with an id, then reads again what is kept under one of `keys`. */
+export function useDelete(route: Deletable, keys: string[]) {
+  return useSend((id: number) => parseResponse(route.$delete({ param: { id: String(id) } })), keys);
 }
 
 /** What went wrong in the first of these requests that failed, such as a save or a delete. */

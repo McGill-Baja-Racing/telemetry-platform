@@ -2,10 +2,11 @@
 import { type InferResponseType, parseResponse } from "hono/client";
 import { computed } from "vue";
 import { client } from "../../api.ts";
+import { momentLink } from "../../components/run/queries.ts";
 import type { TeamFigure } from "../../components/teams/sinceBefore.ts";
 import TeamPage from "../../components/teams/TeamPage.vue";
 import TeamTable from "../../components/teams/TeamTable.vue";
-import { momentLink, type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
+import { type TeamColumn, useTeamDay } from "../../components/teams/teamDay.ts";
 import UiFigures from "../../components/ui/UiFigures.vue";
 import { formatValue } from "../../format.ts";
 
@@ -24,7 +25,6 @@ const figuresOf = ({ starts: [best], speeds }: Powertrain): TeamFigure[] => {
       digits: 1,
       unit: "s",
       to: best && momentLink(best),
-      // A start depends on the ground it was made on.
       like: best && { place: best },
     },
     {
@@ -36,7 +36,6 @@ const figuresOf = ({ starts: [best], speeds }: Powertrain): TeamFigure[] => {
       to: best && momentLink(best),
       like: best && { from: best.engineFrom },
     },
-    // Not compared: the top speed is as high as the longest straight lets it.
     {
       label: "Top speed",
       value: fastest?.topSpeed,
@@ -68,7 +67,6 @@ const gearing = computed((): TeamColumn<Run>[] => [
       label: `At ${speed}`,
       digits: 2,
       value,
-      // Copied away from the table's title, "At 20" would not say of what.
       parts: [{ label: `Ratio at ${speed} km/h`, digits: 2, value }],
     };
   }),

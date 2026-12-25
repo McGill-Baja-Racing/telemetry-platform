@@ -5,7 +5,7 @@ import { computed, ref, watch } from "vue";
 import type { ChartSeries, ChartSettings } from "../chart/types.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
-import UiSegmented from "../ui/UiSegmented.vue";
+import UiSetting from "../ui/UiSetting.vue";
 import UiTextField from "../ui/UiTextField.vue";
 
 /**
@@ -29,7 +29,6 @@ const smoothing = computed({
   set: (seconds) => update({ smoothing: Number(seconds) }),
 });
 
-/** The shown values, widened to round numbers: 0 to 1,999 gives 0 to 2,000. */
 function extent(): [number, number] {
   const values = series.flatMap((line) => line.values.filter((value) => value !== null));
   const low = Math.min(...values);
@@ -73,17 +72,14 @@ watch([min, max], ([low, high]) => {
         class="popover grid w-72 origin-(--reka-popover-content-transform-origin) p-1"
       >
         <div v-if="timeOnly || !settings.frequency" class="mb-1 grid gap-2.5 border-b border-line px-3 pt-2 pb-3">
-          <div class="flex items-center justify-between gap-4">
-            <span class="text-muted">Y axis</span>
-            <UiSegmented
-              v-model="axis"
-              label="Y axis"
-              :options="[
-                { label: 'Auto', value: 'auto' },
-                { label: 'Fixed', value: 'fixed' },
-              ]"
-            />
-          </div>
+          <UiSetting
+            v-model="axis"
+            label="Y axis"
+            :options="[
+              { label: 'Auto', value: 'auto' },
+              { label: 'Fixed', value: 'fixed' },
+            ]"
+          />
           <div v-if="settings.y" class="grid grid-cols-2 gap-2">
             <UiTextField v-model="min" type="number" label="Y axis minimum">
               <span class="text-sm">Min</span>
@@ -93,18 +89,15 @@ watch([min, max], ([low, high]) => {
             </UiTextField>
             <p v-if="crossed" role="alert" class="col-span-2 text-sm text-crit">Min must be below max</p>
           </div>
-          <div class="flex items-center justify-between gap-4">
-            <span class="text-muted">Smoothing</span>
-            <UiSegmented
-              v-model="smoothing"
-              label="Smoothing"
-              :options="[
-                { label: 'Off', value: '0' },
-                { label: '0.5 s', value: '0.5' },
-                { label: '2 s', value: '2' },
-              ]"
-            />
-          </div>
+          <UiSetting
+            v-model="smoothing"
+            label="Smoothing"
+            :options="[
+              { label: 'Off', value: '0' },
+              { label: '0.5 s', value: '0.5' },
+              { label: '2 s', value: '2' },
+            ]"
+          />
         </div>
         <UiButton v-if="!timeOnly" variant="quiet" @click="update({ frequency: !settings.frequency })">
           <component :is="settings.frequency ? ChartLine : AudioWaveform" />

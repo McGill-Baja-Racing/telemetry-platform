@@ -1,3 +1,5 @@
+import type { InferResponseType } from "hono/client";
+import type { client } from "../../api.ts";
 import {
   formatClock,
   formatLap,
@@ -7,33 +9,26 @@ import {
   timeFormat,
 } from "../../format.ts";
 import { MAX_SPAN_SECONDS } from "../chart/gaps.ts";
-import { indexAt } from "../chart/view.ts";
+import { indexAt, MS, type Range, sameRange } from "../chart/view.ts";
 import { logTitle } from "../live/logName.ts";
 
+type RunApi = (typeof client.api.recordings)[":id"];
+
 /**
- * Seconds from the start of the run, and metres driven. `splits` is when the car crossed each
- * sector line, or null where it left the track around one. A `skipped` lap is left out of the best
- * times: the first one, or one that cut the track.
+ * In seconds from the start of the run, and metres. A split is null where the car left the track.
  */
-export type Lap = {
-  start: number;
-  end: number;
-  distance: number;
-  splits: (number | null)[];
+export type Lap = InferResponseType<RunApi["laps"]["$get"], 200>["laps"][number] & {
   skipped?: boolean;
 };
 
-/**
- * Values in physical units, aligned with `time` in seconds from the start of the run. `bucket` is
- * the seconds each lowest and highest value covers, null for the samples as recorded.
- */
-export type Samples = {
-  time: number[];
-  values: Record<string, (number | null)[]>;
-  bucket?: number | null;
-};
+type ReadSamples = InferResponseType<RunApi["samples"]["$get"], 200>;
 
-/** The moments when a signal is above or below a value. */
+/**
+ * `time` is in seconds from the start of the run; `bucket` in seconds, null for samples as
+ * recorded.
+ */
+export type Samples = Pick<ReadSamples, "time" | "values"> & { bucket?: ReadSamples["bucket"] };
+
 export type Highlight = { signal: string; above: boolean; value: number };
 
 /**
@@ -59,10 +54,10 @@ export function momentsOf({ time, values }: Samples, { signal, above, value }: H
 
 export type Point = { lat: number; lon: number };
 export type Fixes = { lat: number[]; lon: number[] };
-/** The fixes in seconds from the start of the run, km/h, and metres driven. */
-export type Track = Fixes & { time: number[]; speed: number[]; distance: number[] };
+/** In seconds from the start of the run, km/h and metres driven. */
+export type Track = InferResponseType<RunApi["track"]["$get"], 200>;
 
-/** The ground a car has driven on so far: `starts` says of each point whether a line starts there. */
+/** `starts` says of each point whether a line starts there. */
 export type Outline = Fixes & { starts: boolean[] };
 
 /** Where a track lies, in degrees: `shrink` turns longitude into degrees of latitude. */
@@ -112,20 +107,14 @@ export function lapAt(laps: Lap[], seconds: number) {
  * page's address keeps ranges.
  */
 export function lapOf(laps: Lap[], [from, to]: [number, number]) {
-  const ms = 0.001;
-  const index = laps.findIndex((lap) => lap.start - ms <= from && to <= lap.end + ms);
+  const index = laps.findIndex((lap) => lap.start - MS <= from && to <= lap.end + MS);
   const lap = laps[index];
-  return lap ? { index, lap, whole: from - lap.start < ms && lap.end - to < ms } : undefined;
+  return lap ? { index, lap, whole: from - lap.start < MS && lap.end - to < MS } : undefined;
 }
 
 /** The number of the sector of `lap` that a range of seconds is, or 0. */
-export function sectorOf(lap: Lap, [from, to]: [number, number]) {
-  const ms = 0.001;
-  return (
-    sectorsOf(lap).findIndex(
-      (sector) => sector && Math.abs(sector[0] - from) < ms && Math.abs(sector[1] - to) < ms,
-    ) + 1
-  );
+export function sectorOf(lap: Lap, range: Range) {
+  return sectorsOf(lap).findIndex((sector) => sector && sameRange(sector, range)) + 1;
 }
 
 /** A part of a run as people name it: "Lap 6" when it is one, else "29:40 to 33:03". */
@@ -242,7 +231,6 @@ export function speedByPlace({ lat, lon, speed }: Track, from: number, to: numbe
     const key = `${Math.round(lat[fix] / cell)},${Math.round((lon[fix] * shrink) / cell)}`;
     const place = sums.get(key) ?? { sum: 0, count: 0 };
     sums.set(key, place);
-    // A stop says nothing about how fast the car drives there.
     if (speed[fix] >= STOPPED_SPEED) {
       place.sum += speed[fix];
       place.count += 1;
@@ -263,7 +251,7 @@ export function durationOf(run: { startedAt: string; endedAt: string }) {
 /** Whether the logger named the run, by number or by date, and nobody since. */
 export const isUnnamed = ({ name }: { name: string }) => /^log_[\d_-]+\.bin$/.test(name);
 
-/** Seconds. The car records whenever it is switched on: a shorter run rarely holds anything. */
+/** The car records whenever it is switched on: a shorter run rarely holds anything. */
 export const SHORT_SECONDS = 30;
 
 /**
@@ -289,7 +277,6 @@ export function runLabel(run: Recording & { name: string }) {
   return `${logTitle(run.name)}, ${formatStarted(run)}`;
 }
 
-/** What finds a run in a list. */
 export const RUN_SEARCH = "Name, date or driver";
 
 /** Runs to pick from in a UiSelect. */

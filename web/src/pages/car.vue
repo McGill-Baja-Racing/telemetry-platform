@@ -25,12 +25,10 @@ const route = useRoute("/car");
 const router = useRouter();
 const { data, error, refetch } = useCarRuns();
 const { isShown } = useCars();
-/** The run of the address too, whatever its car. */
 const runs = computed(() =>
   (data.value ?? []).filter((run) => isShown(run) || run.id === Number(route.query.run)),
 );
 
-/** `?run=12` in the address picks a run, else the latest. */
 const index = computed(() =>
   Math.max(
     runs.value.findIndex(({ id }) => id === Number(route.query.run)),

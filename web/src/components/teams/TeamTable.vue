@@ -6,15 +6,16 @@ import { RouterLink, useRouter } from "vue-router";
 import { useDecimal } from "../../composables/useDecimal.ts";
 import { formatValue, localDay, timeFormat } from "../../format.ts";
 import { logTitle } from "../live/logName.ts";
+import { momentLink } from "../run/queries.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiSection from "../ui/UiSection.vue";
 import UiTable from "../ui/UiTable.vue";
 import { copyFormats, tableCopy } from "./copyTable.ts";
-import { type Moment, momentLink, type TeamColumn, type TeamDay } from "./teamDay.ts";
+import type { Moment, TeamColumn, TeamDay } from "./teamDay.ts";
 
 /**
- * A table of a team's page: a row for a run, or for a moment of one, which it opens. A slot named
- * after a column's key draws its cells. It copies into a spreadsheet, each row with its date.
+ * A table of a team's page, a row per run or moment, which opens it. A slot named after a column
+ * draws its cells, and the table copies into a spreadsheet.
  */
 const { title, day, columns, rows } = defineProps<{
   title: string;
@@ -27,7 +28,6 @@ defineSlots<Record<string, (props: { row: Row }) => unknown>>();
 const router = useRouter();
 const runs = computed(() => new Map(day.runs.map((run) => [run.id, run])));
 
-/** Writes with `write` when the row's moment happened, or when its run started. */
 function at(write: (ms: number) => string) {
   return ({ run, from = 0 }: Row) => {
     const start = runs.value.get(run)?.startedAt;
@@ -37,7 +37,6 @@ function at(write: (ms: number) => string) {
 const timeOf = at(timeFormat.format);
 const nameOf = ({ run }: Row) => logTitle(runs.value.get(run)?.name ?? "");
 
-/** For a spreadsheet, in forms that it reads as a date and a time whatever its language. */
 const when = [
   { label: "Date", value: at(localDay) },
   { label: "Time", value: at((ms) => new Date(ms).toTimeString().slice(0, 8)) },
@@ -56,7 +55,6 @@ function shownText({ text, value, digits = 0 }: TeamColumn<Row>, row: Row) {
 }
 
 const decimal = useDecimal();
-/** Whether the last copy worked, for a moment after it. */
 const copied = refAutoReset<boolean | null>(null, 2000);
 function copy() {
   copied.value = copyFormats(tableCopy(shown.value, rows, decimal.value));

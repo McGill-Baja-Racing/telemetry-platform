@@ -54,7 +54,6 @@ export function shortDay(day: string) {
   return (thisYear ? shortFormat : dayFormat).format(date);
 }
 
-/** A moment, or a range of them with `formatRange`, such as "Nov 8, 2026, 2:31 PM". */
 export const momentFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
@@ -65,7 +64,6 @@ export function formatDays([from, to]: [string, string]) {
   return dayFormat.formatRange(new Date(`${from}T00:00`), new Date(`${to}T00:00`));
 }
 
-/** A time of day, such as "2:31 PM". */
 export const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
 const weekday = { weekday: "long", month: "long", day: "numeric" } as const;
@@ -77,4 +75,16 @@ export function testDay(iso: string) {
   const date = new Date(iso);
   const thisYear = date.getFullYear() === new Date().getFullYear();
   return (thisYear ? weekdayFormat : pastFormat).format(date);
+}
+
+/** A count with its word, such as "1 run" or "3 replies". */
+export function countOf(count: number, word: string, plural = `${word}s`) {
+  return `${count} ${count === 1 ? word : plural}`;
+}
+
+const percentFormat = new Intl.NumberFormat(undefined, { style: "percent" });
+
+/** A share from 0 to 1 as a whole percentage, such as "42%". */
+export function formatPercent(share: number) {
+  return percentFormat.format(share);
 }

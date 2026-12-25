@@ -9,18 +9,11 @@ const {
   href,
   shortcut,
 } = defineProps<{
-  /**
-   * `primary` for the one main action of a page, `live` (red) for an action on the car right now,
-   * `quiet` for minor actions such as "All runs".
-   */
+  /** `live` (red) acts on the car right now, `quiet` is for minor actions such as "Open run". */
   variant?: "default" | "primary" | "quiet" | "live";
-  /** `lg` is for the main actions on a phone, such as Stop and Mark moment on Live. */
   size?: "sm" | "md" | "lg";
-  /** Makes the button a link to this route. */
   to?: RouteLocationRaw;
-  /** Makes the button download this file. */
   href?: string;
-  /** The key that triggers it, shown inside the button. */
   shortcut?: string;
 }>();
 

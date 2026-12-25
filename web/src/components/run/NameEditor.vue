@@ -10,8 +10,8 @@ import UiTextField from "../ui/UiTextField.vue";
 import { useSaveName } from "./sharedViews.ts";
 
 /**
- * Names one of the run's `signals` for everyone and chooses its chart, or names a board, given as
- * the car calls it. An empty field goes back to what the app shows by itself. Closed without one.
+ * Names a signal and picks its chart, or names a board, for everyone. An empty field goes back to
+ * the built-in one.
  */
 const { signals } = defineProps<{ signals: Signal[] }>();
 const edited = defineModel<Signal | string>();
@@ -22,7 +22,6 @@ const builtIn = computed(() =>
     ? builtInSignal(signal.value.name)
     : { label: builtInBoard(String(edited.value)) ?? "", chart: undefined, digits: 0 },
 );
-/** Those the signal can join: a chart has one unit. */
 const charts = computed(() => {
   const others = signals.filter(
     ({ name, unit }) => name !== signal.value?.name && unit === signal.value?.unit,
@@ -43,7 +42,6 @@ watch(edited, (opened) => {
   }
 });
 
-/** What someone chose, or null for what the app does by itself. */
 const choice = <T,>(value: T, own?: T) => (value === "" || value === own ? null : value);
 
 function submit() {

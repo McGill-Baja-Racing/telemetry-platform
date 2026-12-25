@@ -1,21 +1,15 @@
 <script setup lang="ts" generic="Row extends object">
 import { ArrowDown, ArrowUp, ChevronDown } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { withItem } from "../../lists.ts";
 import { cellOf, groupRows, ROWS_AT_ONCE } from "./table.ts";
 import type { Column, Sort } from "./types.ts";
 import UiMore from "./UiMore.vue";
 
 /**
- * Rows of runs, nodes, laps or events. A cell shows `row[column.key]` unless a slot named
- * `cell-<key>` renders it: `<template #cell-name="{ row }">…</template>`. An `optional` column is
- * left out on a phone, and a `fill` column shrinks before the table has to scroll sideways.
- *
- * Clicking a `sortable` column sorts the rows by `row[column.key]` into `v-model:sort`. `group`
- * names the group of each row: neighbours with the same name share a heading. With
- * `v-model:collapsed`, a heading opens and closes its group, and the model lists the closed ones;
- * their rows stay in the page, `inert` and at no height, so the columns keep their widths.
- * `active` marks the row shown elsewhere, such as in a preview, and makes rows emit `pick` when
- * clicked.
+ * A table: a slot `cell-<key>` renders a column's cells, else they show `row[column.key]`. `group`
+ * gives each row a heading that `v-model:collapsed` closes, its rows staying `inert` so columns
+ * keep their widths. `active` marks the row shown elsewhere and makes rows emit `pick`.
  */
 const { columns, rows, rowKey, group, active } = defineProps<{
   columns: Column[];
@@ -42,12 +36,10 @@ const groups = computed(() => {
   });
 });
 
-function toggle(name: string, open: boolean) {
-  const others = (collapsed.value ?? []).filter((other) => other !== name);
-  collapsed.value = open ? [...others, name] : others;
+function toggle(name: string, isOpen: boolean) {
+  collapsed.value = withItem(collapsed.value ?? [], name, isOpen);
 }
 
-/** Numbers, such as dates and durations, sort largest first; text sorts from A. */
 function sortBy(key: string) {
   const first = rows[0];
   const descending =
@@ -62,10 +54,6 @@ function ariaSort(key: string) {
   return sort.value.descending ? "descending" : "ascending";
 }
 
-/**
- * Picked rows have a background, so cells keep room inside it on both sides. Every cell pads its
- * left, since an optional first column can be hidden.
- */
 const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 last:pr-0"));
 </script>
 

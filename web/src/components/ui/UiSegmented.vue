@@ -13,7 +13,6 @@ function select(value: unknown) {
   if (typeof value === "string" && value) model.value = value as T;
 }
 
-/** The highlight slides to the selected option. Options differ in width, so it is measured. */
 const root = useTemplateRef<ComponentPublicInstance>("root");
 const thumb = ref<{ left: number; width: number }>();
 

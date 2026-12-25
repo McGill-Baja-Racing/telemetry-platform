@@ -10,7 +10,6 @@ const emit = defineEmits<{ pick: [note: Note] }>();
 
 <template>
   <UiSection title="Notes">
-    <!-- Beside the charts, the list scrolls on its own, or it would hide its end below the screen. -->
     <ul class="grid grid-cols-1 divide-y divide-line @4xl:max-h-80 @4xl:overflow-y-auto @4xl:pr-2">
       <li v-for="note in notes" :id="`note-${note.id}`" :key="note.id" class="py-3 first:pt-0">
         <NoteThread

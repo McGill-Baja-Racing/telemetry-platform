@@ -3,16 +3,13 @@ import { type Fixes, type Point, trackExtent } from "./run.ts";
 /** Map units across: a track is drawn in these, whatever the size of the map on screen. */
 export const WIDTH = 1000;
 const PAD = 40;
-/** Of a map as high as its parent. */
 const FILL_HEIGHT = 620;
-/** How far such a map reaches past a track that outgrew it, so that its scale seldom changes. */
 const ROOM = 1.5;
 /** Another recording starts over: its track is not drawn at the scale of the last one. */
 const TOO_WIDE = 3;
-/** About 100 m, for a car that has barely moved. */
 const SMALLEST_DEGREES = 0.0009;
 
-/** Where a map lies: `scale` map units to a degree of latitude, and `shrink` for longitude. */
+/** `scale` is in map units per degree of latitude, `shrink` applies to longitude. */
 export type Frame = { north: number; west: number; shrink: number; scale: number; height: number };
 
 export function toMap({ north, west, shrink, scale }: Frame, { lat, lon }: Point) {
