@@ -1,21 +1,21 @@
-import { type Point, planeAt } from "../recordings/track.ts";
-import { STOPPED_SPEED } from "../teams/seconds.ts";
+import { metresFrom, type Point, STOPPED_SPEED } from "../recordings/track.ts";
 import { type Fix, HOLE_SECONDS, SHORTEST_LAP_SECONDS } from "./laps.ts";
 
-/** In km/h. A stop goes on under it: the speed of a parked car wanders over 3 now and then. */
-const MOVING_SPEED = 5;
-/** The car moves again once it has kept that speed this long: a parked car's GPS has spikes. */
+/** A parked car's speed wanders over 3 km/h now and then. */
+const MOVING_KMH = 5;
+/** A parked car's GPS has spikes. */
 const RESTART_SECONDS = 2;
 /** Shorter ones are slow corners. In the team's real runs, a stop hardly ever lasts 3 to 10 s. */
 const STOP_SECONDS = 5;
 /** Further than 99 % of the parked fixes drift in half a minute. */
 const SAME_PLACE_METRES = 10;
 
-/** The longest real race takes 1,944 points of 2 m in its first hour, and 1,288 of 4 m after four. */
+/**
+ * The longest real race takes 1,944 points of 2 m in its first hour, and 1,288 of 4 m after four.
+ */
 const MOST_POINTS = 2000;
 const FINEST_METRES = 2;
 
-/** The last fix of the car, what it was doing then, and how old that is. */
 export type LivePlace = {
   lat: number;
   lon: number;
@@ -23,25 +23,19 @@ export type LivePlace = {
   speed: number;
   /** Seconds since that fix. */
   age: number;
-  /** What went silent when it is not where the car is now: the car itself, or only its GPS. */
+  /** What went silent when this is not where the car is now. */
   lost: "car" | "gps" | null;
   /** Null while it drives. `atLeast` when nobody saw it come to its stop. */
   stopped: { seconds: number; atLeast: boolean } | null;
 };
 
-/** Lines through the ground driven: `starts` says of each point whether a line starts there. */
+/** `starts` says of each point whether a line starts there. */
 export type Outline = { lat: number[]; lon: number[]; starts: boolean[] };
 
-/** What a page adds to the outline it has, of which it keeps the first `from` points. */
+/** `from` is how many points of its outline the page keeps. */
 export type TrackPart = Outline & { from: number };
 
-/** The fix it began at, and since when the car looks like it moves again. */
 type Stop = Fix & { atLeast: boolean; movingSince?: number };
-
-function metresFrom(origin: Point) {
-  const { east, north } = planeAt(origin);
-  return ({ lat, lon }: Point) => Math.hypot(east(lon), north(lat));
-}
 
 /**
  * The ground the car has driven on: a point is kept where none was, so that laps driven again and
@@ -51,16 +45,15 @@ function metresFrom(origin: Point) {
 export class Ground {
   readonly outline: Outline = { lat: [], lon: [], starts: [] };
   readonly #metres: number;
-  /** The point the car was last at, or null when it was lost since. */
+  /** Null when the car was lost since. */
   #left: Point | null = null;
-  /** Whether that is the last one, the end of a line that goes on. */
   #isOpen = false;
 
   constructor(metres = FINEST_METRES) {
     this.#metres = metres;
   }
 
-  /** This ground with one more point: another one when it had to be thinned. */
+  /** Another ground when this one had to be thinned. */
   with(point: Point): Ground {
     this.#add(point);
     const { lat, lon, starts } = this.outline;
@@ -73,7 +66,6 @@ export class Ground {
     return thinned;
   }
 
-  /** Nobody knows which way the car went to the next point. */
   cut() {
     this.#left = null;
   }
@@ -117,7 +109,6 @@ export class Whereabouts {
     return this.#ground;
   }
 
-  /** Adds what was read at `now`: no fix when the GPS has none, or none that is new. */
   take(now: number, fix: Fix | null) {
     this.#readAt = now;
     if (!fix || (this.#last && fix.time <= this.#last.time)) return;
@@ -129,7 +120,6 @@ export class Whereabouts {
     if (fix.speed >= STOPPED_SPEED) this.#ground = this.#ground.with(fix);
   }
 
-  /** The car's place at `now`, or nothing before its first fix. */
   at(now: number): LivePlace | undefined {
     if (!this.#last) return undefined;
     const { time, lat, lon, speed } = this.#last;
@@ -154,11 +144,10 @@ export class Whereabouts {
     const stop = this.#stop;
     if (!stop) return begun;
     if (unseen > HOLE_SECONDS) {
-      // Too short for a lap, and still there: it has not moved.
       const isSame = unseen < SHORTEST_LAP_SECONDS && metresFrom(stop)(fix) < SAME_PLACE_METRES;
       return isSlow && isSame ? stop : begun;
     }
-    if (fix.speed < MOVING_SPEED) return { ...stop, movingSince: undefined };
+    if (fix.speed < MOVING_KMH) return { ...stop, movingSince: undefined };
     const movingSince = stop.movingSince ?? fix.time;
     return fix.time - movingSince >= RESTART_SECONDS ? null : { ...stop, movingSince };
   }

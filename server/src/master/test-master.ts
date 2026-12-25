@@ -5,7 +5,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { record } from "./test-logs.ts";
 
 const LEASE_MS = 10_000;
-/** A node is offline this long after its last sample. */
 const OFFLINE_MS = 3_000;
 const CHUNK_BYTES = 16_384;
 const bootedAt = performance.now();
@@ -37,7 +36,7 @@ const signals: FakeSignal[] = [
   { id: 0x703, name: "engine_rpm_aim", node: "aim_evo4s", units: "rpm", hz: 20 },
 ];
 
-/** Where each signal's made-up values lie, as the integers the car sends. */
+/** [middle, swing] of each signal's made-up values, as the integers the car sends. */
 const shapes: Record<string, [middle: number, swing: number]> = {
   psi: [350, 340],
   mg: [0, 900],
@@ -51,10 +50,8 @@ const METRES_PER_DEGREE = 111_195;
 const CENTRE = { lat: 45.4, lon: -73.94 };
 const eastPerDegree = METRES_PER_DEGREE * Math.cos((CENTRE.lat * Math.PI) / 180);
 
-/** A point of the circuit the car laps, for a start line. */
 export const startLine = placeAt(0, 1);
 
-/** Where the car is, in degrees: a bent circle of about 400 m, no lap taking quite the same time. */
 function placeAt(ms: number, lapSeconds: number) {
   const laps = ms / 1000 / lapSeconds;
   const angle = 2 * Math.PI * (laps + 0.04 * Math.sin(laps * 2.3));
@@ -65,7 +62,6 @@ function placeAt(ms: number, lapSeconds: number) {
   };
 }
 
-/** In km/h, between two places the car was at 0.1 s apart. */
 function speedBetween([from, to]: ReturnType<typeof placeAt>[]) {
   const north = (to.lat - from.lat) * METRES_PER_DEGREE;
   return (Math.hypot(north, (to.lon - from.lon) * eastPerDegree) / 0.1) * 3.6;
@@ -79,21 +75,16 @@ function speedBetween([from, to]: ReturnType<typeof placeAt>[]) {
 export class FakeMaster {
   logger: "idle" | "running" | "stopping" = "idle";
   file = "none";
-  /** The `.bin` files and their `.utc` companions, by name. */
   logs = new Map<string, Buffer>();
   gpsWaitMs = 0;
   bytesPerSecond = Number.POSITIVE_INFINITY;
-  /** Nodes that stopped sending, such as `engine_node_5`, and when on the car's clock. */
+  missingBytes = 0;
+  /** Nodes that stopped sending, and when on the car's clock. */
   silent = new Map<string, number>();
-  /** Someone has the car's own live page open. */
   hasOtherViewer = false;
-  /** How long the car takes to go round its circuit, about 400 m. */
   lapSeconds = 40;
-  /** When it stands still, on the car's clock. */
   #parked: { fromMs: number; toMs: number }[] = [];
-  /** What was asked, such as "GET /api/status", in the order it was answered. */
   requests: string[] = [];
-  /** How many times live data was given to a viewer. */
   leases = 0;
 
   #server = createServer((request, response) => {
@@ -109,25 +100,21 @@ export class FakeMaster {
     return `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
   }
 
-  /** Out of Wi-Fi range. `listen` on the same port brings it back. */
   async disconnect() {
     this.#server.close();
     this.#server.closeAllConnections();
     await once(this.#server, "close");
   }
 
-  /** Cuts a node off, or a sensor that is not a node: `aim_evo4s`. */
   silence(node: string) {
     this.silent.set(node, masterClock());
   }
 
-  /** Stops on the circuit for a while, from now on or once it has done the stop before. */
   park(seconds: number) {
     const fromMs = Math.max(masterClock(), this.#parked.at(-1)?.toMs ?? 0);
     this.#parked.push({ fromMs, toMs: fromMs + seconds * 1000 });
   }
 
-  /** Where the car is at `ms` on its clock. */
   #placeAt(ms: number) {
     const stoppedMs = this.#parked
       .filter(({ fromMs }) => fromMs < ms)
@@ -195,7 +182,6 @@ export class FakeMaster {
     return [...this.silent].filter(([, ms]) => isOffline(ms)).map(([node]) => node);
   }
 
-  /** What a signal reads at `ms` on the car's clock. */
   #valueAt({ id, name, units }: FakeSignal, ms: number) {
     if (name === "gps_speed") {
       return Math.round(speedBetween([ms - 50, ms + 50].map((at) => this.#placeAt(at))) * 100);
@@ -206,7 +192,6 @@ export class FakeMaster {
     return Math.round(middle + swing * Math.sin(ms / 1500 + id));
   }
 
-  /** The times of the samples of `signal` recorded up to `endMs`, the same in the log and live. */
   #times({ node, hz }: FakeSignal, endMs: number) {
     const lastMs = Math.min(endMs, this.silent.get(node) ?? endMs);
     const count = Math.floor(((lastMs - this.#startedMs) * hz) / 1000) + 1;
@@ -270,7 +255,6 @@ export class FakeMaster {
     json(response, this.#status());
   }
 
-  /** The records of the recording that ends at `endMs`. */
   #recorded(endMs: number) {
     const startMs = this.#startedMs;
     if (startMs === 0) return Buffer.alloc(0);
@@ -312,8 +296,9 @@ export class FakeMaster {
     const bytes = this.logs.get(file);
     if (!bytes) return fail(response, 404, "Log file not found");
     response.writeHead(200, { "content-type": "application/octet-stream" });
-    for (let at = 0; at < bytes.length && !response.destroyed; at += CHUNK_BYTES) {
-      response.write(bytes.subarray(at, at + CHUNK_BYTES));
+    const sent = bytes.subarray(0, bytes.length - this.missingBytes);
+    for (let at = 0; at < sent.length && !response.destroyed; at += CHUNK_BYTES) {
+      response.write(sent.subarray(at, at + CHUNK_BYTES));
       await sleep((CHUNK_BYTES / this.bytesPerSecond) * 1000);
     }
     response.end();

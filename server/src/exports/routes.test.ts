@@ -1,40 +1,32 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { deleteRecordings } from "../recordings/test-recordings.ts";
+import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts";
 
 const ENGINE_RPM = 187;
+const ACCEL_Z = 181;
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 let runIds: number[];
 
 /** Two runs of 2 s, an hour apart, with engine RPM 10 times a second. */
 beforeAll(async () => {
-  runIds = [];
-  for (const [index, name] of ["first.bin", "second.bin"].entries()) {
-    const startMs = START_MS + index * 3_600_000;
-    const [{ id }] = await sql<{ id: number }[]>`
-      insert into recordings ${sql({
-        name,
-        sha256: randomUUID(),
-        started_at: new Date(startMs).toISOString(),
-        ended_at: new Date(startMs + 2000).toISOString(),
-        gps_time: true,
-        sample_count: 21,
-      })}
-      returning id
-    `;
-    const samples = Array.from({ length: 21 }, (_, i) => ({
-      time: new Date(startMs + i * 100).toISOString(),
-      recording_id: id,
-      can_id: ENGINE_RPM,
-      value: 3000 + i,
-    }));
-    await sql`insert into samples ${sql(samples)}`;
-    runIds.push(id);
-  }
+  const samples = Array.from({ length: 21 }, (_, i) => ({
+    ms: i * 100,
+    canId: ENGINE_RPM,
+    value: 3000 + i,
+  }));
+  const landing = { ms: 1050, canId: ACCEL_Z, value: 4100 };
+  runIds = [
+    await addRecording({ name: "first.bin", startMs: START_MS, durationMs: 2000, samples }),
+    await addRecording({
+      name: "second.bin",
+      startMs: START_MS + 3_600_000,
+      durationMs: 2000,
+      samples: [...samples, landing],
+    }),
+  ];
 });
 
 afterAll(async () => {
@@ -101,4 +93,15 @@ test("saves a format, exports runs with it, and deletes it", async () => {
 
   const removed = await formats[":id"].$delete({ param: { id: String(format.id) } });
   expect(removed.status).toBe(204);
+});
+
+test("exports every signal of a part of a run, in physical units", async () => {
+  const query = { runs: String(runIds[1]), format: "all", from: "1", to: "1.1" };
+  const response = await testClient(app).api.exports.csv.$get({ query });
+  expect((await response.text()).split("\r\n").slice(1)).toEqual([
+    "1.000,2026-11-09T16:00:01.000Z,engine_rpm,engine_node_5,3010,rpm",
+    "1.050,2026-11-09T16:00:01.050Z,mpu_accel_z,mpu_node_3,4.1,g",
+    "1.100,2026-11-09T16:00:01.100Z,engine_rpm,engine_node_5,3011,rpm",
+    "",
+  ]);
 });

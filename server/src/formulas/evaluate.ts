@@ -1,6 +1,6 @@
 import type { Node } from "./expression.ts";
 
-/** Samples in time order: milliseconds since 1970, and values in physical units. */
+/** `ms` since 1970, in time order; values in physical units. */
 export type Series = { ms: Float64Array; values: Float64Array };
 
 /**
@@ -23,10 +23,6 @@ const operators = {
   ">=": (a: number, b: number) => Number(a >= b),
 };
 
-/**
- * Gathers up to `size` samples, keeping those whose value is a number: a division by zero leaves a
- * gap, not a spike.
- */
 function gather(size: number) {
   const ms = new Float64Array(size);
   const values = new Float64Array(size);
@@ -50,7 +46,7 @@ function each(value: Value, f: (value: number) => number): Value {
 
 /**
  * `f` of two signals at every time either has a sample, each holding its last value up to
- * `HOLD_MS`, as the wide CSV export lines them up.
+ * `HOLD_MS`.
  */
 function align(a: Series, b: Series, f: (a: number, b: number) => number): Series {
   const out = gather(a.ms.length + b.ms.length);
@@ -72,7 +68,6 @@ function combine(a: Value, b: Value, f: (a: number, b: number) => number): Value
   return align(a, b, f);
 }
 
-/** Change per second between samples, at the later one. A gap longer than `HOLD_MS` has none. */
 function derivative(series: Series): Series {
   const out = gather(series.ms.length);
   for (let i = 1; i < series.ms.length; i++) {
@@ -84,7 +79,6 @@ function derivative(series: Series): Series {
   return out.series();
 }
 
-/** The mean of the samples within half of `windowMs` of each one, so peaks do not shift in time. */
 function smooth(series: Series, windowMs: number): Series {
   const values = new Float64Array(series.ms.length);
   let [first, next, sum] = [0, 0, 0];

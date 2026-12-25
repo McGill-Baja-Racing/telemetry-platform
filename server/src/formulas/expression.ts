@@ -25,13 +25,9 @@ const functions = {
 
 type FunctionName = keyof typeof functions;
 
-/** Why a formula cannot be read, in words for whoever typed it. */
 class FormulaError extends Error {}
 
-/**
- * How tightly each operator holds its left and right side: comparisons least, so that
- * `a + b > 3` compares the sum; `^` groups from the right.
- */
+/** Comparisons hold least, so that `a + b > 3` compares the sum; `^` groups from the right. */
 const binding: Record<Operator, [left: number, right: number]> = {
   "<": [1, 2],
   "<=": [1, 2],
@@ -43,10 +39,9 @@ const binding: Record<Operator, [left: number, right: number]> = {
   "/": [5, 6],
   "^": [8, 7],
 };
-/** The longest window `smooth` averages over: half of it is read on each side of a range. */
 const SMOOTH_MOST_SECONDS = 600;
 
-/** A minus sign in front holds less than `^`: `-x^2` is `-(x^2)`. */
+/** Holds less than `^`: `-x^2` is `-(x^2)`. */
 const NEGATE = 7;
 
 const TOKEN =
@@ -154,6 +149,12 @@ function children(node: Node) {
 export function signalsIn(node: Node): string[] {
   if (node.kind === "signal") return [node.name];
   return [...new Set(children(node).flatMap(signalsIn))];
+}
+
+/** How many operations a formula does for each sample it reads. */
+export function operationsIn(node: Node): number {
+  const own = node.kind === "number" || node.kind === "signal" ? 0 : 1;
+  return children(node).reduce((sum, child) => sum + operationsIn(child), own);
 }
 
 /** How far around a time a formula reads samples: `smooth` averages around it. */

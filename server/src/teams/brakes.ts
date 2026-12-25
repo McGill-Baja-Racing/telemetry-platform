@@ -1,34 +1,28 @@
-import {
-  DRIVING_SPEED,
-  largest,
-  type Moment,
-  quantile,
-  type Second,
-  STOPPED_SPEED,
-} from "./seconds.ts";
+import { quantile } from "../math.ts";
+import { DRIVING_SPEED, STOPPED_SPEED } from "../recordings/track.ts";
+import { largest, type Moment, type Second } from "./seconds.ts";
 
-/** In psi. The sensors read a few psi with the pedal released. */
+/** psi. The sensors read a few psi with the pedal released. */
 export const PRESSED = 100;
-/** Under this front pressure, a few psi of sensor offset change the share of the rear too much. */
-const LEAST_FOR_RATIO = 200;
+/**
+ * psi. Under this front pressure, a few psi of sensor offset change the share of the rear too much.
+ */
+const LEAST_FOR_RATIO_PSI = 200;
 /** The rear sensor reads no higher than about 1,550 psi, whatever the pressure is. */
-const REAR_SENSOR_TOP = 1500;
+const REAR_SENSOR_TOP_PSI = 1500;
 
 type Braking = Moment & {
-  /** The highest pressure of each circuit, in psi, or null without its sensor. */
+  /** psi, null without its sensor. */
   front: number | null;
   rear: number | null;
-  /** The highest rear pressure over the highest front one, or null when they do not tell. */
+  /** Null when the two highest pressures do not tell. */
   ratio: number | null;
-  /** In km/h, just before and by the end. */
+  /** km/h. */
   speedBefore: number;
   speedAfter: number;
 };
 
-/**
- * The brake pressures in a second when the pedal is pressed, or undefined. Drivers press hardest
- * once stopped, to hold the car, which says nothing about how it brakes.
- */
+/** Drivers press hardest once stopped, to hold the car, which says nothing about how it brakes. */
 function pressed({ speed, frontBrake, rearBrake }: Second) {
   if (speed && speed.max < STOPPED_SPEED) return undefined;
   const circuits = [frontBrake, rearBrake].filter((range) => range !== undefined);
@@ -40,12 +34,12 @@ const higher = (a: number | null, b: number | undefined) =>
 
 function ratioOf({ front, rear }: { front: number | null; rear: number | null }) {
   if (front === null || rear === null) return null;
-  return front >= LEAST_FOR_RATIO && rear < REAR_SENSOR_TOP ? rear / front : null;
+  return front >= LEAST_FOR_RATIO_PSI && rear < REAR_SENSOR_TOP_PSI ? rear / front : null;
 }
 
 /**
- * Each time the driver braked while the car was driving. A second can hold the end of a braking or
- * the start of one, which the order of its lowest and highest pressure tells.
+ * A second can hold the end of a braking or the start of one, which the order of its lowest and
+ * highest pressure tells.
  */
 function brakingsOf(seconds: Second[]) {
   const brakings: Braking[] = [];
@@ -80,16 +74,13 @@ function brakingsOf(seconds: Second[]) {
   return brakings.filter(({ speedBefore }) => speedBefore >= DRIVING_SPEED);
 }
 
-/** Fewer brakings than this at each end of a run do not tell a drift from chance. */
 const FEWEST_TO_COMPARE = 5;
 
-/** The usual share of the rear, at the start and at the end of a run when it has enough brakings. */
 function balanceOf(brakings: Braking[]) {
   const ratios = brakings.flatMap(({ ratio }) => ratio ?? []);
   const third = Math.floor(ratios.length / 3);
   const enough = third >= FEWEST_TO_COMPARE;
   return {
-    /** Whether enough brakings tell the ratio to set it against another day's. */
     comparable: ratios.length >= FEWEST_TO_COMPARE,
     ratio: quantile(ratios, 0.5),
     ratioAtStart: enough ? quantile(ratios.slice(0, third), 0.5) : null,

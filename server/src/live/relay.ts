@@ -9,14 +9,12 @@ import { type Car, physical } from "./car.ts";
 import { fixIn, LapTimer, type LiveLaps } from "./laps.ts";
 import { type Ground, type LivePlace, type TrackPart, Whereabouts } from "./place.ts";
 
-/** Between two empty rows while the car sends nothing: they keep the time going on the charts. */
 const EMPTY_MS = 500;
 /** Always left between two reads, for the master to answer someone else. */
 const PAUSE_MS = 10;
 const CLOCK_WAIT_MS = 2_000;
 /** As often as the GPS has a fix. */
 const FOLLOW_HZ = 5;
-/** Someone may add a formula or move a line while the car drives. */
 const KEPT_MS = 5_000;
 
 /**
@@ -36,7 +34,6 @@ export type LiveRow = {
 export const readLiveFormulas = async () =>
   (await readCalculated()).filter(({ node }) => isInstant(node));
 
-/** The last list `read` gave, at once. It is read again behind once it is old. */
 function kept<T>(read: () => Promise<T[]>) {
   let list: T[] = [];
   let readAt = Number.NEGATIVE_INFINITY;
@@ -64,7 +61,6 @@ type Viewer = {
 /** `points` is how many of `ground` were sent. */
 type Progress = { sentAt: number; sending: boolean; ground?: Ground; points: number };
 
-/** What the viewer lacks of `ground`, or nothing when it has it all. */
 function trackSince({ ground: sent, points }: Progress, ground: Ground): TrackPart | undefined {
   const { lat, lon, starts } = ground.outline;
   const from = sent === ground ? points : 0;
@@ -77,12 +73,10 @@ function trackSince({ ground: sent, points }: Progress, ground: Ground): TrackPa
  * the fastest viewer asks. A log being collected goes first.
  */
 export class Relay {
-  /** Set when the master refuses, since something else reads its live data. */
   #refusal: string | null = null;
   readonly car: Car;
   readonly #formulas = kept(readLiveFormulas);
   readonly #laps = new LapTimer(kept(readTracks));
-  /** The log that `#whereabouts` is about. */
   #log: string | null = null;
   #whereabouts = new Whereabouts();
   readonly #viewers = new Map<Viewer, Progress>();
@@ -93,18 +87,15 @@ export class Relay {
     this.car = car;
   }
 
-  /** Why nothing comes from a car that records. */
   get problem() {
     return isDownloading() ? "Live data is back once this log is off the car" : this.#refusal;
   }
 
-  /** Where the car being recorded is, or nothing before its first fix. */
   get place() {
     const carMs = this.car.clockAt(performance.now());
     return carMs === null ? undefined : this.#whereabouts.at(carMs / 1000);
   }
 
-  /** Sends rows to `viewer` until the function it returns is called. */
   watch(viewer: Viewer) {
     this.#viewers.set(viewer, { sentAt: Date.now(), sending: false, points: 0 });
     if (!this.#running) void this.#run();
@@ -113,12 +104,10 @@ export class Relay {
     };
   }
 
-  /** Reads live while the car records, watched or not: its laps count from the start. */
   follow() {
     return this.watch({ rate: FOLLOW_HZ, send: async () => {} });
   }
 
-  /** Reads live until the car has told its clock anew, or gives up after 2 s. */
   async readClock() {
     const since = performance.now();
     const leave = this.watch({ rate: 20, send: async () => {} });
@@ -141,7 +130,9 @@ export class Relay {
       try {
         if (this.car.read().state === "recording" && !isDownloading()) {
           token ??= await this.#start();
-          this.#take(await this.car.readLive(token), await this.car.signals());
+          const samples = await this.car.readLive(token);
+          this.#keepValues(samples, await this.car.signals());
+          this.#followPosition(samples);
           intervalMs = 1000 / Math.max(...[...this.#viewers.keys()].map(({ rate }) => rate));
           this.#refusal = null;
         }
@@ -160,7 +151,7 @@ export class Relay {
     return this.car.master.startLive();
   }
 
-  #take(samples: LiveSample[], signals: Awaited<ReturnType<Car["signals"]>>) {
+  #keepValues(samples: LiveSample[], signals: Awaited<ReturnType<Car["signals"]>>) {
     const at = Date.now();
     const keep = (name: string, value: number, sequence: number) => {
       if (this.#latest.get(name)?.sequence === sequence) return;
@@ -179,6 +170,9 @@ export class Relay {
       const { ms, values } = evaluate(node, read) as Series;
       if (ms.length > 0) keep(key, values[0], ms[0]);
     }
+  }
+
+  #followPosition(samples: LiveSample[]) {
     const carMs = this.car.clockAt(performance.now());
     const { file, seenStart } = this.car.log;
     if (carMs === null) return;

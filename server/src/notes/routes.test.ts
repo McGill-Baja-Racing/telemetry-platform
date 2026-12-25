@@ -1,27 +1,15 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { deleteRecordings } from "../recordings/test-recordings.ts";
+import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const runs: number[] = [];
 
-/** A run of one minute, with no samples: notes need none. */
 async function addRun(name: string) {
-  const [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name,
-      sha256: randomUUID(),
-      started_at: new Date(START_MS).toISOString(),
-      ended_at: new Date(START_MS + 60_000).toISOString(),
-      gps_time: true,
-      sample_count: 0,
-    })}
-    returning id
-  `;
+  const id = await addRecording({ name, startMs: START_MS, durationMs: 60_000 });
   runs.push(id);
   return id;
 }
@@ -81,7 +69,6 @@ test("edits a note, and deletes it with its replies", async () => {
   const reply = await parseResponse(
     api[":id"].replies.$post({ param, json: { ...who, text: "Agreed" } }),
   );
-  // A reply takes no reply of its own, and no moment.
   const nested = await api[":id"].replies.$post({
     param: { id: String(reply.id) },
     json: { ...who, text: "No" },

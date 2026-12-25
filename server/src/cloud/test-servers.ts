@@ -7,13 +7,12 @@ import type { AppType } from "../app.ts";
 import { prepare } from "../db/test-database.ts";
 import type { Cloud } from "./online.ts";
 
-/** The app with a database of its own, as if on another computer. */
 async function startServer(name: string) {
   const url = process.env.DATABASE_URL?.replace(/_test$/, `_${name}_test`) ?? "";
   await prepare(url);
   vi.resetModules();
   vi.stubEnv("DATABASE_URL", url);
-  vi.stubEnv("CLOUD_URL", "http://cloud.test");
+  vi.stubEnv("CLOUD_URL", "https://cloud.test");
   const { app } = await import("../app.ts");
   const { sql } = await import("../db/index.ts");
   const { exchangeSavedWork, waitingChanges } = await import("./exchange.ts");
@@ -26,10 +25,7 @@ async function startServer(name: string) {
 
 export type Server = Awaited<ReturnType<typeof startServer>>;
 
-/**
- * What becomes of a request that the laptop makes. `answer` does the online server's work, for that
- * request or the one given.
- */
+/** `answer` does the online server's work, for that request or the one given. */
 type Connection = (
   answer: (instead?: Request) => Promise<Response>,
   bindings: HttpBindings,

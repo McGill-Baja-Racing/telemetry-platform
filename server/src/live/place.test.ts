@@ -9,7 +9,6 @@ afterAll(() => sql.end());
 
 const METRES_PER_DEGREE = 111_195;
 
-/** A fix `metres` north of where the car started. */
 const fixAt = (time: number, metres: number, speed: number): Fix => ({
   time,
   lat: 45.4 + metres / METRES_PER_DEGREE,
@@ -19,7 +18,6 @@ const fixAt = (time: number, metres: number, speed: number): Fix => ({
 
 type Leg = { until: number; speed: number; unread?: "car" | "gps" };
 
-/** Where the car is after `legs`, each at its own speed in km/h, five fixes a second. */
 function placeAfter(...legs: Leg[]) {
   const car = new Whereabouts();
   let [now, metres] = [0, 0];
@@ -74,7 +72,6 @@ test("a stop goes on through a short silence, if the car is still there", () => 
     { until: 100, speed: 0 },
   ];
   const seen = placeAfter(...stopped, { until: 120, speed: 0, unread: "car" });
-  // The stop is known up to the last fix.
   expect(seen).toMatchObject({ lost: "car", stopped: { seconds: expect.closeTo(40, 0) } });
   const after = (hole: Leg) => placeAfter(...stopped, hole, { until: hole.until + 10, speed: 0 });
   expect(after({ until: 120, speed: 0, unread: "car" })).toMatchObject(stoppedFor(70));
@@ -103,7 +100,6 @@ test("nothing is said of a car without a fix", () => {
 });
 
 test("the ground driven stays small, whole and joined however long the race", () => {
-  /** A lap of `radius` metres, driven a little off the last one, as GPS sees it. */
   const drive = (radius: number, laps: number) => {
     let ground = new Ground();
     for (let time = 0; time < laps * 100; time += 0.2) {
@@ -119,7 +115,6 @@ test("the ground driven stays small, whole and joined however long the race", ()
   };
   const [one, many] = [drive(80, 1.02), drive(80, 50)];
   expect(one.lat.length).toBeGreaterThan(200);
-  // The first lap is one line, which ends where it began.
   expect(one.starts.filter((isStart) => isStart)).toHaveLength(1);
   expect([one.lat.at(-1), one.lon.at(-1)]).toEqual([one.lat[0], one.lon[0]]);
   expect(many.lat.length).toBeLessThan(6 * one.lat.length);

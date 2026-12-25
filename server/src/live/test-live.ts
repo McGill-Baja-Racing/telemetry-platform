@@ -4,7 +4,7 @@ import { serve } from "@hono/node-server";
 import { expect, type TestContext, vi } from "vitest";
 import { FakeMaster } from "../master/test-master.ts";
 import type { LiveRow } from "./relay.ts";
-import { carRoutes, relayOf } from "./routes.ts";
+import { liveRoutesOf, relayOf } from "./routes.ts";
 
 /** Longer than the 6 s of silence that make a car lost. */
 export const patience = { timeout: 12_000, interval: 50 };
@@ -18,7 +18,7 @@ export async function connectCar({ onTestFinished }: TestContext, setUp: Partial
   const masterUrl = await master.listen();
   const relay = relayOf(masterUrl);
   const leave = relay.follow();
-  const server = serve({ port: 0, fetch: carRoutes(relay).fetch });
+  const server = serve({ port: 0, fetch: liveRoutesOf(relay).fetch });
   if (!server.listening) await once(server, "listening");
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const pages = new AbortController();
@@ -41,7 +41,6 @@ export async function connectCar({ onTestFinished }: TestContext, setUp: Partial
     vi.waitFor(async () => expect(await read()).toMatchObject({ state }), patience);
   const countOf = (route: string) => master.requests.filter((asked) => asked === route).length;
 
-  /** Opens a page on the live stream: its rows add up in the array returned. */
   async function open(rate: number) {
     const rows: LiveRow[] = [];
     const { body } = await fetch(`${url}/stream?rate=${rate}`, { signal: pages.signal });

@@ -18,7 +18,7 @@ Run the tests of what you changed as you go, and the whole suite once at the end
 
 - The database `telemetry` holds the team's runs. Migrations only add to it, and are applied to it only once the user says so. Never delete, reset or seed it: try things in a database whose name ends in `_test`.
 - `MASTER_URL` in `server/.env` is the real car. On its Wi-Fi, `pnpm dev` can start, stop and rename its recordings: use `pnpm demo` to try those.
-- `laptop/Start.command` is for the club's laptop. On a computer where people develop, it replaces the database's container.
+- `BajaApp.command`, `BajaApp.cmd` and `laptop/` are for the race computer. On a computer where people develop, they replace the database's container.
 - Ports 6173 and 6174 are the `pnpm dev` that someone may have open: leave it running.
 - `server/.env` is private. A new setting goes in `server/src/env.ts` and `server/.env.example`.
 

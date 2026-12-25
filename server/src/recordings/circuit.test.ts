@@ -18,7 +18,6 @@ function drive(route: (driven: number) => Spot, metres: number) {
   return track;
 }
 
-/** A straight of 120 m centred on the paddock, and half a circle back to its start. */
 const LAP = 120 + 60 * Math.PI;
 function circuit(driven: number): Spot {
   const at = driven % LAP;
@@ -26,7 +25,6 @@ function circuit(driven: number): Spot {
   return [60 * Math.cos((at - 120) / 60), 60 * Math.sin((at - 120) / 60)];
 }
 
-/** Up and down a strip of 150 m, turning around in 6 m at each end. */
 function strip(driven: number): Spot {
   const at = driven % 320;
   if (at < 150) return [at, 0];
@@ -35,7 +33,6 @@ function strip(driven: number): Spot {
   return [0, 6 - ((at - 310) / 10) * 6];
 }
 
-/** A straight of 60 m, then half a circle back to its start, on one side and then on the other. */
 function leftThenRight(driven: number): Spot {
   const round = 60 + 30 * Math.PI;
   const at = driven % round;

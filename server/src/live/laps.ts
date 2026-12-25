@@ -1,13 +1,6 @@
 import type { LiveSample } from "../master/client.ts";
-import {
-  addFix,
-  CAN_ID_LATITUDE,
-  CAN_ID_LONGITUDE,
-  CAN_ID_SPEED,
-  emptyTrack,
-  gateAt,
-  type Point,
-} from "../recordings/track.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE, CAN_ID_SPEED } from "../master/log-format.ts";
+import { addFix, emptyTrack, gateAt, type Point } from "../recordings/track.ts";
 import { physical } from "./car.ts";
 
 /** The GPS can fall back to one fix a second: up to twice that, the car was followed all along. */
@@ -19,20 +12,18 @@ export const SHORTEST_LAP_SECONDS = 30;
 /** Finding the crossings takes 2 ms per track the team knows, after four hours. */
 const SEARCH_MS = 1000;
 
-/** Seconds, null when the car was out of range as it crossed the line. */
+/** Times in seconds, null when the car was out of range as it crossed the line. */
 export type LiveLaps = {
-  /** The laps seen: `atLeast` when some may have been driven out of range. */
+  /** `atLeast` when some laps may have been driven out of range. */
   count: number;
   atLeast: boolean;
   last: number | null;
   best: number | null;
-  /** Since the car crossed the start line. */
   current: number | null;
-  /** The two ends of the start line. */
   line: Point[];
 };
 
-/** Where the car was, `time` in seconds on its clock and `speed` in km/h. */
+/** `time` in seconds on the car's clock, `speed` in km/h. */
 export type Fix = Point & { time: number; speed: number };
 
 /** The last fix in what the car just sent, or null without a whole one. */
@@ -57,14 +48,11 @@ export function fixIn(samples: LiveSample[]): Fix | null {
  * and the same start line. What the car did out of range is left out rather than guessed.
  */
 export class LapTimer {
-  /** The start and sector lines of each track, oldest first. */
   readonly #tracks: () => { lines: Point[] }[];
   #log: string | null = null;
   #track = emptyTrack();
-  /** When nothing was read, in seconds on the car's clock, as `#track` counts them. */
   #holes: [from: number, to: number][] = [];
   #readAt: number | null = null;
-  /** The start line and when the car crossed it, or null without one. */
   #start: { line: Point[]; crossings: number[] } | null = null;
   #searchedMs = 0;
 
@@ -72,13 +60,13 @@ export class LapTimer {
     this.#tracks = tracks;
   }
 
-  /** Adds what was read at `carMs`. Another log starts over: `seen` is whether it just started. */
-  take(log: string | null, seen: boolean, carMs: number, fix: Fix | null) {
+  /** Adds what was read at `carMs`. Another log starts over: `seenStart` is whether it just did. */
+  take(log: string | null, seenStart: boolean, carMs: number, fix: Fix | null) {
     if (log !== this.#log) {
       this.#log = log;
       this.#track = emptyTrack();
       this.#holes = [];
-      this.#readAt = seen ? carMs / 1000 : 0;
+      this.#readAt = seenStart ? carMs / 1000 : 0;
       this.#start = null;
       this.#searchedMs = 0;
     }
@@ -94,12 +82,12 @@ export class LapTimer {
     const holes = this.#holesUntil(carMs);
     const isHidden = (from: number, to: number) =>
       holes.some(([start, end]) => start < to && from < end);
+    const wasSeen = (moment: number) => !isHidden(moment, moment);
 
-    // The last one is the lap in progress.
     const ends = [...found.crossings, carMs / 1000];
     const laps = ends.slice(1).map((to, i) => {
       const from = ends[i];
-      const timed = !isHidden(from, from) && !isHidden(to, to);
+      const timed = wasSeen(from) && wasSeen(to);
       return { seconds: to - from, timed, holed: isHidden(from, to) };
     });
     const done = laps.slice(0, -1);
@@ -107,7 +95,6 @@ export class LapTimer {
       .filter(({ timed, holed }) => timed && !(holed && done.length === 1))
       .reduce((least, { seconds }) => Math.min(least, seconds), Number.POSITIVE_INFINITY);
     const hasBest = Number.isFinite(best);
-    // Alone, a lap with a hole has none to be compared with.
     const mayBeSeveral = (lap: (typeof laps)[number]) =>
       lap.holed && !(hasBest && lap.seconds <= best * SEVERAL_LAPS);
     const timeOf = (lap: (typeof laps)[number] | undefined) =>
@@ -125,7 +112,6 @@ export class LapTimer {
     };
   }
 
-  /** The holes, with the one that goes on at `carMs`. */
   #holesUntil(carMs: number) {
     const [from, to] = [this.#readAt ?? 0, carMs / 1000];
     return to - from > HOLE_SECONDS

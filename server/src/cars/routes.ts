@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { cars } from "../db/schema.ts";
-import { idParam, validated } from "../recordings/routes.ts";
+import { idParam, validated } from "../requests.ts";
 
 const carBody = validated(
   "json",
@@ -17,7 +17,7 @@ const carBody = validated(
 const noCar = { error: "No such car" };
 
 export const carRoutes = new Hono()
-  /** Oldest first, and the same on both servers when two start on the same day. */
+  // Oldest first, and the same on both servers when two start on the same day.
   .get("/", async (c) =>
     c.json(await db.select().from(cars).orderBy(cars.since, cars.number, cars.name)),
   )
@@ -33,7 +33,6 @@ export const carRoutes = new Hono()
       .returning();
     return saved ? c.json(saved) : c.json(noCar, 404);
   })
-  /** Its runs go to the car before it. */
   .delete("/:id", idParam, async (c) => {
     const [deleted] = await db
       .delete(cars)

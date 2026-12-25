@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
-import { carRoutes } from "./routes.ts";
+import { app } from "../app.ts";
+import { liveRoutesOf } from "./routes.ts";
 import { connectCar, filled, patience } from "./test-live.ts";
 
 const LONG = 30_000;
@@ -12,7 +13,6 @@ test.concurrent(
       logger: "running",
     });
     await until("recording");
-    // The server follows the car on its own first.
     await vi.waitFor(() => expect(master.hasViewer).toBe(true), patience);
     const [fast, slow] = await Promise.all([open(20), open(5)]);
     await vi.waitFor(() => expect(filled(slow).length).toBeGreaterThan(5), patience);
@@ -135,8 +135,15 @@ test.concurrent(
   LONG,
 );
 
+test("another site open in the browser cannot stop the car", async () => {
+  const stop = (origin: string) =>
+    app.request("http://car.test/api/live/stop", { method: "POST", headers: { origin } });
+  expect((await stop("http://elsewhere.test")).status).toBe(403);
+  expect((await stop("http://car.test")).status).toBe(404);
+});
+
 test("a server without a car has no live", async () => {
-  const online = carRoutes(null);
+  const online = liveRoutesOf(null);
   expect(await (await online.request("/")).json()).toBeNull();
   expect((await online.request("/stop", { method: "POST" })).status).toBe(404);
 });

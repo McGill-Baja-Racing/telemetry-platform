@@ -31,7 +31,6 @@ const signals = new Map(
   ]),
 );
 
-/** A log of `count` samples, each signal a slow wave with some noise. */
 function* logBytes() {
   for (let first = 0; first < count; first += RECORDS_PER_WRITE) {
     const records = Math.min(RECORDS_PER_WRITE, count - first);

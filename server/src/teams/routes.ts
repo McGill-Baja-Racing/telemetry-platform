@@ -3,7 +3,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { recordings } from "../db/schema.ts";
-import { idParam, notFound, runIds, validated } from "../recordings/routes.ts";
+import { notFound } from "../recordings/lookup.ts";
+import { idParam, runIds, validated } from "../requests.ts";
 import { brakesOf } from "./brakes.ts";
 import { gearingOf } from "./powertrain.ts";
 import { readTeamRuns, speedsOf } from "./runs.ts";
@@ -11,7 +12,6 @@ import { readSeconds } from "./seconds.ts";
 import { readStarts } from "./starts.ts";
 import { ACCELERATIONS, SHOCKS, suspensionOf } from "./suspension.ts";
 
-/** The runs of a test day, or of any other set. */
 const runsQuery = validated("query", z.object({ runs: runIds(100) }));
 
 const driverJson = validated("json", z.object({ driver: z.string().trim().max(40) }));
@@ -50,7 +50,6 @@ export const teamRoutes = new Hono()
     const driverOf = new Map(drivers.map(({ run, driver }) => [run, driver]));
     return c.json({
       runs: speedsOf(seconds).map((run) => ({ ...run, driver: driverOf.get(run.run) ?? null })),
-      /** Every name typed so far, so that a driver is spelled the same way each time. */
       names: names.flatMap(({ driver }) => driver ?? []).sort(),
     });
   })

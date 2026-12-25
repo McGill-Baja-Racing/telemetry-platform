@@ -4,8 +4,10 @@ import { isEventOrDiagnostics } from "../health/decode.ts";
 export const RECORD_BYTES = 16;
 export const UTC_BYTES = 8;
 
-/** The master records GPS speed in km/h × 100; decoded samples carry km/h. */
-const CAN_ID_GPS_SPEED = 0x700;
+/** Logged together: a GPS fix is one of each, at the same time. The master logs km/h × 100. */
+export const CAN_ID_SPEED = 0x700;
+export const CAN_ID_LATITUDE = 0x701;
+export const CAN_ID_LONGITUDE = 0x702;
 
 export type Sample = {
   /** Position in the file, which the `.utc` companion follows. */
@@ -16,7 +18,7 @@ export type Sample = {
   timestampMs: number;
 };
 
-/** The first entry of a `.utc` companion with GPS time: the ones before the fix are 0. */
+/** The entries of a `.utc` before the GPS fix are 0. */
 export type FirstUtc = { index: number; utcMs: number };
 
 type Summary = {
@@ -54,7 +56,7 @@ export async function* readSamples(input: AsyncIterable<Uint8Array>): AsyncGener
 }
 
 export function decodedValue(canId: number, value: number) {
-  return canId === CAN_ID_GPS_SPEED ? value / 100 : value;
+  return canId === CAN_ID_SPEED ? value / 100 : value;
 }
 
 /** Writes at `offset` the record that `readSamples` reads as this sample. */
@@ -65,13 +67,13 @@ export function writeRecord(
 ) {
   records.writeUInt32LE(canId, offset);
   records.writeUInt32LE(0, offset + 4);
-  records.writeInt32LE(canId === CAN_ID_GPS_SPEED ? Math.round(value * 100) : value, offset + 8);
+  records.writeInt32LE(canId === CAN_ID_SPEED ? Math.round(value * 100) : value, offset + 8);
   records.writeUInt32LE(timestampMs, offset + 12);
 }
 
 /** The unit of `decodedValue`: the one the car names, except for the GPS speed. */
 export function decodedUnits(canId: number, units: string): string {
-  return canId === CAN_ID_GPS_SPEED ? "km/h" : units;
+  return canId === CAN_ID_SPEED ? "km/h" : units;
 }
 
 /**

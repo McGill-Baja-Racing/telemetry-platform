@@ -21,8 +21,8 @@ export const NODES = [
 ];
 
 /**
- * Whether a frame is an event or diagnostics. The car keeps the events made while idle and writes
- * them in the next log with the time they happened, so they can be older than the run.
+ * The car keeps the events made while idle and writes them in the next log with the time they
+ * happened, so they can be older than the run.
  */
 export const isEventOrDiagnostics = (canId: number) =>
   canId >= EVENT_ID && canId < DIAGNOSTICS_ID + NODES.length;
@@ -78,7 +78,12 @@ export const SENSOR_IDS: Record<number, number[]> = {
   8: [0x0bf, 0x0c9],
 };
 
+/** Of an event: the bits that say what happened, and the ones above them, how many times. */
+export const EVENT_KIND_BITS = 0x1ffff;
+export const EVENT_COUNT_SHIFT = 23;
 export const EVENT_COUNT_MAX = 0x1ff;
+/** Of diagnostics, the bits about resets: the others count CAN errors. */
+export const RESET_BITS = 0xffff0000;
 
 export function decodeStatus(word: number) {
   return {
@@ -101,7 +106,7 @@ export function decodeEvent(word: number) {
     code: CODES[word & 0x1f],
     error: (word >>> 5) & 0xf,
     subject: (word >>> 9) & 0xff,
-    count: word >>> 23,
+    count: word >>> EVENT_COUNT_SHIFT,
   };
 }
 
