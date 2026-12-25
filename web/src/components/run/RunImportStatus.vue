@@ -15,9 +15,12 @@ const percent = new Intl.NumberFormat(undefined, { style: "percent" });
 
 <template>
   <div class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1" role="status">
-    <template v-if="state.step === 'uploading'">
+    <template v-if="state.step === 'uploading' || state.step === 'waiting'">
       <UiProgress :value="state.progress" label="Upload" class="w-32" />
-      <span class="text-muted">Uploading {{ state.name }}, {{ percent.format(state.progress) }}</span>
+      <span class="text-muted">
+        {{ state.step === "uploading" ? "Uploading" : "Waiting for the connection to send" }}
+        {{ state.name }}, {{ percent.format(state.progress) }}
+      </span>
       <UiButton size="sm" variant="quiet" @click="emit('cancel')">Cancel</UiButton>
     </template>
     <template v-else-if="state.step === 'importing'">

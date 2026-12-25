@@ -3,7 +3,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { notes, recordings } from "../db/schema.ts";
-import { idParam, MAX_ID, notFound, recordingTimes, validated } from "../recordings/routes.ts";
+import {
+  dated,
+  idParam,
+  MAX_ID,
+  notFound,
+  recordingTimes,
+  validated,
+} from "../recordings/routes.ts";
 
 const id = z.number().int().positive().max(MAX_ID);
 
@@ -51,12 +58,7 @@ export const noteRoutes = new Hono()
     const found = await db
       .select({
         ...getTableColumns(notes),
-        run: {
-          name: recordings.name,
-          startedAt: recordings.startedAt,
-          endedAt: recordings.endedAt,
-          gpsTime: recordings.gpsTime,
-        },
+        run: dated,
       })
       .from(notes)
       .innerJoin(recordings, eq(recordings.id, notes.recordingId))

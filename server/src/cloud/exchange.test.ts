@@ -1,56 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type HttpBindings, serve } from "@hono/node-server";
+import type { HttpBindings } from "@hono/node-server";
 import { parseResponse } from "hono/client";
-import { testClient } from "hono/testing";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import type { AppType } from "../app.ts";
-import { prepare } from "../db/test-database.ts";
+import type { Cloud } from "./online.ts";
+import { type Server, startServers } from "./test-servers.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const who = { team: "Suspension", author: "Sam" };
 
-/** The app with a database of its own, as if on another computer. */
-async function startServer(name: string) {
-  const url = process.env.DATABASE_URL?.replace(/_test$/, `_${name}_test`) ?? "";
-  await prepare(url);
-  vi.resetModules();
-  vi.stubEnv("DATABASE_URL", url);
-  const { app } = await import("../app.ts");
-  const { sql } = await import("../db/index.ts");
-  const { exchangeSavedWork, waitingChanges } = await import("./exchange.ts");
-  vi.unstubAllEnvs();
-  const api = testClient<AppType>(app).api;
-  const saved = async () =>
-    (await parseResponse(api["saved-work"].$get())).toSorted((a, b) => a.uid.localeCompare(b.uid));
-  return { app, sql, api, saved, exchangeSavedWork, waitingChanges };
-}
-
-type Server = Awaited<ReturnType<typeof startServer>>;
 let laptop: Server;
 let online: Server;
-let web: ReturnType<typeof serve>;
-let cloud: Parameters<Server["exchangeSavedWork"]>[0];
+let cloud: Cloud;
+let connection: Awaited<ReturnType<typeof startServers>>["connection"];
+let close: () => Promise<void>;
 const isSending = ({ incoming }: HttpBindings) =>
   incoming.method === "POST" && incoming.url === "/api/saved-work";
-/** What becomes of the laptop's next requests: `answer` does the online server's work. */
-let connection = (answer: () => Promise<Response>, _: HttpBindings) => answer();
 
 beforeAll(async () => {
-  laptop = await startServer("laptop");
-  online = await startServer("online");
+  ({ laptop, online, cloud, connection, close } = await startServers());
   // Never the id of the same formula on the laptop.
   await online.sql`alter table formulas alter column id restart with 1000000`;
-  web = serve({
-    port: 0,
-    fetch: (request, env) =>
-      connection(async () => online.app.fetch(request), env as HttpBindings) as Promise<Response>,
-  });
-  if (!web.listening) await once(web, "listening");
-  const { port } = web.address() as AddressInfo;
-  cloud = { url: `http://localhost:${port}`, password: "", isCarBusy: () => false };
 });
 
 const tables = [
@@ -68,10 +38,10 @@ beforeEach(async () => {
   }
 });
 
-afterAll(async () => {
-  web.close();
-  await Promise.all([laptop.sql.end(), online.sql.end()]);
-});
+afterAll(() => close());
+
+const savedOn = async ({ api }: Server) =>
+  (await parseResponse(api["saved-work"].$get())).toSorted((a, b) => a.uid.localeCompare(b.uid));
 
 const exchange = () => laptop.exchangeSavedWork(cloud);
 
@@ -143,7 +113,7 @@ const textsOf = async (server: Server) =>
   (await notesOf(server)).map(({ text, replies }) => [text, ...replies.map((each) => each.text)]);
 
 async function expectSame() {
-  expect(await laptop.saved()).toEqual(await online.saved());
+  expect(await savedOn(laptop)).toEqual(await savedOn(online));
   expect(laptop.waitingChanges()).toBe(0);
 }
 
@@ -177,26 +147,26 @@ test("everything saved on one server reaches the other, once", async () => {
   await exchange();
   expect((await textsOf(laptop))[0]).toContain("Seen, thanks");
 
-  const before = await online.saved();
+  const before = await savedOn(online);
   await exchange();
   const answers: number[] = [];
-  connection = async (answer) => {
+  connection.current = async (answer) => {
     const response = await answer();
     answers.push(response.status);
     return response;
   };
   await exchange();
-  connection = (answer) => answer();
+  connection.restore();
   // The sign-in, then nothing new to read: a phone's connection must not carry it all each time.
   expect(answers).toEqual([204, 304]);
   await expectSame();
-  expect(await online.saved()).toEqual(before);
+  expect(await savedOn(online)).toEqual(before);
 });
 
 test("a cut before or after the online server's work leaves no duplicate", async () => {
   const run = await addRunToBoth();
   await addNote(laptop, run.here, "Rear shock bottoms out");
-  connection = (answer, bindings) => {
+  connection.current = (answer, bindings) => {
     if (!isSending(bindings)) return answer();
     bindings.incoming.destroy();
     return new Promise(() => {});
@@ -205,7 +175,7 @@ test("a cut before or after the online server's work leaves no duplicate", async
   expect(await textsOf(online)).toEqual([]);
   expect(laptop.waitingChanges()).toBe(1);
 
-  connection = async (answer, bindings) => {
+  connection.current = async (answer, bindings) => {
     const response = await answer();
     if (isSending(bindings)) bindings.outgoing.destroy();
     return response;
@@ -213,7 +183,7 @@ test("a cut before or after the online server's work leaves no duplicate", async
   await expect(exchange()).rejects.toThrow();
   expect(await textsOf(online)).toEqual([["Rear shock bottoms out"]]);
 
-  connection = (answer) => answer();
+  connection.restore();
   await exchange();
   await expectSame();
   expect(await textsOf(online)).toEqual([["Rear shock bottoms out"]]);
@@ -228,10 +198,10 @@ test("a note changed on both servers is kept twice, a driver is the last one typ
   await setDriver(laptop, run.here, "Remy");
 
   // Cut once the laptop has decided: it must not keep the other note a second time.
-  connection = async (answer, bindings) =>
+  connection.current = async (answer, bindings) =>
     isSending(bindings) ? new Response("Cut", { status: 502 }) : answer();
   await expect(exchange()).rejects.toThrow("502");
-  connection = (answer) => answer();
+  connection.restore();
 
   await exchange();
   await expectSame();
@@ -247,12 +217,12 @@ test("a note changed on both servers is kept twice, a driver is the last one typ
 test("a note changed online while the laptop sends its own is not overwritten", async () => {
   const { here, there } = await sharedNote();
   await edit(laptop, here, "Changed at the track");
-  connection = async (answer, bindings) => {
+  connection.current = async (answer, bindings) => {
     if (isSending(bindings)) await edit(online, there, "Changed at home");
     return answer();
   };
   await exchange();
-  connection = (answer) => answer();
+  connection.restore();
   expect(await textsOf(online)).toEqual([["Changed at home"]]);
 
   await exchange();

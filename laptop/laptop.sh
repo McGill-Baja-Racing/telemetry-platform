@@ -125,10 +125,8 @@ cd "$(dirname "$0")"
 export COMPOSE_FILE=../compose.yaml:../laptop/compose.yaml COMPOSE_PATH_SEPARATOR=:
 start_docker
 [ -f ../server/.env ] || cp ../server/.env.example ../server/.env
-# Made here, as Docker would make them as root. On Linux the app is another user inside its
-# container, and has to write in the outbox.
-mkdir -p ../server/outbox ../deploy/backups
-chmod a+w ../server/outbox || true
+# Made here, as Docker would make it as root.
+mkdir -p ../deploy/backups
 
 case ${1-} in
   start)
