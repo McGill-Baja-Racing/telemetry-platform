@@ -37,8 +37,8 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # laptop/ through its .cmd files, as on a Windows race computer, with a docker that only writes down
-  # what it is asked. What differs there is Git Bash rewriting paths, and line endings.
+  # BajaApp.cmd as on a Windows race computer, with a docker that only writes down what it is asked.
+  # What differs there is Git Bash rewriting paths, and line endings.
   windows:
     runs-on: windows-latest
     steps:
@@ -61,10 +61,10 @@ jobs:
           fake=$(cygpath -m "$PWD/fake")
           printf '#!/bin/sh\nexec node "%s/docker.js" "$@"\n' "$fake" >fake/docker
           export PATH="$PWD/fake:$PATH" DOCKER_LOG="$fake/docker.log"
-          cd "Baja Racing/laptop"
-          cmd //c Start.cmd </dev/null
-          echo old >../deploy/backups/old.dump
-          echo 1 | cmd //c Restore.cmd
+          cd "Baja Racing"
+          mkdir -p deploy/backups
+          echo old >deploy/backups/old.dump
+          printf '3\n1\n\n' | cmd //c BajaApp.cmd
           cat "$DOCKER_LOG"
           grep -F 'compose run --rm -T backup sh /backup.sh [../compose.yaml:../laptop/compose.yaml]' "$DOCKER_LOG"
           grep -F 'compose up -d --no-build' "$DOCKER_LOG"
