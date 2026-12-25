@@ -186,16 +186,16 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.26)
+        version: 2.1.13(hono@5.0.4)
       '@hono/zod-validator':
         specifier: ^0.9.1
-        version: 0.9.1(hono@4.13.26)(zod@4.6.7)
+        version: 0.9.1(hono@5.0.4)(zod@4.6.7)
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(kysely@0.29.8)(postgres@4.3.0)
       hono:
-        specifier: ^4.13.26
-        version: 4.13.26
+        specifier: ^5.0.4
+        version: 5.0.4
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
@@ -234,8 +234,8 @@ importers:
         specifier: ^15.0.0
         version: 15.1.0(vue@3.5.48(typescript@6.0.3))
       hono:
-        specifier: ^4.13.26
-        version: 4.13.26
+        specifier: ^5.0.4
+        version: 5.0.4
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.48(typescript@6.0.3))
@@ -1619,9 +1619,9 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  hono@4.13.26:
-    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.4:
+    resolution: {integrity: sha512-W/f29eDpgufXaNC7fciTRv5kWzK8clsJ5a6iK2qqqFA/z+t+Px7XkzV57TTwwOPLZEi2eCzYBEePyJ/vHQQ4nQ==}
+    engines: {node: '>=22.12.0'}
 
   hookable@5.5.3:
     resolution: {integrity: sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ==}
@@ -2439,13 +2439,13 @@ snapshots:
 
   '@fontsource-variable/instrument-sans@5.3.1': {}
 
-  '@hono/node-server@2.1.13(hono@4.13.26)':
+  '@hono/node-server@2.1.13(hono@5.0.4)':
     dependencies:
-      hono: 4.13.26
+      hono: 5.0.4
 
-  '@hono/zod-validator@0.9.1(hono@4.13.26)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.1(hono@5.0.4)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.26
+      hono: 5.0.4
       zod: 4.6.7
 
   '@internationalized/date@3.12.4':
@@ -3109,7 +3109,7 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  hono@4.13.26: {}
+  hono@5.0.4: {}
 
   hookable@5.5.3: {}
 
