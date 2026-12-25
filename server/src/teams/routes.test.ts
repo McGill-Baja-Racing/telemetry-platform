@@ -1,43 +1,31 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { writeSeconds } from "../recordings/import.ts";
-import { deleteRecordings } from "../recordings/test-recordings.ts";
-import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../recordings/track.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../master/log-format.ts";
+import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts";
 import { CAN_IDS } from "./seconds.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.250Z");
 const client = testClient(app);
 let id: number;
 
-/** 10 s at 5 Hz: stopped for 2 s, then up to 32 km/h by 8 km/h a second, with the engine on. */
+/**
+ * 10 s at 5 Hz: stopped for 2 s, then up to 32 km/h by 8 km/h a second, with the engine on. At 8 s,
+ * a braking and a landing.
+ */
 beforeAll(async () => {
-  const samples = Array.from({ length: 51 }, (_, i) => i * 200).flatMap((ms) => {
-    const time = new Date(START_MS + ms).toISOString();
-    const speed = Math.min(32, Math.max(0, ms - 2000) / 125);
-    return [
-      { time, can_id: CAN_IDS.speed, value: speed },
-      { time, can_id: CAN_IDS.engine, value: 3000 },
-      { time, can_id: CAN_ID_LATITUDE, value: 455_000_000 },
-      { time, can_id: CAN_ID_LONGITUDE, value: -736_000_000 },
-    ];
-  });
-  [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name: "start.bin",
-      sha256: randomUUID(),
-      started_at: new Date(START_MS).toISOString(),
-      ended_at: new Date(START_MS + 10_000).toISOString(),
-      gps_time: true,
-      sample_count: samples.length,
-    })}
-    returning id
-  `;
-  await sql`insert into samples ${sql(samples.map((row) => ({ ...row, recording_id: id })))}`;
-  await sql.begin((tx) => writeSeconds(tx, id));
+  const samples = Array.from({ length: 51 }, (_, i) => i * 200).flatMap((ms) => [
+    { ms, canId: CAN_IDS.speed, value: Math.min(32, Math.max(0, ms - 2000) / 125) },
+    { ms, canId: CAN_IDS.engine, value: 3000 },
+    { ms, canId: CAN_ID_LATITUDE, value: 455_000_000 },
+    { ms, canId: CAN_ID_LONGITUDE, value: -736_000_000 },
+    { ms, canId: CAN_IDS.frontBrake, value: ms === 8000 ? 600 : 5 },
+    { ms, canId: CAN_IDS.rearBrake, value: ms === 8000 ? 300 : 5 },
+    { ms, canId: CAN_IDS.accelZ, value: ms === 8000 ? 4100 : 1000 },
+  ]);
+  id = await addRecording({ name: "start.bin", startMs: START_MS, durationMs: 10_000, samples });
 });
 
 afterAll(async () => {
@@ -51,9 +39,18 @@ test("a run that drove is listed with the teams it has something for", async () 
     name: "start.bin",
     startedAt: "2026-11-09T15:00:00.250Z",
     powertrain: true,
-    brakes: false,
-    suspension: false,
+    brakes: true,
+    suspension: true,
   });
+});
+
+test("brakings are in psi and hits in g", async () => {
+  const query = { runs: String(id) };
+  const { count, hardest } = await parseResponse(client.api.teams.brakes.$get({ query }));
+  expect(count).toBe(1);
+  expect(hardest).toMatchObject([{ run: id, front: 600, rear: 300, ratio: 0.5 }]);
+  const { hits } = await parseResponse(client.api.teams.suspension.$get({ query }));
+  expect(hits[0]).toMatchObject({ run: id, x: null, y: null, z: 4.1 });
 });
 
 test("a standing start is read from the GPS fixes, with the engine speed", async () => {

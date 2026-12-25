@@ -5,7 +5,7 @@
 import { constants } from "node:fs";
 import { mkdir, open, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { HTTPException } from "hono/http-exception";
 
 const FOLDER = join(tmpdir(), "baja-transit");
@@ -13,7 +13,6 @@ const HOUR_MS = 60 * 60 * 1000;
 
 let sweptAt = 0;
 
-/** Deletes what nobody asked for since yesterday, once an hour at most. */
 async function sweep() {
   if (Date.now() - sweptAt < HOUR_MS) return;
   sweptAt = Date.now();
@@ -28,7 +27,7 @@ async function sweep() {
 export async function transitFile(name: string) {
   await mkdir(FOLDER, { recursive: true });
   await sweep();
-  return join(FOLDER, name);
+  return join(FOLDER, basename(name));
 }
 
 /** How many bytes of the log called `key` have arrived. */

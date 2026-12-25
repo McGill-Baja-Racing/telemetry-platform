@@ -6,7 +6,6 @@ import { globSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
 const SHARED_BY = 2;
-/** An exported function or class, with the line above it. */
 const exported =
   /(?<=^(.*)\n)export (?:async )?(?:function\*? (\w+)|class (\w+)|const (\w+) = (?:async )?(?:function|<|\(|\w+ =>|create))/gm;
 
@@ -15,7 +14,6 @@ const files = paths
   .filter((path) => !path.endsWith(".test.ts"))
   .map((path) => ({ path, text: readFileSync(path, "utf8") }));
 
-/** Every name that each file imports. */
 const imports = files.map(({ text }) => {
   const clauses = text.match(/^import [^;]+? from /gm) ?? [];
   return new Set(clauses.flatMap((clause) => clause.match(/\w+/g) ?? []));

@@ -1,15 +1,13 @@
 import { sql } from "../db/index.ts";
-import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../recordings/track.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../master/log-format.ts";
+import { STOPPED_SPEED } from "../recordings/track.ts";
 import { divisorOf } from "../recordings/units.ts";
-import { CAN_IDS, largest, type Moment, STOPPED_SPEED } from "./seconds.ts";
+import { CAN_IDS, largest, type Moment } from "./seconds.ts";
 
-/** In km/h. */
-const HALFWAY = 20;
+const HALFWAY_KMH = 20;
 const FULL = 30;
-/** Seconds without a fix after which nothing says what the car did. */
-const DROPOUT = 2;
-/** Seconds. Slower than this, the driver was not trying. */
-const SLOWEST = 10;
+const DROPOUT_SECONDS = 2;
+const SLOWEST_SECONDS = 10;
 
 /** Two GPS fixes in a row, `at` and `atBefore` in seconds from the start of the run. */
 export type Step = {
@@ -20,10 +18,9 @@ export type Step = {
   speedBefore: number;
 };
 
-/** A standing start, up to 30 km/h, with the seconds to reach 20 and 30 km/h. */
 export type Start = Moment & { to20: number; to30: number };
 
-/** When the car went up through `speed` between two fixes, taking its speed-up as steady. */
+/** Takes the speed-up between the two fixes as steady. */
 function crossing({ at, speed, atBefore, speedBefore }: Step, limit: number) {
   if (speedBefore >= limit || speed < limit) return undefined;
   return atBefore + ((limit - speedBefore) / (speed - speedBefore)) * (at - atBefore);
@@ -35,16 +32,18 @@ export function startsOf(steps: Step[]) {
   let start: { run: number; from: number; halfway?: number } | undefined;
   for (const step of steps) {
     const { run, at, atBefore, speed } = step;
-    if (start?.run !== run || speed < STOPPED_SPEED || at - atBefore > DROPOUT) start = undefined;
-    if (at - atBefore > DROPOUT) continue;
+    if (start?.run !== run || speed < STOPPED_SPEED || at - atBefore > DROPOUT_SECONDS)
+      start = undefined;
+    if (at - atBefore > DROPOUT_SECONDS) continue;
     const left = crossing(step, STOPPED_SPEED);
     if (left !== undefined) start = { run, from: left };
     if (!start) continue;
-    start.halfway ??= crossing(step, HALFWAY);
+    start.halfway ??= crossing(step, HALFWAY_KMH);
     const to = crossing(step, FULL);
     if (to === undefined || start.halfway === undefined) continue;
     const { from, halfway } = start;
-    if (to - from <= SLOWEST) starts.push({ run, from, to, to20: halfway - from, to30: to - from });
+    if (to - from <= SLOWEST_SECONDS)
+      starts.push({ run, from, to, to20: halfway - from, to30: to - from });
     start = undefined;
   }
   return starts;
@@ -62,16 +61,12 @@ async function readSteps(runs: number[]) {
     )
     select recording_id as run, at, speed, at_before as "atBefore", before as "speedBefore"
     from fixes
-    where (before < ${STOPPED_SPEED}) <> (speed < ${STOPPED_SPEED}) or at - at_before > ${DROPOUT}
-      or (before < ${HALFWAY} and speed >= ${HALFWAY}) or (before < ${FULL} and speed >= ${FULL})
+    where (before < ${STOPPED_SPEED}) <> (speed < ${STOPPED_SPEED}) or at - at_before > ${DROPOUT_SECONDS}
+      or (before < ${HALFWAY_KMH} and speed >= ${HALFWAY_KMH}) or (before < ${FULL} and speed >= ${FULL})
     order by recording_id, at
   `;
 }
 
-/**
- * The usual engine speed during a start, from the AiM dash rather than the engine node, and where
- * the start was made, each null without a reading.
- */
 async function readDuring({ run, from, to }: Start) {
   const ids = [CAN_IDS.aim, CAN_IDS.engine, CAN_ID_LATITUDE, CAN_ID_LONGITUDE];
   // The master logs 0, 0 without a fix, and a stopped engine says nothing.

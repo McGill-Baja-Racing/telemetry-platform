@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
+import { quantile } from "../math.ts";
 import { brakesOf } from "./brakes.ts";
 import { gearingOf } from "./powertrain.ts";
 import { speedsOf } from "./runs.ts";
-import { quantile, type Range, type Second, type SignalKey } from "./seconds.ts";
+import type { Range, Second, SignalKey } from "./seconds.ts";
 import { startsOf } from "./starts.ts";
 import { suspensionOf } from "./suspension.ts";
 
@@ -119,7 +120,6 @@ test("a hit is the highest reading of each axis, whatever its sign", () => {
   expect(hits.map(({ from }) => from)).toEqual([3, 0]);
 });
 
-/** GPS fixes a second apart, from 0, as the steps between them. */
 function stepsOf(speeds: number[]) {
   return speeds
     .slice(1)

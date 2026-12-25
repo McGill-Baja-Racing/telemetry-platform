@@ -6,20 +6,15 @@ import { divisorOf, unitsOf } from "../recordings/units.ts";
 const READ_INTERVAL_MS = 2_000;
 /** Longer than one answer lost, or late behind another request: the master takes one at a time. */
 const SILENT_MS = 6_000;
-/** A car that was recording is probably driving out of range, and expected back: a lap is minutes. */
+/**
+ * A car that was recording is probably driving out of range, and expected back: a lap is minutes.
+ */
 const LOST_MS = 600_000;
 /** The nodes take a moment to send once a recording starts. */
 const SETTLING_MS = 5_000;
 
 type CarState =
-  | "recording"
-  | "starting"
-  | "stopping"
-  | "idle"
-  | "reconnecting"
-  | "offline"
-  /** Its logs are coming, but it has not said yet whether it records. */
-  | "connected";
+  "recording" | "starting" | "stopping" | "idle" | "reconnecting" | "offline" | "connected";
 
 /** What the car says of itself, read only while someone asks, and the commands sent to it. */
 export class Car {
@@ -31,9 +26,8 @@ export class Car {
   #reading = false;
   #readAt = Number.NEGATIVE_INFINITY;
   #heardAt = Number.NEGATIVE_INFINITY;
-  /** When a recording was seen to start; null for one that was already running. */
+  /** Null for a recording that was already running. */
   #recordingSince: number | null = null;
-  /** The car's clock, as a sample of the log `file` gave it when this computer's read `at`. */
   #clock: { file: string | null; carMs: number; at: number } | null = null;
 
   constructor(master: Master) {
@@ -65,24 +59,20 @@ export class Car {
     };
   }
 
-  /** How long ago the car told its clock while recording this log, in ms. */
   get clockAgeMs() {
     const clock = this.#clock;
     if (!clock || clock.file !== this.#status?.file) return Number.POSITIVE_INFINITY;
     return performance.now() - clock.at;
   }
 
-  /** Whether it records and has yet to tell its clock: nothing can be marked before. */
   get needsClock() {
     return this.#isLogging && this.clockAgeMs === Number.POSITIVE_INFINITY;
   }
 
-  /** The log being recorded, or the last one, and whether it was seen to start. */
   get log() {
     return { file: this.#status?.file ?? null, seenStart: this.#recordingSince !== null };
   }
 
-  /** `Master.readLive`, noting the car's clock on the way. */
   async readLive(token: string) {
     const samples = await this.master.readLive(token);
     // The nodes follow the master's clock, so the latest sample that is not old is now.
@@ -95,9 +85,7 @@ export class Car {
   }
 
   /**
-   * What the car's clock said at `time`, from `performance.now`, or null if it has yet to tell it in
-   * this recording. It goes on from its last reading, so this holds with the car out of range or
-   * sending a log.
+   * The car's clock at `time`, from `performance.now`, or null before it told it in this recording.
    */
   clockAt(time: number) {
     const clock = this.#clock;
@@ -105,7 +93,6 @@ export class Car {
     return Math.round(clock.carMs + time - clock.at);
   }
 
-  /** The log being recorded and the car's clock at `time`. */
   moment(time: number) {
     const file = this.#status?.file;
     if (!file || !this.#isLogging) throw new MasterError(409, "The car is not recording");
@@ -114,7 +101,6 @@ export class Car {
     return { log: file, carMs };
   }
 
-  /** The signals the car sends, by CAN ID, in the units of `physical`. */
   signals() {
     this.#signals ??= this.master.signals().then(
       (signals) =>
@@ -142,6 +128,7 @@ export class Car {
   async rename(name: string, newName: string) {
     if (isDownloading()) throw new MasterError(409, "Logs are coming off the car: try again after");
     await renameLog(this.master, name, newName);
+    // Without an answer, only the car knows whether it followed: ask it now.
     this.#readAt = Number.NEGATIVE_INFINITY;
   }
 
@@ -154,9 +141,9 @@ export class Car {
     interruptDownload();
     try {
       this.#hear(await send());
+      // `state` tells its silence.
     } finally {
       this.#command = null;
-      // Without an answer, only the car knows whether it followed: ask it now.
       this.#readAt = Number.NEGATIVE_INFINITY;
     }
   }
@@ -169,17 +156,12 @@ export class Car {
       this.#hear(await this.master.status());
       this.#problems = [...(await this.master.problems()), ...(await this.#silences())];
     } catch {
-      // `state` tells its silence.
     } finally {
       this.#reading = false;
       this.#readAt = performance.now();
     }
   }
 
-  /**
-   * What the car's own report leaves out, in its words: a node that answers and sends no sample,
-   * such as one that missed the start, and the AiM dash, which is not a node.
-   */
   async #silences() {
     const status = this.#status;
     const settling = performance.now() - (this.#recordingSince ?? Number.NEGATIVE_INFINITY);

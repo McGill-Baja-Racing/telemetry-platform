@@ -46,7 +46,6 @@ test("lines signals up by holding each one's last value up to a second", () => {
     ms: [50, 100, 150, 200],
     values: [5, 10, 5, 7.5],
   });
-  // A division by zero leaves a gap.
   const zero = new Map([["a", series([0, 10, 20], [1, 0, 2])]]);
   expect(plain(evaluate(parseFormula("1 / a"), zero) as Series).ms).toEqual([0, 20]);
 });

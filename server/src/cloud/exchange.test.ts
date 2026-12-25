@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { HttpBindings } from "@hono/node-server";
 import { parseResponse } from "hono/client";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { addRecording } from "../recordings/test-recordings.ts";
 import type { Cloud } from "./online.ts";
 import { type Server, startServers } from "./test-servers.ts";
 
@@ -45,22 +46,9 @@ const savedOn = async ({ api }: Server) =>
 
 const exchange = () => laptop.exchangeSavedWork(cloud);
 
-async function addRun({ sql }: Server, sha256: string) {
-  const [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name: "log.bin",
-      sha256,
-      started_at: new Date(START_MS).toISOString(),
-      ended_at: new Date(START_MS + 60_000).toISOString(),
-      gps_time: true,
-      sample_count: 0,
-    })}
-    returning id
-  `;
-  return id;
-}
+const addRun = ({ sql }: Server, sha256: string) =>
+  addRecording({ sha256, startMs: START_MS, durationMs: 60_000 }, sql);
 
-/** The same run on both servers, under another id. */
 async function addRunToBoth() {
   const sha256 = randomUUID();
   await addRun(online, randomUUID());
@@ -100,7 +88,6 @@ const addFormat = ({ api }: Server, signal: string) =>
     }),
   );
 
-/** One note that both servers have settled on, and its id on each. */
 async function sharedNote() {
   const run = await addRunToBoth();
   const note = await addNote(laptop, run.here, "Rear shock bottoms out");
@@ -173,6 +160,7 @@ test("a cut before or after the online server's work leaves no duplicate", async
   };
   await expect(exchange()).rejects.toThrow();
   expect(await textsOf(online)).toEqual([]);
+  // The other one waits for its run.
   expect(laptop.waitingChanges()).toBe(1);
 
   connection.current = async (answer, bindings) => {
@@ -187,6 +175,29 @@ test("a cut before or after the online server's work leaves no duplicate", async
   await exchange();
   await expectSame();
   expect(await textsOf(online)).toEqual([["Rear shock bottoms out"]]);
+});
+
+test("a note whose first answer was lost is kept twice when both servers change it", async () => {
+  const run = await addRunToBoth();
+  const note = await addNote(laptop, run.here, "Rear shock bottoms out");
+  connection.current = async (answer, bindings) => {
+    const response = await answer();
+    if (isSending(bindings)) bindings.outgoing.destroy();
+    return response;
+  };
+  await expect(exchange()).rejects.toThrow();
+  connection.restore();
+  const [copy] = await notesOf(online);
+  await edit(online, copy.id, "Changed at home");
+  await sleep(5);
+  await edit(laptop, note.id, "Changed at the track");
+
+  await exchange();
+  await expectSame();
+  expect((await textsOf(online)).flat().sort()).toEqual([
+    "Changed at home",
+    "Changed at the track",
+  ]);
 });
 
 test("a note changed on both servers is kept twice, a driver is the last one typed", async () => {
@@ -262,6 +273,35 @@ test("a deletion goes through, unless the other server changed or answered the n
   ]);
 });
 
+test("a note that comes back after a deletion brings its earlier replies", async () => {
+  const { here, there } = await sharedNote();
+  await reply(laptop, here, "Two clicks more");
+  await exchange();
+  await remove(laptop, here);
+  await sleep(5);
+  await reply(online, there, "At home");
+
+  await exchange();
+  await expectSame();
+  expect(await textsOf(laptop)).toEqual([["Rear shock bottoms out", "Two clicks more", "At home"]]);
+});
+
+test("a reply written online while the laptop sends a deletion is kept", async () => {
+  const { here, there } = await sharedNote();
+  await remove(laptop, here);
+  connection.current = async (answer, bindings) => {
+    if (isSending(bindings)) await reply(online, there, "At home");
+    return answer();
+  };
+  await exchange();
+  connection.restore();
+  expect(await textsOf(online)).toEqual([["Rear shock bottoms out", "At home"]]);
+
+  await exchange();
+  await expectSame();
+  expect(await textsOf(laptop)).toEqual([["Rear shock bottoms out", "At home"]]);
+});
+
 test("a formula deleted here stays when a new format uses it online", async () => {
   const { id } = await addFormula(laptop, "Gear ratio");
   await exchange();
@@ -305,7 +345,6 @@ test("both servers use the same start line and skip the same laps", async () => 
   await expectSame();
   expect((await read(online)).skipped[run.there]).toEqual([35]);
 
-  // One found is shared too, and stays apart from those the team placed.
   const found = [{ lat: 45.7, lon: -73.6 }];
   await laptop.sql`
     insert into track_lines (lines, found) values (${JSON.stringify(found)}, true)
@@ -329,7 +368,6 @@ test("both servers archive the same runs, and the last decision wins", async () 
   await archive(laptop, true, run.here, alone);
   await exchange();
   expect(await archivedOn(online)).toEqual([run.there]);
-  // The other one waits for its run.
   expect(laptop.waitingChanges()).toBe(1);
   const aloneThere = await addRun(online, sha256);
   await exchange();
@@ -341,7 +379,6 @@ test("both servers archive the same runs, and the last decision wins", async () 
   await expectSame();
   expect(await archivedOn(laptop)).toEqual([alone]);
 
-  // Archived at the track, then again and brought back at home, before they meet.
   await archive(laptop, true, run.here);
   await archive(online, true, run.there);
   await sleep(5);
@@ -364,7 +401,6 @@ test("both servers know the same cars, names of signals and team views", async (
   const next = { number: "", name: "2027 car", since: "2027-05-01" };
   const car = await parseResponse(laptop.api.cars.$post({ json: next }));
   const hub = { key: "hub_temp_fl", chart: "Hub temperature", digits: 1 };
-  // Named on both before they meet: one name stays, not two.
   await laptop.api.views.names.$put({ json: { ...hub, label: "Hub" } });
   await sleep(5);
   await online.api.views.names.$put({ json: { ...hub, label: "Front left hub" } });

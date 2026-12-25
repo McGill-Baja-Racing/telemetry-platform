@@ -1,22 +1,18 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { db } from "../db/index.ts";
-import { samples } from "../db/schema.ts";
+import { sql } from "../db/index.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE, CAN_ID_SPEED } from "../master/log-format.ts";
 import { divisorOf } from "./units.ts";
 
-/** Logged together: a fix is one of each, at the same time. */
-export const CAN_ID_SPEED = 0x700;
-export const CAN_ID_LATITUDE = 0x701;
-export const CAN_ID_LONGITUDE = 0x702;
+/** km/h. Slower than this, the car is pushed, parked or on stands. */
+export const DRIVING_SPEED = 10;
+/** km/h, as the run page counts a stop: a parked car's GPS speed is not quite zero. */
+export const STOPPED_SPEED = 3;
 
 const METRES_PER_DEGREE = 111_195;
-/** A line picked further than this from every fix is not on the track. */
 const MAX_PICK_METRES = 30;
 const GATE_HALF_WIDTH_METRES = 15;
-/** Ignores the car rolling back and forth over the line. */
 const MIN_LAP_METRES = 50;
 
 export type Track = {
-  /** Seconds from the start of the recording, one per GPS fix. */
   time: number[];
   lat: number[];
   lon: number[];
@@ -32,34 +28,30 @@ type Lap = {
   start: number;
   end: number;
   distance: number;
-  /** When the car crossed each sector line, or null where it left the track around one. */
+  /** Null where the car left the track around a sector line. */
   splits: (number | null)[];
 };
 
-/** Every fix, about 2 MB for a 14 h run at 1 Hz: thin it out if runs get longer. */
+/** Every GPS fix of a run, five a second: 250,000 over 14 h. */
 export async function readTrack(recordingId: number, startMs: number): Promise<Track> {
-  const rows = await db
-    .select({ time: samples.time, canId: samples.canId, value: samples.value })
-    .from(samples)
-    .where(
-      and(
-        eq(samples.recordingId, recordingId),
-        inArray(samples.canId, [CAN_ID_SPEED, CAN_ID_LATITUDE, CAN_ID_LONGITUDE]),
-      ),
-    )
-    .orderBy(samples.time, samples.canId);
+  const rows: number[][] = await sql`
+    select round(date_part('epoch', time) * 1000), can_id, value from samples
+    where recording_id = ${recordingId}
+      and can_id in ${sql([CAN_ID_SPEED, CAN_ID_LATITUDE, CAN_ID_LONGITUDE])}
+    order by time, can_id
+  `.values();
 
   const track = emptyTrack();
   for (let i = 0; i + 2 < rows.length; i++) {
-    const [speed, latitude, longitude] = rows.slice(i, i + 3);
-    const ms = speed.time.getTime();
-    if (speed.canId !== CAN_ID_SPEED || longitude.canId !== CAN_ID_LONGITUDE) continue;
-    if (longitude.time.getTime() !== ms) continue;
+    const [ms, first, speed] = rows[i];
+    const [, , latitude] = rows[i + 1];
+    const [lastMs, last, longitude] = rows[i + 2];
+    if (first !== CAN_ID_SPEED || last !== CAN_ID_LONGITUDE || lastMs !== ms) continue;
     addFix(track, {
       time: (ms - startMs) / 1000,
-      lat: latitude.value / divisorOf(CAN_ID_LATITUDE),
-      lon: longitude.value / divisorOf(CAN_ID_LONGITUDE),
-      speed: speed.value,
+      lat: latitude / divisorOf(CAN_ID_LATITUDE),
+      lon: longitude / divisorOf(CAN_ID_LONGITUDE),
+      speed,
     });
   }
   return track;
@@ -71,19 +63,13 @@ export function addFix(track: Track, fix: Point & { time: number; speed: number 
   const { lat, lon } = fix;
   // Without a fix, the master logs 0, 0.
   if (lat === 0 && lon === 0) return;
-  const previous = track.lat.length - 1;
-  const step =
-    previous < 0
-      ? 0
-      : Math.hypot(
-          (lat - track.lat[previous]) * METRES_PER_DEGREE,
-          (lon - track.lon[previous]) * METRES_PER_DEGREE * Math.cos((lat * Math.PI) / 180),
-        );
+  const last = track.lat.length - 1;
+  const step = last < 0 ? 0 : metresFrom(fix)({ lat: track.lat[last], lon: track.lon[last] });
   track.time.push(fix.time);
   track.lat.push(lat);
   track.lon.push(lon);
   track.speed.push(fix.speed);
-  track.distance.push((track.distance[previous] ?? 0) + step);
+  track.distance.push((track.distance[last] ?? 0) + step);
 }
 
 /** The ground around `origin` as a plane: metres east and north of it. */
@@ -97,6 +83,12 @@ export function planeAt(origin: Point) {
       lon: origin.lon + x / perLon,
     }),
   };
+}
+
+/** How far points are from `origin`, in metres. */
+export function metresFrom(origin: Point) {
+  const { east, north } = planeAt(origin);
+  return ({ lat, lon }: Point) => Math.hypot(east(lon), north(lat));
 }
 
 type Crossing = { time: number; distance: number };
@@ -126,7 +118,6 @@ export function gateAt(track: Track, line: Point, usable: (fix: number) => boole
   const length = Math.hypot(x[after] - x[before], y[after] - y[before]);
   if (length === 0) return null;
 
-  // The direction of travel at the gate, and the gate's centre.
   const dx = (x[after] - x[before]) / length;
   const dy = (y[after] - y[before]) / length;
   const cx = x[fix];
@@ -174,7 +165,6 @@ export function findLaps(track: Track, [start, ...sectorLines]: Point[]) {
       const found = gateAt(track, point, (fix) => lapAt(track.time[fix]) >= 0);
       if (!found) return [];
       const lap = crossings[lapAt(track.time[found.fix])];
-      // `line` is its place in the request, to know which one is moved.
       return [{ ...found, line: i + 1, distance: track.distance[found.fix] - lap.distance }];
     })
     .sort((a, b) => a.distance - b.distance);

@@ -3,18 +3,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { notes, recordings } from "../db/schema.ts";
-import {
-  dated,
-  idParam,
-  MAX_ID,
-  notFound,
-  recordingTimes,
-  validated,
-} from "../recordings/routes.ts";
+import { dated, notFound, recordingTimes, type Times } from "../recordings/lookup.ts";
+import { id, idParam, urlId, validated } from "../requests.ts";
 
-const id = z.number().int().positive().max(MAX_ID);
-
-/** What someone writes, in a note as in a reply. */
 export const written = z.object({
   text: z
     .string()
@@ -32,7 +23,7 @@ const noteBody = written.extend({ runId: id, at });
 const editBody = written.extend({ at });
 
 const listQuery = z.object({
-  run: z.coerce.number().pipe(id).optional(),
+  run: urlId.optional(),
   team: z.string().optional(),
   q: z.string().trim().max(100).optional(),
 });
@@ -40,11 +31,10 @@ const listQuery = z.object({
 const noNote = { error: "No such note" };
 const afterRun = { error: "That is after the run ends" };
 
-function isAfter(at: number | null, times: { startMs: number; endMs: number }) {
+function isAfter(at: number | null, times: Times) {
   return at !== null && at > (times.endMs - times.startMs) / 1000;
 }
 
-/** The notes whose text or author, or a reply's, holds `words`. */
 function holding(words: string) {
   const pattern = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
   const found = or(ilike(notes.text, pattern), ilike(notes.author, pattern));
@@ -52,7 +42,6 @@ function holding(words: string) {
 }
 
 export const noteRoutes = new Hono()
-  /** Notes, newest first, each with its run and its replies, oldest first. */
   .get("/", validated("query", listQuery), async (c) => {
     const { run, team, q } = c.req.valid("query");
     const found = await db
@@ -108,7 +97,6 @@ export const noteRoutes = new Hono()
       .returning();
     return c.json(saved, 201);
   })
-  /** Changes a note or a reply. A reply has no moment of its own. */
   .put("/:id", idParam, validated("json", editBody), async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");

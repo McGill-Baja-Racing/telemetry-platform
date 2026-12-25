@@ -6,7 +6,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const STALE_DAYS = 3;
 const FEW_BYTES = 10e9;
 
-/** A folder that is not there fills no disk: the missing backup is told below. */
 async function freeBytes(folder: string) {
   const disk = await statfs(folder).catch(() => null);
   // Not `bsize`: on the folder Docker shares from a Mac it is 256 times the block the disk counts in.

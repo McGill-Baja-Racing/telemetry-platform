@@ -3,6 +3,7 @@ import { RECORD_BYTES } from "./log-format.ts";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 /** A start waits up to 3 s for the GPS time that names the log. */
+/** A start waits up to 3 s for the GPS time that names the log. */
 const COMMAND_TIMEOUT_MS = 10_000;
 
 const logsSchema = z.array(z.object({ name: z.string(), size_bytes: z.number() }));
@@ -23,7 +24,7 @@ const statusSchema = z
   })
   .transform((status) => ({
     logger: status.logger_state,
-    /** The log being recorded, or the last one since the car powered on. */
+    // The log being recorded, or the last one since the car powered on.
     file: status.current_file === "none" ? null : status.current_file,
     canDrops: status.can_drops,
     logDrops: status.log_drops,
@@ -56,8 +57,8 @@ export type SignalInfo = { name: string; node: string; units: string };
 export type MasterStatus = z.infer<typeof statusSchema>;
 
 /**
- * The latest value of a signal, as logged. `timestampMs` is on the car's clock, as in the log, and
- * `stale` says it is over 500 ms old. `sequence` counts its samples since live started.
+ * `timestampMs` is on the car's clock, as in the log, `stale` says it is over 500 ms old, and
+ * `sequence` counts its samples since live started.
  */
 export type LiveSample = {
   canId: number;
@@ -67,7 +68,7 @@ export type LiveSample = {
   stale: boolean;
 };
 
-/** The car answered with an error: `status` is its HTTP status, `message` what it said. */
+/** `status` is the HTTP status of the car's answer, `message` what it said. */
 export class MasterError extends Error {
   readonly status: number;
 
@@ -109,7 +110,6 @@ export class Master {
     return this.read(statusSchema, "/api/status");
   }
 
-  /** What is wrong right now, one line per node, such as "critical: engine_node_5: not responding". */
   async problems(): Promise<string[]> {
     const response = await this.request("/api/health");
     return (await response.text()).split("\n").filter((line) => line !== "");

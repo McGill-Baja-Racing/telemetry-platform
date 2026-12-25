@@ -8,30 +8,29 @@ import { calculatedFrom } from "../formulas/calculate.ts";
 import { Master, MasterError } from "../master/client.ts";
 import { addMark, writeMark } from "../notes/marks.ts";
 import { written } from "../notes/routes.ts";
-import { idParam, validated } from "../recordings/routes.ts";
+import { idParam, logName, validated } from "../requests.ts";
 import { Car } from "./car.ts";
 import { Relay, readLiveFormulas } from "./relay.ts";
 
 /** Something is always sent, or the server would not notice a phone that left without a word. */
 const PING_MS = 15_000;
 
-/** The names the master takes, given without their `.bin`. */
-const logName = z
+/** Typed without its `.bin`. */
+const typedName = z
   .string()
-  .regex(/^[A-Za-z0-9_-]{1,40}$/, "Use 1 to 40 letters, digits, _ or -")
-  .transform((name) => `${name}.bin`);
+  .transform((name) => `${name}.bin`)
+  .pipe(logName);
 
 const streamQuery = z.object({ rate: z.coerce.number().min(1).max(20) });
 
-/** A moment is saved at once: what the note says can be typed after, or never. */
 const markBody = written.extend({
   text: written.shape.text.default("Marked moment"),
   author: written.shape.author.default("Someone"),
 });
 
 /**
- * Saves the moment this is called at, before the clock may have to be read: what is said about it
- * comes after. `recordingSeconds` is for the car's screens, which last read it up to 2 s ago.
+ * Saves the moment this is called at, before the clock may have to be read. `recordingSeconds` is
+ * for the car's screens, which last read it up to 2 s ago.
  */
 async function markNow(car: Car, relay: Relay, words: z.infer<typeof markBody>) {
   const pressedAt = performance.now();
@@ -46,8 +45,8 @@ async function markNow(car: Car, relay: Relay, words: z.infer<typeof markBody>) 
 
 export const relayOf = (masterUrl: string) => new Relay(new Car(new Master(masterUrl)));
 
-/** What the car's screens and buttons use. The online server has no `relay`: no car, no live. */
-export function carRoutes(relay: Relay | null) {
+/** The online server has no `relay`: no car, no live. */
+export function liveRoutesOf(relay: Relay | null) {
   const car = relay?.car;
   const carState = () =>
     car ? { ...car.read(), liveProblem: relay.problem, place: relay.place ?? null } : null;
@@ -80,7 +79,7 @@ export function carRoutes(relay: Relay | null) {
     .post(
       "/start",
       withCar,
-      validated("json", z.object({ name: logName.optional() })),
+      validated("json", z.object({ name: typedName.optional() })),
       async (c) => {
         await c.var.car.start(c.req.valid("json").name);
         return c.json(carState());
@@ -90,7 +89,7 @@ export function carRoutes(relay: Relay | null) {
       await c.var.car.stop();
       return c.json(carState());
     })
-    .patch("/logs/:name", withCar, validated("json", z.object({ name: logName })), async (c) => {
+    .patch("/logs/:name", withCar, validated("json", z.object({ name: typedName })), async (c) => {
       await c.var.car.rename(c.req.param("name"), c.req.valid("json").name);
       return c.json(carState());
     })
@@ -104,15 +103,16 @@ export function carRoutes(relay: Relay | null) {
     .onError(refused);
 }
 
-/** Why the car did not do what it was asked, in its own words when it answered. */
 function refused(error: Error, c: Context) {
-  if (error instanceof MasterError) return c.json({ error: error.message }, 409);
+  if (error instanceof MasterError) {
+    return c.json({ error: error.message }, error.status === 504 ? 504 : 409);
+  }
   const isSilent = error.name === "TimeoutError" || error.message === "fetch failed";
   if (!isSilent) throw error;
   return c.json({ error: "The car did not answer" }, 504);
 }
 
 const carRelay = env.MASTER_URL ? relayOf(env.MASTER_URL) : null;
-export const liveRoutes = carRoutes(carRelay);
+export const liveRoutes = liveRoutesOf(carRelay);
 /** Reads the car as soon as it records, with no page open: most recordings start by themselves. */
 export const followCar = () => carRelay?.follow();

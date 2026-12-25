@@ -10,7 +10,6 @@ import { record, utc } from "../master/test-logs.ts";
 import { importRecording } from "./import.ts";
 import { deleteRecordings } from "./test-recordings.ts";
 
-/** How many samples too many the next logs seem to have. */
 let miscount = 0;
 vi.mock("../master/log-format.ts", async (load) => {
   const actual = await load<typeof import("../master/log-format.ts")>();
@@ -163,7 +162,6 @@ test("skips records without a master time, which old firmware logged", async () 
   expect(await db.$count(sampleSeconds, eq(sampleSeconds.recordingId, id))).toBe(2);
 });
 
-/** The samples stored for a run, by signal then time, with their time from `fixMs`. */
 async function storedSamples(id: number, fixMs: number) {
   const rows = await db
     .select({ canId: samples.canId, time: samples.time, value: samples.value })
@@ -173,7 +171,6 @@ async function storedSamples(id: number, fixMs: number) {
   return rows.map(({ canId, time, value }) => [canId, time.getTime() - fixMs, value]);
 }
 
-/** `count` samples, a third of them of a signal that comes with the time `ofThird` gives. */
 function longLog(count: number, ofThird: (i: number) => number) {
   const signalOf = (i: number) => [LISTED, UNNAMED, GPS_SPEED][i % 3];
   const written = Array.from({ length: count }, (_, i) => ({

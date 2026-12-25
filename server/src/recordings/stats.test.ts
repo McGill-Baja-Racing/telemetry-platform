@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { deleteRecordings } from "./test-recordings.ts";
+import { addRecording, deleteRecordings, type Logged } from "./test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
@@ -17,7 +16,7 @@ let recordingId: number;
  * acceleration Z at 1 g (logged in mg) except a 4.1 g landing at 30 s. No GPS speed.
  */
 beforeAll(async () => {
-  const samples: { ms: number; canId: number; value: number }[] = [];
+  const samples: Logged[] = [];
   for (let ms = 0; ms <= 60_000; ms += 100) {
     const rpm = ms === 20_000 ? 6000 : ms === 40_000 ? 1000 : 3000;
     samples.push(
@@ -26,27 +25,7 @@ beforeAll(async () => {
     );
   }
 
-  [{ id: recordingId }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name: "stats.bin",
-      sha256: randomUUID(),
-      started_at: new Date(START_MS).toISOString(),
-      ended_at: new Date(START_MS + 60_000).toISOString(),
-      gps_time: true,
-      sample_count: samples.length,
-    })}
-    returning id
-  `;
-  await sql`
-    insert into samples ${sql(
-      samples.map(({ ms, canId, value }) => ({
-        time: new Date(START_MS + ms).toISOString(),
-        recording_id: recordingId,
-        can_id: canId,
-        value,
-      })),
-    )}
-  `;
+  recordingId = await addRecording({ startMs: START_MS, durationMs: 60_000, samples });
 });
 
 afterAll(async () => {

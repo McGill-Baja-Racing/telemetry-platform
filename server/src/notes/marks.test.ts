@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { asc, eq, inArray } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
+import { app } from "../app.ts";
 import { sync } from "../collector/collector.ts";
 import { db, sql } from "../db/index.ts";
 import { marks, masterLogs, notes, recordings } from "../db/schema.ts";
@@ -12,6 +14,7 @@ import { addMark } from "./marks.ts";
 
 const GPS_LOG = "marks_gps.bin";
 const PLAIN_LOG = "marks_plain.bin";
+const HAND_LOG = "marks_hand.bin";
 const CAR_LOG = "marks_car_renamed.bin";
 const POWERED_ON = Date.parse("2026-11-09T15:00:00.000Z");
 const who = { team: "Suspension", author: "Sam", text: "Marked moment" };
@@ -24,12 +27,11 @@ const notesOf = (log: string) =>
     .where(eq(recordings.name, log))
     .orderBy(asc(notes.at));
 
-/** One reading a second from `firstMs` on the car's clock. */
 const readings = (firstMs: number, count: number) =>
   Array.from({ length: count }, (_, i) => record(0x0b1, firstMs + i * 1000, i));
 
 afterAll(async () => {
-  const logs = [GPS_LOG, PLAIN_LOG, CAR_LOG];
+  const logs = [GPS_LOG, PLAIN_LOG, HAND_LOG, CAR_LOG];
   const made = await db.select().from(recordings).where(inArray(recordings.name, logs));
   if (made.length > 0) await deleteRecordings(made.map(({ id }) => id));
   await db.delete(marks).where(inArray(marks.log, logs));
@@ -58,6 +60,17 @@ test("puts each moment at its place in the run, which can start after its log", 
   expect(left.noteId).toBeNull();
 });
 
+test("a log sent by hand gets its moments too, once", async () => {
+  const log = Buffer.concat(readings(5_000, 26));
+  await addMark({ ...who, log: HAND_LOG, carMs: 11_000 });
+  const key = createHash("sha256").update(log).digest("hex");
+  const upload = () =>
+    app.request(`/api/uploads?name=${HAND_LOG}&key=${key}`, { method: "POST", body: log });
+  expect((await upload()).status).toBe(200);
+  expect((await upload()).status).toBe(200);
+  expect((await notesOf(HAND_LOG)).map((note) => note.at)).toEqual([6]);
+});
+
 test("keeps a moment through a lost link and a restart, and adds it once", async (context) => {
   const { master, masterUrl, send, until } = await connectCar(context);
   await until("idle");
@@ -80,10 +93,8 @@ test("keeps a moment through a lost link and a restart, and adds it once", async
   await master.listen(Number(new URL(masterUrl).port));
   await send("POST", "/stop");
   await until("idle");
-  // Renamed on the card before it is collected.
   await send("PATCH", "/logs/marks_car.bin", { name: "marks_car_renamed" });
 
-  // The marks are in the database: the collector needs nothing the server had in memory.
   await sync(new Master(masterUrl));
   const words = { team: "Drivers", author: "Alex", text: "Lost a wheel" };
   expect((await send("PATCH", `/marks/${inRange.id}`, words)).status).toBe(200);

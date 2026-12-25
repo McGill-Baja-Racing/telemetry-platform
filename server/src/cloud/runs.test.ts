@@ -29,6 +29,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   connection.restore();
+  // The laptop's names come from the car: they replace the ones online, never the reverse.
   for (const { sql } of [laptop, online]) {
     for (const table of ["samples", "sample_seconds"]) await sql`truncate ${sql(table)}`;
     for (const table of ["recordings", "signals"]) await sql`delete from ${sql(table)}`;
@@ -46,7 +47,6 @@ const waiting = async () => {
   return { toSend, toFetch };
 };
 
-/** Imports a log as the car would give it, and gives the hash that names its run everywhere. */
 async function collect(server: Server, name: string, records: Buffer[], companion = utc()) {
   const path = join(folder, name);
   const bytes = Buffer.concat([companion, ...records]);
@@ -61,7 +61,6 @@ async function collect(server: Server, name: string, records: Buffer[], companio
 const longLog = () =>
   Array.from({ length: 200_000 }, (_, i) => record(RPM, i + 1, randomInt(2 ** 31)));
 
-/** All that a server has of its runs, but for ids. */
 async function contentOf({ sql }: Server) {
   const runs = await sql`
     select sha256, name, started_at, ended_at, gps_time, sample_count, imported_at
@@ -123,7 +122,6 @@ test("every run reaches the other server whole, once", async () => {
     started_at: "1970-01-01 00:00:00.8+00",
     gps_time: false,
   });
-  // The laptop's names come from the car: they replace the ones online, never the reverse.
   for (const { sql } of [laptop, online])
     expect(await sql`select name from signals where can_id = ${RPM}`).toEqual([
       { name: "rpm_on_track.bin" },
@@ -148,7 +146,6 @@ test("a laptop without any run gets those online, with the names of their signal
   expect(await laptop.sql`select name from signals`).toEqual([{ name: "rpm_on_older.bin" }]);
 });
 
-/** The first bytes of `body`, then the connection is lost. */
 function cutShort(body: ReadableStream<Uint8Array> | null, connection: { destroy: () => void }) {
   const start = async function* () {
     for await (const chunk of body ?? []) {
@@ -162,7 +159,6 @@ function cutShort(body: ReadableStream<Uint8Array> | null, connection: { destroy
   return ReadableStream.from(start());
 }
 
-/** Loses the connection during the first transfer, and tells where in the log each one started. */
 function cutFirstTransfer() {
   const starts: number[] = [];
   connection.current = async (answer, { incoming, outgoing }, request) => {

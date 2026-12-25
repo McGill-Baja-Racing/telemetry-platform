@@ -28,12 +28,11 @@ type CollectorStatus = {
 
 export const status: CollectorStatus = { master: "offline", current: null, lastError: null };
 
-/** Logs that failed after a complete download. Downloading them again would fail the same way. */
-const rejectedLogs = new Set<string>();
+/** How long a log that could not be imported waits: the car answers nothing else while it sends it. */
+const RETRY_MS = 10 * 60_000;
+const failedLogs = new Map<string, number>();
 const failure = new RepeatedError();
-/** The finished logs on the car's SD card, as of the last round. */
 let card: MasterLog[] = [];
-/** Ends the round in progress. */
 let round = new AbortController();
 
 /** The master answers nothing else while it sends a log. */
@@ -50,7 +49,7 @@ export async function cardLogs() {
   const stateOf = (log: MasterLog) => {
     if (log.sampleCount === 0) return "empty";
     if (known.has(logKey(log))) return "collected";
-    return rejectedLogs.has(logKey(log)) ? "failed" : "waiting";
+    return hasJustFailed(log) ? "failed" : "waiting";
   };
   return card.map(
     (log) => ({ ...log, state: stateOf(log), runId: known.get(logKey(log)) }) as const,
@@ -66,11 +65,10 @@ export async function renameLog(master: Master, name: string, newName: string) {
   if (!log) return;
   log.name = newName;
   const [collected] = await db
-    .select()
-    .from(masterLogs)
-    .where(and(eq(masterLogs.name, name), eq(masterLogs.sizeBytes, log.sizeBytes)));
+    .delete(masterLogs)
+    .where(and(eq(masterLogs.name, name), eq(masterLogs.sizeBytes, log.sizeBytes)))
+    .returning();
   if (!collected) return;
-  // Known under its new name, it is not downloaded again.
   await db
     .insert(masterLogs)
     .values({ ...collected, name: newName })
@@ -84,7 +82,6 @@ export async function renameLog(master: Master, name: string, newName: string) {
 export async function runCollector(masterUrl: string): Promise<never> {
   const master = new Master(masterUrl);
   console.info(`Collecting logs from the master at ${masterUrl}`);
-  // A restart in the middle of a download leaves its file behind.
   await rm(DOWNLOAD_DIR, { recursive: true, force: true });
   while (true) {
     await sync(master);
@@ -120,7 +117,6 @@ export async function sync(master: Master) {
   }
 }
 
-/** The run that each log became. */
 async function collectedLogs() {
   const logs = await db.select().from(masterLogs);
   return new Map(logs.map((log) => [logKey(log), log.recordingId]));
@@ -129,7 +125,7 @@ async function collectedLogs() {
 async function newLogs(logs: MasterLog[]): Promise<MasterLog[]> {
   const known = await collectedLogs();
   const isNew = (log: MasterLog) =>
-    log.sampleCount > 0 && !known.has(logKey(log)) && !rejectedLogs.has(logKey(log));
+    log.sampleCount > 0 && !known.has(logKey(log)) && !hasJustFailed(log);
   return logs.filter(isNew).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -150,8 +146,8 @@ async function collect(master: Master, log: MasterLog, signals: Map<number, Sign
 
     current.step = "importing";
     await store(log, path, downloaded, signals).catch((error) => {
-      rejectedLogs.add(logKey(log));
-      throw new Error(`${log.name} is skipped until the server restarts`, { cause: error });
+      failedLogs.set(logKey(log), performance.now());
+      throw new Error(`${log.name} was not imported, next try in 10 minutes`, { cause: error });
     });
   } finally {
     status.current = null;
@@ -184,6 +180,11 @@ async function store(
 
 function logKey(log: { name: string; sizeBytes: number }) {
   return `${log.name}:${log.sizeBytes}`;
+}
+
+function hasJustFailed(log: MasterLog) {
+  const failedAt = failedLogs.get(logKey(log));
+  return failedAt !== undefined && performance.now() - failedAt < RETRY_MS;
 }
 
 function setMaster(state: CollectorStatus["master"]) {

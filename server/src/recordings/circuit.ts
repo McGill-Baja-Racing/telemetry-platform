@@ -1,33 +1,34 @@
 import { eq, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { trackLines } from "../db/schema.ts";
-import { DRIVING_SPEED } from "../teams/seconds.ts";
-import { findLaps, gateAt, type Point, planeAt, type Track } from "./track.ts";
+import { quantile } from "../math.ts";
+import {
+  DRIVING_SPEED,
+  findLaps,
+  gateAt,
+  metresFrom,
+  type Point,
+  planeAt,
+  type Track,
+} from "./track.ts";
 
-/** Where a circuit is looked for: places of the drive, spread evenly. */
 const SEARCH_PLACES = 24;
 /** From the way out to the way back, on average: a strip driven up and down is no circuit. */
 const MIN_WIDTH_METRES = 10;
-/** How far apart two laps pass the same place at most. */
 const SAME_PLACE_METRES = 15;
-/** The share of a run's laps that go round its circuit: under it, the car was driving about. */
 const MIN_SHARE = 0.75;
-/** Of a circuit's path: the time to find its straight grows with their cube. */
+/** The time to find the straight of a path grows with the cube of its places. */
 const PATH_PLACES = 400;
 const STRAIGHT_WITHIN_METRES = 2;
 
 type Place = Point & { speed: number };
 
-function median(values: number[]) {
-  return values.toSorted((a, b) => a - b)[values.length >> 1];
-}
+const median = (values: number[]) => quantile(values, 0.5) ?? 0;
 
-/** Whether a lap is about as long as the circuit. */
 function isRound(length: number) {
   return (lap: { distance: number }) => Math.abs(lap.distance - length) < length / 10;
 }
 
-/** Where the car was at even distances over a lap that starts at `from`, in metres. */
 function pathOf(track: Track, from: number, distance: number): Place[] {
   let fix = track.distance.findIndex((driven) => driven > from);
   return Array.from({ length: PATH_PLACES }, (_, i) => {
@@ -45,7 +46,6 @@ function pointsOf(path: Place[]) {
   return path.map(({ lat, lon }) => [east(lon), north(lat)]);
 }
 
-/** The mean width of a closed path in metres: twice its area over its length. */
 function widthOf(path: Place[], length: number) {
   const points = pointsOf(path);
   const area = points.reduce((sum, [x, y], i) => {
@@ -55,20 +55,16 @@ function widthOf(path: Place[], length: number) {
   return (2 * Math.abs(area)) / length;
 }
 
-/**
- * The circuit driven through `point`: the middle of its laps' paths, and the metres they add up to.
- * Null when the car did not come back there time after time by the same way.
- */
 function circuitAt(track: Track, point: Point) {
   const crossings = gateAt(track, point)?.crossings ?? [];
   const laps = crossings.slice(1).map((end, i) => {
     const { distance: from } = crossings[i];
     return { from, distance: end.distance - from };
   });
-  const enough = Math.max(2, laps.length * MIN_SHARE);
+  const fewestLaps = Math.max(2, laps.length * MIN_SHARE);
   const length = median(laps.map((lap) => lap.distance));
   const round = laps.filter(isRound(length));
-  if (round.length < enough) return null;
+  if (round.length < fewestLaps) return null;
 
   const paths = round.map((lap) => pathOf(track, lap.from, lap.distance));
   const path = paths[0].map((_, i): Place => {
@@ -76,31 +72,28 @@ function circuitAt(track: Track, point: Point) {
     return { lat: middle("lat"), lon: middle("lon"), speed: middle("speed") };
   });
   const same = paths.filter((places) =>
-    places.every((place, i) => {
-      const { east, north } = planeAt(path[i]);
-      return Math.hypot(east(place.lon), north(place.lat)) < SAME_PLACE_METRES;
-    }),
+    places.every((place, i) => metresFrom(path[i])(place) < SAME_PLACE_METRES),
   );
-  if (same.length < enough || widthOf(path, length) < MIN_WIDTH_METRES) return null;
+  if (same.length < fewestLaps || widthOf(path, length) < MIN_WIDTH_METRES) return null;
   return { path, driven: same.length * length };
 }
 
-/** The middle of the straight of a circuit that is the longest and fastest. */
 function straightOf(path: Place[]): Point {
   const points = pointsOf(path);
   let best = { score: 0, middle: path[0] };
   for (let from = 0; from < path.length; from++) {
-    let speeds = path[from].speed;
+    let speedSum = path[from].speed;
     for (let steps = 1; steps < path.length; steps++) {
-      const on = Array.from({ length: steps }, (_, i) => (from + i + 1) % path.length);
+      const covered = Array.from({ length: steps }, (_, i) => (from + i + 1) % path.length);
       const [x, y] = points[from];
-      const end = on[steps - 1];
+      const end = covered[steps - 1];
       const [dx, dy] = [points[end][0] - x, points[end][1] - y];
       const length = Math.hypot(dx, dy);
-      const off = (i: number) => Math.abs((points[i][0] - x) * dy - (points[i][1] - y) * dx);
-      if (on.some((i) => off(i) > STRAIGHT_WITHIN_METRES * length)) break;
-      speeds += path[end].speed;
-      const score = (length * speeds) / (steps + 1);
+      const metresOff = (i: number) =>
+        Math.abs((points[i][0] - x) * dy - (points[i][1] - y) * dx) / length;
+      if (covered.some((i) => metresOff(i) > STRAIGHT_WITHIN_METRES)) break;
+      speedSum += path[end].speed;
+      const score = (length * speedSum) / (steps + 1);
       if (score > best.score) best = { score, middle: path[(from + (steps >> 1)) % path.length] };
     }
   }
@@ -117,14 +110,12 @@ export function findStartLine(track: Track): Point | null {
     const fix = driving[Math.floor((driving.length * (i + 0.5)) / SEARCH_PLACES)];
     const circuit = circuitAt(track, { lat: track.lat[fix], lon: track.lon[fix] });
     if (circuit && circuit.driven > (best?.driven ?? 0)) best = circuit;
-    // Most of the run already: no other circuit can be longer.
     if (best && best.driven > metres / 2) break;
   }
   const line = best && straightOf(best.path);
   return line && circuitAt(track, line) ? line : null;
 }
 
-/** The line already found for the circuit of a run, or undefined on a new one. */
 async function savedLine(reader: Pick<typeof db, "select">, track: Track) {
   const saved = await reader
     .select()
@@ -134,15 +125,11 @@ async function savedLine(reader: Pick<typeof db, "select">, track: Track) {
   return saved.map(({ lines: [line] }) => line).find((line) => circuitAt(track, line));
 }
 
-/**
- * The start line found for a run, or null when it is not made of laps. The first run opened on a
- * circuit gives its line to all the others, on the laptop and online, so that their laps compare.
- */
 async function startLineOf(track: Track) {
-  const own = findStartLine(track);
-  if (!own) return null;
   const saved = await savedLine(db, track);
   if (saved) return saved;
+  const own = findStartLine(track);
+  if (!own) return null;
   return db.transaction(async (tx) => {
     // Two runs compared are opened at once: the second one waits for the line of the first.
     await tx.execute(sql`lock table ${trackLines} in share row exclusive mode`);

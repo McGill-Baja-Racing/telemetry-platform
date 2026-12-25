@@ -12,15 +12,14 @@ import {
   type Sample,
   summarize,
 } from "../master/log-format.ts";
+import { COPY_END, COPY_START, ROW_BYTES, writeRow } from "./copy-format.ts";
 
 /** The most rows that TimescaleDB compresses together. */
 const COMPRESSED_ROWS = 1_000;
-/** The board of a signal that the car has not named. */
 export const UNKNOWN_NODE = "unknown";
 
 type StoredSignal = SignalInfo & { canId: number };
 
-/** Such as `unknown_0x0FB`, as migration 0006 named the ones already stored. */
 function unknownSignal(canId: number): StoredSignal {
   const hex = canId.toString(16).toUpperCase().padStart(3, "0");
   return { canId, name: `unknown_0x${hex}`, node: UNKNOWN_NODE, units: "raw" };
@@ -28,12 +27,9 @@ function unknownSignal(canId: number): StoredSignal {
 
 type LogFile = {
   name: string;
-  /** The `.utc` companion then the `.bin` log, in one file. */
   path: string;
-  /** The size of the companion, 0 without one. */
   utcBytes: number;
   signals: Map<number, SignalInfo>;
-  /** What another server knows of the run, for a file that is not the car's own but one rebuilt. */
   run?: RunElsewhere;
 };
 
@@ -130,8 +126,8 @@ export async function storeSignals(sql: Sql | TransactionSql, signals: StoredSig
 }
 
 /**
- * Fills `sample_seconds` from a recording's samples, in the order they are stored: any other makes
- * PostgreSQL sort or hash them all, 3 times slower.
+ * Fills `sample_seconds` in the order the samples are stored: any other makes PostgreSQL sort or
+ * hash them all, 3 times slower.
  */
 export function writeSeconds(tx: TransactionSql, recordingId: number) {
   return tx`
@@ -145,11 +141,10 @@ export function writeSeconds(tx: TransactionSql, recordingId: number) {
 }
 
 /**
- * Stores rows of `copyRows` compressed from the start, rather than after 7 days: a long run imports
- * 7 times faster and its statistics answer at once. TimescaleDB calls this experimental, so the
- * import counts what is stored before it commits. `inOrder` promises that each signal's rows come in
- * time order: a false promise gives charts in the wrong order. Without it TimescaleDB sorts the
- * rows, twice as slowly.
+ * Stores rows of `copyRows` compressed from the start, not after 7 days: a long run imports 7 times
+ * faster. TimescaleDB calls this experimental, so the import counts what is stored before it
+ * commits. `inOrder` promises each signal's rows come in time order: a false promise gives charts
+ * in the wrong order. Without it TimescaleDB sorts them, twice as slowly.
  */
 async function copySamples(tx: TransactionSql, rows: AsyncIterable<Buffer>, inOrder: boolean) {
   await tx`
@@ -162,16 +157,9 @@ async function copySamples(tx: TransactionSql, rows: AsyncIterable<Buffer>, inOr
   await pipeline(Readable.from(rows), copy);
 }
 
-const COPY_START = Buffer.from("PGCOPY\n\xff\r\n\0\0\0\0\0\0\0\0\0", "latin1");
-const COPY_END = Buffer.from([0xff, 0xff]);
-const ROW_BYTES = 40;
-/** PostgreSQL counts microseconds from 2000-01-01. */
-const POSTGRES_EPOCH_MS = Date.UTC(2000);
-
 /**
- * A recording's rows as a binary `COPY` reads them, each signal's `COMPRESSED_ROWS` at a time: rows
- * are compressed as they come, and a change of signal ends a batch. The text format takes 3 times as
- * long.
+ * Each signal's rows come `COMPRESSED_ROWS` at a time: rows are compressed as they come, and a
+ * change of signal ends a batch.
  */
 async function* copyRows(
   batches: AsyncIterable<Sample[]>,
@@ -188,18 +176,7 @@ async function* copyRows(
         waiting.set(canId, signal);
       }
       const { rows, end } = signal;
-      const microseconds = (offsetMs + timestampMs - POSTGRES_EPOCH_MS) * 1000;
-      // The number of columns, then the size of each one and its value.
-      rows.writeInt16BE(4, end);
-      rows.writeInt32BE(8, end + 2);
-      rows.writeInt32BE(Math.floor(microseconds / 2 ** 32), end + 6);
-      rows.writeUInt32BE(microseconds >>> 0, end + 10);
-      rows.writeInt32BE(4, end + 14);
-      rows.writeInt32BE(recordingId, end + 18);
-      rows.writeInt32BE(2, end + 22);
-      rows.writeInt16BE(canId, end + 26);
-      rows.writeInt32BE(8, end + 28);
-      rows.writeDoubleBE(value, end + 32);
+      writeRow(rows, end, { timeMs: offsetMs + timestampMs, recordingId, canId, value });
       signal.end += ROW_BYTES;
       if (signal.end === rows.length) {
         waiting.delete(canId);

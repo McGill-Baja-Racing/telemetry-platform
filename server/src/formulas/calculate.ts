@@ -2,10 +2,11 @@ import { inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { db, sql } from "../db/index.ts";
 import { formulas } from "../db/schema.ts";
-import { canIdsOf, MAX_ID } from "../recordings/routes.ts";
+import { canIdsOf, samplesBetween } from "../recordings/lookup.ts";
 import { divisorOf } from "../recordings/units.ts";
+import { MAX_ID } from "../requests.ts";
 import { clip, evaluate, HOLD_MS, type Series } from "./evaluate.ts";
-import { type Node, parseFormula, reachMs, signalsIn } from "./expression.ts";
+import { type Node, operationsIn, parseFormula, reachMs, signalsIn } from "./expression.ts";
 
 /** A calculated signal as charts and exports name it, such as `calc_3`. */
 export const formulaKey = (id: number | string) => `calc_${id}`;
@@ -50,29 +51,44 @@ export async function calculatedFrom(recorded: Set<string>, list = readCalculate
     .map(({ key, units }) => ({ name: key, node: "calculated", units }));
 }
 
-/**
- * The most samples a calculation reads: a few signals over a whole 14 h run, about 2 s of reading.
- * Past it, the range has to be shorter.
- */
+/** About 2 s of reading: a few signals over a whole 14 h run. */
 const MOST_READ = 10_000_000;
+/** 2 to 3 s, in which nobody else is answered. */
+const MOST_DONE = 20 * MOST_READ;
 
-/** Each signal's samples in physical units between two times, by CAN ID. */
-async function readSignals(recordingId: number, canIds: number[], fromMs: number, toMs: number) {
-  const where = sql`
-    recording_id = ${recordingId} and can_id in ${sql(canIds)}
-    and time between ${new Date(fromMs).toISOString()}::timestamptz
-      and ${new Date(toMs).toISOString()}::timestamptz
+function neededBy(
+  list: Calculated[],
+  canIds: Map<string, number>,
+  recordingId: number,
+  fromMs: number,
+  toMs: number,
+) {
+  // A few seconds for values held through more than one step, such as `derivative(a) * b`.
+  const reach = 3 * HOLD_MS + Math.max(...list.map(({ node }) => reachMs(node)));
+  const names = [...new Set(list.flatMap(({ node }) => signalsIn(node)))];
+  const read = names.map((name) => canIds.get(name) as number);
+  return { names, read, where: samplesBetween(recordingId, read, fromMs - reach, toMs + reach) };
+}
+
+type Needed = ReturnType<typeof neededBy>;
+
+async function countNeeded(list: Calculated[], { where }: Needed) {
+  const counts = await sql<{ canId: number; count: number }[]>`
+    select can_id as "canId", count(*)::int as count from samples where ${where} group by can_id
   `;
-  const counts = await sql<{ can_id: number; count: number }[]>`
-    select can_id, count(*)::int as count from samples where ${where} group by can_id
-  `;
-  if (counts.reduce((sum, { count }) => sum + count, 0) > MOST_READ) {
+  const total = counts.reduce((sum, { count }) => sum + count, 0);
+  const operations = list.reduce((sum, { node }) => sum + operationsIn(node), 0);
+  if (total > MOST_READ || total * operations > MOST_DONE) {
     const error = { error: "Too many samples to calculate here: pick a shorter part of the run" };
     throw new HTTPException(400, { res: Response.json(error, { status: 400 }) });
   }
-  const read = new Map(
-    canIds.map((canId) => {
-      const count = counts.find((each) => each.can_id === canId)?.count ?? 0;
+  return new Map(counts.map(({ canId, count }) => [canId, count]));
+}
+
+async function readNeeded({ read, where }: Needed, counts: Map<number, number>) {
+  const signals = new Map(
+    read.map((canId) => {
+      const count = counts.get(canId) ?? 0;
       return [canId, { ms: new Float64Array(count), values: new Float64Array(count), length: 0 }];
     }),
   );
@@ -82,27 +98,31 @@ async function readSignals(recordingId: number, canIds: number[], fromMs: number
     .cursor(50_000) as AsyncIterable<[ms: number, canId: number, value: number][]>;
   for await (const batch of batches) {
     for (const [ms, canId, value] of batch) {
-      const signal = read.get(canId);
+      const signal = signals.get(canId);
       if (!signal || signal.length === signal.ms.length) continue;
       signal.ms[signal.length] = ms;
       signal.values[signal.length++] = value / divisorOf(canId);
     }
   }
   return new Map(
-    [...read].map(([canId, { ms, values, length }]): [number, Series] => [
+    [...signals].map(([canId, { ms, values, length }]): [number, Series] => [
       canId,
       { ms: ms.subarray(0, length), values: values.subarray(0, length) },
     ]),
   );
 }
 
+/** Throws the 400 that `calculate` would, for an answer that has to start before it. */
+export async function checkSize(...[recordingId, list, canIds, fromMs, toMs]: CalculateArguments) {
+  if (list.length > 0) await countNeeded(list, neededBy(list, canIds, recordingId, fromMs, toMs));
+}
+
+type CalculateArguments = Parameters<typeof calculate>;
+
 /**
- * Each calculated signal's samples from `fromMs` to `toMs` of a recording, read with what comes
- * just before and after, which a held value or `smooth` needs.
- *
- * ponytail: reads every sample of the signals it uses, up to `MOST_READ`: 1.6 s for two signals
- * over the 14 h run 453, against 0.07 s for them alone. Per-second means kept by the import would
- * make long ranges fast.
+ * Each calculated signal's samples from `fromMs` to `toMs` of a recording, by key. Throws a 400 for
+ * more than `MOST_READ` samples: 1.6 s for two signals over a 14 h run, against 0.07 s for them
+ * alone.
  */
 export async function calculate(
   recordingId: number,
@@ -112,17 +132,10 @@ export async function calculate(
   toMs: number,
 ) {
   if (list.length === 0) return new Map<string, Series>();
-  // A few seconds for values held through more than one step, such as `derivative(a) * b`.
-  const reach = 3 * HOLD_MS + Math.max(...list.map(({ node }) => reachMs(node)));
-  const names = [...new Set(list.flatMap(({ node }) => signalsIn(node)))];
-  const read = await readSignals(
-    recordingId,
-    names.map((name) => canIds.get(name) as number),
-    fromMs - reach,
-    toMs + reach,
-  );
+  const needed = neededBy(list, canIds, recordingId, fromMs, toMs);
+  const read = await readNeeded(needed, await countNeeded(list, needed));
   const signals = new Map(
-    names.map((name) => [name, read.get(canIds.get(name) as number) as Series]),
+    needed.names.map((name) => [name, read.get(canIds.get(name) as number) as Series]),
   );
   return new Map(
     list.map(({ key, node }) => [key, clip(evaluate(node, signals) as Series, fromMs, toMs)]),

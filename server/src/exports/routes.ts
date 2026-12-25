@@ -3,20 +3,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db, sql } from "../db/index.ts";
 import { exportFormats, recordings, signals } from "../db/schema.ts";
-import { calculate, resolveNames } from "../formulas/calculate.ts";
+import { calculate, checkSize, resolveNames } from "../formulas/calculate.ts";
 import { HOLD_MS, type Series } from "../formulas/evaluate.ts";
-import {
-  idParam,
-  inOrder,
-  MAX_ID,
-  msRange,
-  notFound,
-  partOfOneRun,
-  runIds,
-  span,
-  validated,
-} from "../recordings/routes.ts";
+import { msRange, notFound, samplesBetween, timesOf } from "../recordings/lookup.ts";
 import { divisorOf, unitsOf } from "../recordings/units.ts";
+import { idParam, inOrder, runIds, span, urlId, validated } from "../requests.ts";
 import {
   type Cell,
   csvLine,
@@ -32,7 +23,6 @@ const TIMES = ["time", "utc"];
 
 type Format = typeof exportFormats.$inferInsert;
 
-/** The signals a format reads, other than times. */
 function signalsOf(format: Pick<Format, "columns" | "rows">) {
   const names = format.columns
     .map((column) => column.signal)
@@ -64,23 +54,21 @@ const formatJson = validated("json", formatBody);
 const csvQuery = inOrder(
   z.object({
     runs: runIds(100),
-    /** A saved format's id, or `all` for every sample of every signal. */
-    format: z.union([z.literal("all"), z.coerce.number().int().positive().max(MAX_ID)]),
+    format: z.union([z.literal("all"), urlId]),
     decimal: z.enum([".", ","]).default("."),
     ...span,
   }),
-).refine(...partOfOneRun);
+).refine(({ runs, from, to }) => runs.length === 1 || (from === 0 && to === undefined), {
+  message: "Only whole runs go together",
+});
 
 const noFormat = { error: "No such format" };
 const CURSOR_ROWS = 10_000;
 
-/** The samples of a run between two times, in time order; every signal's when `canIds` is null. */
 function readSamples(id: number, canIds: number[] | null, fromMs: number, toMs: number) {
   return sql<Sample[]>`
-    select (extract(epoch from time) * 1000)::float8, can_id, value from samples
-    where recording_id = ${id} ${canIds ? sql`and can_id in ${sql(canIds)}` : sql``}
-      and time between ${new Date(fromMs).toISOString()}::timestamptz
-        and ${new Date(toMs).toISOString()}::timestamptz
+    select round(date_part('epoch', time) * 1000), can_id, value from samples
+    where ${samplesBetween(id, canIds, fromMs, toMs)}
     order by time
   `
     .values()
@@ -89,6 +77,11 @@ function readSamples(id: number, canIds: number[] | null, fromMs: number, toMs: 
 
 type Run = ExportRun & { id: number; endMs: number };
 type Part = { from: number; to?: number };
+
+function timesRead(run: Run, { from, to }: Part) {
+  const span = msRange(run, from, to);
+  return { span, fromMs: span.fromMs - HOLD_MS };
+}
 
 async function* allSignalsCsv(runs: Run[], part: Part, decimal: Decimal) {
   const withRun = runs.length > 1;
@@ -108,10 +101,7 @@ async function* allSignalsCsv(runs: Run[], part: Part, decimal: Decimal) {
 
 type Names = Awaited<ReturnType<typeof resolveNames>>;
 
-/**
- * Merges each calculated signal's samples, as signal `-index - 1` already in physical units, into
- * the samples read, in time order.
- */
+/** Calculated samples are merged in as signal `-index - 1`, already in physical units. */
 async function* withCalculated(batches: AsyncIterable<Sample[]> | Sample[][], outputs: Series[]) {
   if (outputs.length === 0) return yield* batches;
   const next = outputs.map(() => 0);
@@ -162,8 +152,7 @@ async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part,
     "hz" in format.rows ? { stepMs: 1000 / format.rows.hz } : { canId: idOf(format.rows.signal) };
   const read = plain.map((name) => canIds.get(name) as number);
   for (const run of runs) {
-    const span = msRange(run, part.from, part.to);
-    const fromMs = span.fromMs - HOLD_MS;
+    const { span, fromMs } = timesRead(run, part);
     const outputs = await calculate(run.id, calculated, canIds, fromMs, span.toMs);
     const samples = withCalculated(
       read.length ? readSamples(run.id, read, fromMs, span.toMs) : [],
@@ -173,7 +162,6 @@ async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part,
   }
 }
 
-/** Reads the next chunk only when the download wants it, and stops reading if it is cancelled. */
 function streamOf(chunks: AsyncGenerator<string>) {
   return new ReadableStream<string>({
     // A byte order mark: without it, Excel reads the file as ANSI and turns "°" into "Â°".
@@ -191,7 +179,6 @@ function streamOf(chunks: AsyncGenerator<string>) {
   });
 }
 
-/** Such as `log_0584_powertrain_512-601s.csv`. */
 function fileName(runs: Run[], format: string, part: Part) {
   const slug = (text: string) =>
     text
@@ -230,10 +217,7 @@ export const exportRoutes = new Hono()
       .returning({ id: exportFormats.id });
     return deleted ? c.body(null, 204) : c.json(noFormat, 404);
   })
-  /**
-   * Streams the CSV as it is read, so a whole day of runs starts downloading at once. An error
-   * midway aborts the download, rather than leave a file that looks complete.
-   */
+  /** An error midway aborts the download, rather than leave a file that looks complete. */
   .get("/csv", validated("query", csvQuery), async (c) => {
     const { runs: ids, format: formatId, decimal, ...part } = c.req.valid("query");
     const found = await db
@@ -242,11 +226,7 @@ export const exportRoutes = new Hono()
       .where(inArray(recordings.id, ids))
       .orderBy(asc(recordings.startedAt));
     if (found.length < ids.length) return c.json(notFound, 404);
-    const runs = found.map((run) => ({
-      ...run,
-      startMs: run.startedAt.getTime(),
-      endMs: run.endedAt.getTime(),
-    }));
+    const runs = found.map((run) => ({ ...run, ...timesOf(run) }));
 
     let body: AsyncGenerator<string>;
     let name = "All signals";
@@ -257,6 +237,10 @@ export const exportRoutes = new Hono()
       if (!format) return c.json(noFormat, 404);
       const names = await resolveNames(signalsOf(format));
       if (names.error) return c.json({ error: names.error }, 400);
+      for (const run of runs) {
+        const { span, fromMs } = timesRead(run, part);
+        await checkSize(run.id, names.calculated, names.canIds, fromMs, span.toMs);
+      }
       body = formatCsv(runs, format, names, part, decimal);
       name = format.name;
     }

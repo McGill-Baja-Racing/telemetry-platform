@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { parseResponse } from "hono/client";
 import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { writeSeconds } from "../recordings/import.ts";
-import { deleteRecordings } from "../recordings/test-recordings.ts";
+import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts";
 
 const ENGINE_RPM = 187;
 const BEARING_RPM = 185;
@@ -14,31 +12,11 @@ let runId: number;
 
 /** 2 s of engine RPM at 3000 then 3000 + 20 per tenth, and bearing RPM at 1000, 10 times a second. */
 beforeAll(async () => {
-  const [{ id }] = await sql<{ id: number }[]>`
-    insert into recordings ${sql({
-      name: "ratio.bin",
-      sha256: randomUUID(),
-      started_at: new Date(START_MS).toISOString(),
-      ended_at: new Date(START_MS + 2000).toISOString(),
-      gps_time: true,
-      sample_count: 42,
-    })}
-    returning id
-  `;
-  runId = id;
   const samples = Array.from({ length: 21 }, (_, i) => [
-    { canId: ENGINE_RPM, value: 3000 + 20 * i },
-    { canId: BEARING_RPM, value: 1000 },
-  ]).flatMap((pair, i) =>
-    pair.map(({ canId, value }) => ({
-      time: new Date(START_MS + i * 100).toISOString(),
-      recording_id: id,
-      can_id: canId,
-      value,
-    })),
-  );
-  await sql`insert into samples ${sql(samples)}`;
-  await sql.begin((tx) => writeSeconds(tx, id));
+    { ms: i * 100, canId: ENGINE_RPM, value: 3000 + 20 * i },
+    { ms: i * 100, canId: BEARING_RPM, value: 1000 },
+  ]).flat();
+  runId = await addRecording({ startMs: START_MS, durationMs: 2000, samples });
 });
 
 afterAll(async () => {
@@ -152,7 +130,6 @@ test("exports a formula in a format, and previews one as typed", async () => {
   const rows = await api.exports.csv.$get({
     query: { runs: String(runId), format: String(perSample.id), from: "0", to: "0.15" },
   });
-  // Each row has the engine speed of its own millisecond, not the one before.
   expect(await rows.text()).toBe("Time,Engine,Ratio\r\n0.000,3000,3\r\n0.100,3020,3.02\r\n");
   await sql`delete from export_formats where id = ${perSample.id}`;
 

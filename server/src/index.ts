@@ -23,6 +23,7 @@ const server = new Hono()
 serve(
   {
     fetch: server.fetch,
+    hostname: env.HOST,
     port: env.PORT,
     // Node gives a request 5 minutes to arrive, too short for a long log on a phone's connection.
     serverOptions: { requestTimeout: HOUR_MS },

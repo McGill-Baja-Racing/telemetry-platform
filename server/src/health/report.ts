@@ -1,4 +1,6 @@
 /** Turns the health frames of a run into how each node did and what failed, when. */
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE, CAN_ID_SPEED } from "../master/log-format.ts";
+import type { Times } from "../recordings/lookup.ts";
 import {
   CURRENT_STATUS,
   DIAGNOSTICS_ID,
@@ -16,7 +18,6 @@ import {
 } from "./decode.ts";
 import { EXPLANATIONS, type ProblemCode, RESETS, SENSOR_CHECKS, type Tone } from "./explain.ts";
 
-/** The frames of one node and content in a run, or in a part of it. */
 export type Frame = {
   canId: number;
   /** A status whole, an event without its sequence and count, diagnostics without CAN counters. */
@@ -29,7 +30,6 @@ export type Frame = {
   lastMs: number;
 };
 
-/** One thing that went wrong, on every node it went wrong on in the same way. */
 type Problem = {
   nodes: string[];
   code: ProblemCode | "restarted";
@@ -49,30 +49,25 @@ type Problem = {
   to: number | null;
 };
 
-/** The worst a node reported: `dead` is when none of its sensors gives data. */
+/** `dead` is when none of its sensors gives data. */
 const LEVELS = ["ok", "warning", "failing", "dead"] as const;
 type NodeState = (typeof LEVELS)[number] | "offline" | "unknown";
 
-/** A stretch of a run at one level, in seconds from its start; silence is left out. */
 type Segment = { from: number; to: number; level: (typeof LEVELS)[number] };
 
 const TIMELINE_STEPS = 240;
 /** Statuses come once a second: shorter steps would leave holes. */
 const STEP_LEAST_MS = 2000;
-/** A node's first boot in a log, within this of its first status, is how it started. */
 const START_SLACK_MS = 5000;
 const SPARK_ID = 0x0bc;
-const GPS_IDS = [0x700, 0x701, 0x702];
+const GPS_IDS = [CAN_ID_SPEED, CAN_ID_LATITUDE, CAN_ID_LONGITUDE];
 
-/** Subjects that are not signals: the logger's commands. */
 const COMMANDS: Record<number, string> = {
   160: "STOP command",
   161: "START command",
   162: "time message",
   1280: "AiM input",
 };
-
-type Run = { startMs: number; endMs: number };
 
 type Seen = {
   firstMs: number;
@@ -86,23 +81,20 @@ type Seen = {
 };
 
 type Tally = Required<Omit<Seen, "signal">> & {
-  /** Whether it last happened before the run. */
   before: boolean;
   node: number;
   code: ProblemCode;
   signals: Set<string>;
 };
 
-/** What stays true during the run when a node reported it before. */
 const LASTING: ProblemCode[] = ["absent", "sensor_init", "adc_uncalibrated"];
 
 const isSensor = (code: ProblemCode) => code === "sensor_init" || code === "sensor_read";
 
 /**
- * One tally per node and code, and per sensor for theirs, however many times it happened. Takes the
- * latest first: once something happened during the run, what came before it is left out.
+ * Takes the latest first: once something happened during the run, what came before it is left out.
  */
-function tallies({ startMs }: Run) {
+function tallies({ startMs }: Times) {
   const found = new Map<string, Tally>();
   function add(node: number, code: Tally["code"], seen: Seen) {
     const key = `${node} ${code} ${isSensor(code) ? seen.signal : ""}`;
@@ -181,7 +173,7 @@ function namer(signals: Map<number, string>): Names {
   };
 }
 
-function toProblem(tally: Tally, run: Run): Problem {
+function toProblem(tally: Tally, run: Times): Problem {
   const { node, code, before, count, capped, seconds, error, noReadings } = tally;
   const timed = code !== "absent" && !before;
   const explanation = EXPLANATIONS[code];
@@ -207,12 +199,10 @@ function toProblem(tally: Tally, run: Run): Problem {
   };
 }
 
-/** The earliest, or with `Math.max` the latest, of the times there are. */
 function extreme(pick: (...values: number[]) => number, a: number | null, b: number | null) {
   return a === null || b === null ? (a ?? b) : pick(a, b);
 }
 
-/** Puts together what went wrong in the same way on several nodes: a CAN fault hits them all. */
 function merged(problems: Problem[]) {
   const rows = new Map<string, Problem>();
   for (const problem of problems) {
@@ -232,28 +222,24 @@ function merged(problems: Problem[]) {
   return [...rows.values()];
 }
 
-/**
- * The restarts of a node: its boot events once it had started, or else how far its diagnostics'
- * counter of resets grew, and the resets it counted before the run.
- */
-function restartsOf(node: number, frames: Frame[], run: Run): Problem[] {
+function restartsOf(node: number, frames: Frame[], run: Times): Problem[] {
   const diagnostics = frames
     .filter((frame) => frame.canId === DIAGNOSTICS_ID + node)
     .map((frame) => ({ ...decodeDiagnostics(frame.word), ms: frame.firstMs }))
     .toSorted((a, b) => a.ms - b.ms);
-  const boots = frames.filter(
-    (frame) => frame.canId === EVENT_ID + node && decodeEvent(frame.word).code === "boot",
-  );
+  const boots = frames
+    .filter((frame) => frame.canId === EVENT_ID + node && decodeEvent(frame.word).code === "boot")
+    .toSorted((a, b) => a.firstMs - b.firstMs);
   const joined = Math.min(
     ...frames.filter((frame) => frame.canId === STATUS_ID + node).map((frame) => frame.firstMs),
   );
-  const startedBy = joined + START_SLACK_MS;
-
-  const isFirst = boots.some((boot) => boot.firstMs <= startedBy);
-  const booted = boots.reduce((sum, boot) => sum + boot.count, isFirst ? -1 : 0);
+  const [first] = boots;
+  const hasStart = first !== undefined && first.firstMs <= joined + START_SLACK_MS;
+  const booted = boots.reduce((sum, boot) => sum + boot.count, 0);
+  const rebooted = hasStart ? booted - 1 : booted;
   const before = diagnostics[0]?.resets ?? 0;
   const later = diagnostics.filter((frame) => frame.resets > before);
-  const during = Math.max(booted, ...later.map((frame) => frame.resets - before), 0);
+  const during = Math.max(rebooted, ...later.map((frame) => frame.resets - before), 0);
 
   const restarted = (count: number, reason: number, title: string, effect: string) => ({
     nodes: [NODES[node]],
@@ -270,10 +256,10 @@ function restartsOf(node: number, frames: Frame[], run: Run): Problem[] {
   const problems: Problem[] = [];
 
   if (during > 0) {
-    const late = boots.filter((boot) => boot.lastMs > startedBy);
-    const last = late.toSorted((a, b) => a.lastMs - b.lastMs).at(-1);
+    const restarts = hasStart && first.count === 1 ? boots.slice(1) : boots;
+    const last = restarts.toSorted((a, b) => a.lastMs - b.lastMs).at(-1);
     const times = last
-      ? late.map((boot) => (boot.firstMs > startedBy ? boot.firstMs : boot.lastMs))
+      ? restarts.map((boot) => (hasStart && boot === first ? boot.lastMs : boot.firstMs))
       : later.map((frame) => frame.ms);
     const reason = last ? decodeEvent(last.word).subject : (later.at(-1)?.resetReason ?? 0);
     problems.push({
@@ -293,9 +279,14 @@ function restartsOf(node: number, frames: Frame[], run: Run): Problem[] {
   return problems;
 }
 
-/** The worst level of a node's statuses in each step of the run. */
-function timelineOf(statuses: Frame[], { startMs, endMs }: Run): Segment[] {
-  const stepMs = Math.max(STEP_LEAST_MS, (endMs - startMs) / TIMELINE_STEPS);
+/** How long a step of a run's timeline is: frames closer than that need not be told apart. */
+export function timelineStepMs({ startMs, endMs }: Times) {
+  return Math.max(STEP_LEAST_MS, (endMs - startMs) / TIMELINE_STEPS);
+}
+
+function timelineOf(statuses: Frame[], run: Times): Segment[] {
+  const { startMs, endMs } = run;
+  const stepMs = timelineStepMs(run);
   const steps = new Map<number, number>();
   for (const frame of statuses) {
     const level = decodeStatus(frame.word).health;
@@ -315,7 +306,6 @@ function timelineOf(statuses: Frame[], { startMs, endMs }: Run): Segment[] {
   return segments;
 }
 
-/** The node that records a signal, if any: the master records GPS itself. */
 function nodeOfSignal(canId: number) {
   if (GPS_IDS.includes(canId)) return 0;
   if (canId === SPARK_ID) return 5;
@@ -337,7 +327,7 @@ function stateOf(statuses: Frame[], problems: Problem[]): NodeState {
  */
 export function buildReport(
   frames: Frame[],
-  run: Run,
+  run: Times,
   signals: Map<number, string>,
   recorded: number[] = [],
 ) {
@@ -372,7 +362,6 @@ export function buildReport(
     return [{ node, state: stateOf(own, its), timeline: timelineOf(own, run) }];
   });
 
-  // The worst first, then in the order they happened; what has no moment comes last.
   const at = (problem: Problem) => problem.from ?? Number.MAX_VALUE;
   const rows = merged(problems).toSorted(
     (a, b) => Number(b.tone === "crit") - Number(a.tone === "crit") || at(a) - at(b),

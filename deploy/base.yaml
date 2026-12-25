@@ -7,6 +7,7 @@ services:
     init: true
     environment:
       DATABASE_URL: postgres://baja:baja@db:5432/telemetry
+      HOST: 0.0.0.0
       PORT: 3000
       BACKUP_DIR: /backups
     volumes:

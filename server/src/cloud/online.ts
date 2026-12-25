@@ -1,7 +1,6 @@
 export type Cloud = {
   url: string;
   password: string;
-  /** While the car sends its logs, nothing starts being sent online. */
   isCarBusy: () => boolean;
 };
 

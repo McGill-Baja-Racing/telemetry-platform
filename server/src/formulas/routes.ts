@@ -3,17 +3,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
 import { exportFormats, formulas } from "../db/schema.ts";
-import {
-  idParam,
-  inOrder,
-  MAX_ID,
-  msRange,
-  notFound,
-  recordingTimes,
-  span,
-  validated,
-} from "../recordings/routes.ts";
+import { msRange, notFound, recordingTimes } from "../recordings/lookup.ts";
 import { readSeries } from "../recordings/series.ts";
+import { idParam, inOrder, span, urlId, validated } from "../requests.ts";
 import { checkFormula, formulaKey } from "./calculate.ts";
 
 const expression = z.string().trim().min(1).max(500);
@@ -34,7 +26,7 @@ const formulaJson = validated("json", formulaBody);
 
 const previewQuery = inOrder(
   z.object({
-    run: z.coerce.number().int().positive().max(MAX_ID),
+    run: urlId,
     expression,
     points: z.coerce.number().int().min(2).max(2000),
     ...span,
@@ -62,7 +54,6 @@ export const formulaRoutes = new Hono()
       .returning();
     return saved ? c.json(withKey(saved)) : c.json(noFormula, 404);
   })
-  /** Refuses while an export format uses the formula, which would then fail to export. */
   .delete("/:id", idParam, async (c) => {
     const key = formulaKey(c.req.valid("param").id);
     const [format] = await db
@@ -79,21 +70,20 @@ export const formulaRoutes = new Hono()
       .returning({ id: formulas.id });
     return deleted ? c.body(null, 204) : c.json(noFormula, 404);
   })
-  /** A formula as typed, over a run, or why it cannot be calculated. */
   .get("/preview", validated("query", previewQuery), async (c) => {
     const { run, expression, points, from, to } = c.req.valid("query");
     const times = await recordingTimes(run);
     if (!times) return c.json(notFound, 404);
     const checked = await checkFormula(expression);
     if (checked.error !== undefined) return c.json({ error: checked.error }, 400);
-    const series = await readSeries({
+    const { time, values } = await readSeries({
       recordingId: run,
       startMs: times.startMs,
-      signals: new Map(),
+      plain: [],
       calculated: [{ key: "preview", node: checked.node }],
       canIds: checked.canIds,
       ...msRange(times, from, to),
       points,
     });
-    return c.json({ time: series.time, values: series.values.preview });
+    return c.json({ time, values: values.preview });
   });

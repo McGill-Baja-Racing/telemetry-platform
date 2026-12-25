@@ -5,8 +5,8 @@
  * The later version of a thing stays. When both servers changed it since they last settled, nothing
  * typed is lost: a change wins over a deletion, and the earlier of two changes is kept as one more.
  *
- * ponytail: each round reads all that is saved, 35 ms with 5,000 notes, and one change sends it all
- * again, 160 kB. Past that, ask only for what is above the last version seen.
+ * Each round reads all that is saved, 35 ms with 5,000 notes, and one change sends it all again,
+ * 160 kB. Past that, ask only for what is above the last version seen.
  */
 import { isDeepStrictEqual } from "node:util";
 import { and, gt, isNotNull, or } from "drizzle-orm";
@@ -39,15 +39,13 @@ const byName = <T extends Item>(items: T[]) => new Map(items.map((item) => [name
 
 function meet(mine: Held, theirs: Item): Outcome {
   const [earlier, later] = mine.version < theirs.version ? [mine, theirs] : [theirs, mine];
-  // Without a version they settled on, both come from one dump, and the later knew the earlier.
-  const bothChanged = mine.settled > 0 && earlier.version > mine.settled;
+  const bothChanged = earlier.version > mine.settled;
   if (!bothChanged || !earlier.content || isDeepStrictEqual(earlier.content, later.content))
     return { item: later };
   if (!later.content) return { item: { ...earlier, version: later.version + 1 } };
   return { item: later, copy: kinds[mine.kind].keepsBoth ? earlier : undefined };
 }
 
-/** Undoes the deletion of a note that just got a reply, or of a formula that a new format uses. */
 function keepNeeded(outcomes: Map<string, Outcome>, here: Map<string, Held>, there: Items) {
   const needed = new Set<string>();
   const need: Translate = (kind, id) => {
@@ -66,7 +64,17 @@ function keepNeeded(outcomes: Map<string, Outcome>, here: Map<string, Held>, the
   }
 }
 
-/** What becomes of each thing that is on either server. */
+function keepReplies(outcomes: Map<string, Outcome>, here: Map<string, Held>, there: Items) {
+  const sidesOf = (name: string) => [here.get(name), there.get(name)];
+  const isBack = (name: string) =>
+    outcomes.get(name)?.item.content && sidesOf(name).some((side) => side?.content === null);
+  for (const [name, { item }] of outcomes) {
+    const reply = sidesOf(name).find((side) => side?.content?.replyTo);
+    if (item.content || !reply || !isBack(`notes ${reply.content?.replyTo}`)) continue;
+    outcomes.set(name, { item: { ...reply, version: item.version + 1 } });
+  }
+}
+
 function meetAll(here: Map<string, Held>, there: Items) {
   const outcomes = new Map<string, Outcome>(
     [...there, ...here].map(([name, item]) => [name, { item }]),
@@ -76,10 +84,10 @@ function meetAll(here: Map<string, Held>, there: Items) {
     if (mine) outcomes.set(name, meet(mine, theirs));
   }
   keepNeeded(outcomes, here, there);
+  keepReplies(outcomes, here, there);
   return outcomes;
 }
 
-/** Takes in what the online server has, and gives what it must take in from here. */
 function settle(online: Item[]): Promise<Sent[]> {
   return db.transaction(async (tx) => {
     const { items, ids } = await load(tx);
@@ -91,11 +99,13 @@ function settle(online: Item[]): Promise<Sent[]> {
     for (const [name, theirs] of there) {
       const mine = here.get(name);
       const { item, copy } = outcomes.get(name) as Outcome;
-      const isKnown = item.version === mine?.version;
-      if (isKnown ? mine.settled === theirs.version : !mine && !item.content) continue;
+      const isMine = item.version === mine?.version;
+      const isSettled = isMine && mine.settled === theirs.version;
+      const isUnknownDeletion = !mine && !item.content;
+      if (isSettled || isUnknownDeletion) continue;
       const done = await attempt(tx, async (tx) => {
         if (copy) await addCopy(tx, ids, copy);
-        if (isKnown) await markSettled(tx, item, theirs.version);
+        if (isMine) await markSettled(tx, item, theirs.version);
         else await write(tx, ids, item, theirs.version);
       });
       if (!done) failed.add(name);
@@ -110,14 +120,24 @@ function settle(online: Item[]): Promise<Sent[]> {
   }, isolated);
 }
 
-/** On the online server: takes in what the laptop sends, except what changed since it looked. */
+/**
+ * On the online server: takes in what the laptop sends, except what changed since it looked, and the
+ * deletion of a note that got a reply since.
+ */
 export function accept(sent: Sent[]): Promise<Accepted[]> {
   return db.transaction(async (tx) => {
     const { items, ids } = await load(tx);
     const held = byName(items);
+    const seen = byName(sent);
+    const hasNewReply = (uid: string) =>
+      items.some(
+        (reply) =>
+          reply.content?.replyTo === uid && seen.get(nameOf(reply))?.replaces !== reply.version,
+      );
     const accepted: Accepted[] = [];
     for (const { replaces, ...item } of sent) {
       const { kind, uid, version } = item;
+      if (kind === "notes" && !item.content && hasNewReply(uid)) continue;
       const current = held.get(nameOf(item))?.version ?? 0;
       const isTaken =
         current === version ||
@@ -155,7 +175,6 @@ export async function exchangeSavedWork(cloud: Cloud) {
       for (const item of accepted) await markSettled(tx, item, item.version);
     });
   } finally {
-    // What was deleted before it ever went online has nothing to send.
     const isKnown = or(isNotNull(savedWork.rowId), gt(savedWork.settled, 0));
     waiting = await db.$count(savedWork, and(gt(savedWork.version, savedWork.settled), isKnown));
   }
