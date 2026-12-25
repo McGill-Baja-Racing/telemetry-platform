@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,7 +60,7 @@ afterAll(async () => {
 });
 
 async function importLog(records: Buffer[], companion = utc()) {
-  const path = join(folder, "log");
+  const path = join(folder, randomUUID());
   await writeFile(path, Buffer.concat([companion, ...records]));
   const signals = new Map([[LISTED, { name: "test_listed", node: "test_node", units: "psi" }]]);
   const utcBytes = companion.length;
