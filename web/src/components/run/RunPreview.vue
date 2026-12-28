@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight, Download } from "@lucide/vue";
 import { computed } from "vue";
-import { allSignals, csvPath, useFormats } from "../export/formats.ts";
+import { csvPath, rawLog, useFormats } from "../export/formats.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiFacts from "../ui/UiFacts.vue";
 import { useRun } from "./queries.ts";
@@ -21,7 +21,7 @@ const { hasTrack, distance, laps, gates, place } = loaded;
 const { data: track, isError: trackFailed } = loaded.track;
 const facts = computed(() => trackFacts(distance.value, laps.value));
 const { data: formats } = useFormats();
-const downloads = computed(() => [allSignals, ...(formats.value ?? [])].slice(0, 3));
+const downloads = computed(() => [rawLog, ...(formats.value ?? [])].slice(0, 3));
 const trackState = computed(() => {
   if (trackFailed.value) return "The track could not be loaded";
   return track.value ? "No GPS track of the car moving" : "Loading the track";

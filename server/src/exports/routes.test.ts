@@ -105,3 +105,52 @@ test("exports every signal of a part of a run, in physical units", async () => {
     "",
   ]);
 });
+
+test("exports a sheet that nobody saved, and says what is wrong with one", async () => {
+  const ask = (format: unknown) =>
+    testClient(app).api.exports.csv.$get({
+      query: { runs: String(runIds[0]), format: JSON.stringify(format), from: "0.5", to: "0.7" },
+    });
+  const sheet = {
+    name: "On the charts",
+    columns: [
+      { signal: "time", heading: "Time (s)" },
+      { signal: "engine_rpm", heading: 'Engine, "real"' },
+    ],
+    rows: { hz: 10 },
+  };
+  const response = await ask(sheet);
+  expect(response.headers.get("content-disposition")).toBe(
+    'attachment; filename="first_on_the_charts_0-1s.csv"',
+  );
+  expect(await response.text()).toBe(
+    'Time (s),"Engine, ""real"""\r\n0.500,3005\r\n0.600,3006\r\n0.700,3007\r\n',
+  );
+
+  const refusal = async (format: unknown) => {
+    const refused = await ask(format);
+    return [refused.status, await refused.json()];
+  };
+  const [time] = sheet.columns;
+  expect(await refusal({ ...sheet, columns: [time] })).toEqual([400, { error: "Add a signal" }]);
+  expect(await refusal({ ...sheet, columns: [{ signal: "nope", heading: "Nope" }] })).toEqual([
+    400,
+    { error: "Unknown signals: nope" },
+  ]);
+  expect((await refusal("half a she"))[0]).toBe(400);
+});
+
+test("counts the readings of a signal, or of all, in runs or a part of one", async () => {
+  const count = async (query: { runs: string; signal?: string; from?: string; to?: string }) =>
+    parseResponse(testClient(app).api.exports.readings.$get({ query }));
+  const both = runIds.join(",");
+  const second = String(runIds[1]);
+  expect(await count({ runs: both })).toEqual({ count: 43 });
+  expect(await count({ runs: both, signal: "engine_rpm" })).toEqual({ count: 42 });
+  expect(await count({ runs: second, from: "1", to: "1.1" })).toEqual({ count: 3 });
+
+  const unknown = await testClient(app).api.exports.readings.$get({
+    query: { runs: both, signal: "nope" },
+  });
+  expect(await unknown.json()).toEqual({ error: "Unknown signals: nope" });
+});
