@@ -21,19 +21,19 @@ import {
 
 const TIMES = ["time", "utc"];
 
-type Format = typeof exportFormats.$inferInsert;
+/** The columns of a file and when it has a row, saved as a format or not. */
+type Sheet = Pick<typeof exportFormats.$inferInsert, "name" | "columns" | "rows">;
 
-function signalsOf(format: Pick<Format, "columns" | "rows">) {
+function signalsOf(format: Pick<Sheet, "columns" | "rows">) {
   const names = format.columns
     .map((column) => column.signal)
     .filter((name) => !TIMES.includes(name));
   return "signal" in format.rows ? [...names, format.rows.signal] : names;
 }
 
-const formatBody = z
+const sheet = z
   .object({
     name: z.string().trim().min(1).max(60),
-    team: z.string().trim().min(1).max(40),
     columns: z
       .array(z.object({ signal: z.string().min(1), heading: z.string().trim().min(1).max(80) }))
       .min(1)
@@ -43,7 +43,10 @@ const formatBody = z
       z.object({ signal: z.string().min(1) }),
     ]),
   })
-  .refine((format) => signalsOf(format).length > 0, { message: "Add a signal" })
+  .refine((format) => signalsOf(format).length > 0, { message: "Add a signal" });
+
+const formatBody = sheet
+  .safeExtend({ team: z.string().trim().min(1).max(40) })
   .superRefine(async (format, context) => {
     const { error } = await resolveNames(signalsOf(format));
     if (error) context.addIssue({ code: "custom", message: error });
@@ -51,16 +54,37 @@ const formatBody = z
 
 const formatJson = validated("json", formatBody);
 
-const csvQuery = inOrder(
+const sheetText = z
+  .string()
+  .transform((text, context) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      context.addIssue({ code: "custom", message: "Unreadable format" });
+      return z.NEVER;
+    }
+  })
+  .pipe(sheet);
+
+type Asked = { runs: number[]; from: number; to?: number };
+
+function wholeOrOne<T extends z.ZodType<Asked>>(schema: T) {
+  return inOrder(schema).refine(
+    ({ runs, from, to }) => runs.length === 1 || (from === 0 && to === undefined),
+    { message: "Only whole runs go together" },
+  );
+}
+
+const asked = { runs: runIds(100), ...span };
+/** `format` is every reading as logged, a saved format's id, or a sheet as JSON. */
+const csvQuery = wholeOrOne(
   z.object({
-    runs: runIds(100),
-    format: z.union([z.literal("all"), urlId]),
+    ...asked,
+    format: z.union([z.literal("all"), urlId, sheetText]),
     decimal: z.enum([".", ","]).default("."),
-    ...span,
   }),
-).refine(({ runs, from, to }) => runs.length === 1 || (from === 0 && to === undefined), {
-  message: "Only whole runs go together",
-});
+);
+const readingsQuery = wholeOrOne(z.object({ ...asked, signal: z.string().min(1).optional() }));
 
 const noFormat = { error: "No such format" };
 const CURSOR_ROWS = 10_000;
@@ -77,6 +101,17 @@ function readSamples(id: number, canIds: number[] | null, fromMs: number, toMs: 
 
 type Run = ExportRun & { id: number; endMs: number };
 type Part = { from: number; to?: number };
+
+/** The runs asked for, in the order they were driven, or undefined when one does not exist. */
+async function readRuns(ids: number[]): Promise<Run[] | undefined> {
+  const found = await db
+    .select()
+    .from(recordings)
+    .where(inArray(recordings.id, ids))
+    .orderBy(asc(recordings.startedAt));
+  if (found.length < ids.length) return undefined;
+  return found.map((run) => ({ ...run, ...timesOf(run) }));
+}
 
 function timesRead(run: Run, { from, to }: Part) {
   const span = msRange(run, from, to);
@@ -134,7 +169,20 @@ async function* withCalculated(batches: AsyncIterable<Sample[]> | Sample[][], ou
   }
 }
 
-async function* formatCsv(runs: Run[], format: Format, names: Names, part: Part, decimal: Decimal) {
+async function countReadings(run: Run, names: Names | undefined, part: Part) {
+  const { fromMs, toMs } = msRange(run, part.from, part.to);
+  if (names?.calculated.length) {
+    const outputs = await calculate(run.id, names.calculated, names.canIds, fromMs, toMs);
+    return [...outputs.values()].reduce((sum, { ms }) => sum + ms.length, 0);
+  }
+  const canIds = names ? [...names.canIds.values()] : null;
+  const [{ count }] = await sql<{ count: number }[]>`
+    select count(*)::int as count from samples where ${samplesBetween(run.id, canIds, fromMs, toMs)}
+  `;
+  return count;
+}
+
+async function* formatCsv(runs: Run[], format: Sheet, names: Names, part: Part, decimal: Decimal) {
   const withRun = runs.length > 1;
   const headings = format.columns.map((column) => column.heading);
   yield csvLine(withRun ? ["Run", ...headings] : headings, decimal);
@@ -190,6 +238,11 @@ function fileName(runs: Run[], format: string, part: Part) {
   return `${what}_${slug(format).toLowerCase()}${seconds}.csv`;
 }
 
+async function savedFormat(id: number): Promise<Sheet | undefined> {
+  const [format] = await db.select().from(exportFormats).where(eq(exportFormats.id, id));
+  return format;
+}
+
 export const exportRoutes = new Hono()
   .get("/formats", async (c) => {
     const rows = await db
@@ -217,23 +270,29 @@ export const exportRoutes = new Hono()
       .returning({ id: exportFormats.id });
     return deleted ? c.body(null, 204) : c.json(noFormat, 404);
   })
+  /** How many readings the runs have, of one signal or of them all: the rows of some exports. */
+  .get("/readings", validated("query", readingsQuery), async (c) => {
+    const { runs: ids, signal, ...part } = c.req.valid("query");
+    const runs = await readRuns(ids);
+    if (!runs) return c.json(notFound, 404);
+    const names = signal === undefined ? undefined : await resolveNames([signal]);
+    if (names?.error) return c.json({ error: names.error }, 400);
+    let count = 0;
+    for (const run of runs) count += await countReadings(run, names, part);
+    return c.json({ count });
+  })
   /** An error midway aborts the download, rather than leave a file that looks complete. */
   .get("/csv", validated("query", csvQuery), async (c) => {
-    const { runs: ids, format: formatId, decimal, ...part } = c.req.valid("query");
-    const found = await db
-      .select()
-      .from(recordings)
-      .where(inArray(recordings.id, ids))
-      .orderBy(asc(recordings.startedAt));
-    if (found.length < ids.length) return c.json(notFound, 404);
-    const runs = found.map((run) => ({ ...run, ...timesOf(run) }));
+    const { runs: ids, format: chosen, decimal, ...part } = c.req.valid("query");
+    const runs = await readRuns(ids);
+    if (!runs) return c.json(notFound, 404);
 
     let body: AsyncGenerator<string>;
-    let name = "All signals";
-    if (formatId === "all") {
+    let name = "Raw log";
+    if (chosen === "all") {
       body = allSignalsCsv(runs, part, decimal);
     } else {
-      const [format] = await db.select().from(exportFormats).where(eq(exportFormats.id, formatId));
+      const format = typeof chosen === "number" ? await savedFormat(chosen) : chosen;
       if (!format) return c.json(noFormat, 404);
       const names = await resolveNames(signalsOf(format));
       if (names.error) return c.json({ error: names.error }, 400);

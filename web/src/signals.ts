@@ -171,6 +171,9 @@ const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
 /** Node health frames are packed bits, which no chart makes readable (#11). */
 const healthNode = "node_health";
 
+/** Whether a signal's readings say something as they are, unlike those of the nodes' health. */
+export const isReadable = ({ node }: { node: string }) => node !== healthNode;
+
 const spareColors = ["chassis", "electronics", "info", "suspension"];
 const moreColors = ["drivers", "powertrain", "brakes", "gearbox", "axis-y", "rear-brake"];
 const order: Record<string, number> = { calculated: 1, unknown: 2 };
@@ -194,7 +197,7 @@ function fitted(signal: Signal, before: Signal[]): Signal {
  */
 export function chartableSignals(signals: { name: string; node: string; units: string }[]) {
   const charted = signals
-    .filter((signal) => !notCharted.includes(signal.name) && signal.node !== healthNode)
+    .filter((signal) => !notCharted.includes(signal.name) && isReadable(signal))
     .toSorted((a, b) => (order[a.node] ?? 0) - (order[b.node] ?? 0));
   const list: Signal[] = [];
   for (const [index, { name, node, units }] of charted.entries()) {

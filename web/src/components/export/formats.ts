@@ -10,14 +10,12 @@ const formatsKey = "export-formats";
 /** Query key of the CSV preview: renaming a run or saving a format reads it again. */
 export const previewKey = "csv-preview";
 
-export type Format = InferResponseType<typeof api.formats.$get>[number];
+type Format = InferResponseType<typeof api.formats.$get>[number];
 export type Draft = InferRequestType<typeof api.formats.$post>["json"] & { id?: number };
+export type SheetColumn = Format["columns"][number];
 
-export const allSignals = {
-  id: "all",
-  name: "All signals",
-  detail: "Every reading of every signal, one per row",
-} as const;
+/** The file with one row per reading of every signal, as the car's own logger writes it. */
+export const rawLog = { id: "all", name: "Raw log" } as const;
 
 /** The export formats that teams have saved. */
 export function useFormats() {
@@ -47,13 +45,6 @@ export function useDeleteFormat() {
  */
 export function csvPath(query: InferRequestType<typeof api.csv.$get>["query"]) {
   return api.csv.$path({ query: { decimal: useDecimal().value, ...query } });
-}
-
-/** Such as "100 rows a second", or "a row per Engine speed sample". */
-export function rowsText(rows: Format["rows"]) {
-  return "hz" in rows
-    ? `${rows.hz} rows a second`
-    : `a row per ${signalLabel(rows.signal)} reading`;
 }
 
 /** Columns that are not signals, with their default headings. */
@@ -102,6 +93,8 @@ async function firstLines(path: string, count: number, decimal: "." | ",", signa
   return { file, lines: lines.map((line) => csvFields(line, decimal)) };
 }
 
+const PREVIEW_ROWS = 50;
+
 /** The file name, heading and first rows of the CSV at `path`, exactly as it downloads. */
 export function useCsvPreview(
   path: MaybeRefOrGetter<string | undefined>,
@@ -109,9 +102,25 @@ export function useCsvPreview(
 ) {
   return useQuery({
     queryKey: [previewKey, path],
-    queryFn: ({ signal }) => firstLines(toValue(path) as string, 13, toValue(decimal), signal),
+    queryFn: ({ signal }) =>
+      firstLines(toValue(path) as string, PREVIEW_ROWS + 1, toValue(decimal), signal),
     enabled: computed(() => toValue(path) !== undefined),
     placeholderData: keepPreviousData,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+/**
+ * How many readings the runs have, of one signal or of all of them. Nothing loads while `query` is
+ * undefined.
+ */
+export function useReadings(
+  query: MaybeRefOrGetter<InferRequestType<typeof api.readings.$get>["query"] | undefined>,
+) {
+  return useQuery({
+    queryKey: ["readings", query],
+    queryFn: () => parseResponse(api.readings.$get({ query: toValue(query) ?? { runs: "" } })),
+    enabled: computed(() => toValue(query) !== undefined),
     staleTime: Number.POSITIVE_INFINITY,
   });
 }

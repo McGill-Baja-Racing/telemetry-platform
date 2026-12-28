@@ -22,7 +22,6 @@ import UiKbd from "../components/ui/UiKbd.vue";
 import UiMenu from "../components/ui/UiMenu.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiProgress from "../components/ui/UiProgress.vue";
-import UiRadioList from "../components/ui/UiRadioList.vue";
 import UiSection from "../components/ui/UiSection.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
@@ -56,7 +55,6 @@ const run = ref<string>();
 const signal = ref("");
 const days = ref<DayRange | null>(null);
 const ticked = ref(true);
-const format = ref("all");
 const dialog = ref(false);
 const tab = ref("nodes");
 const nodeSort = ref<Sort>({ key: "name", descending: false });
@@ -182,15 +180,6 @@ const speed = [
       <UiFormRow label="Name" help="Letters, digits, _ or -, up to 40" class="max-w-80">
         <UiTextField placeholder="endurance_loop" />
       </UiFormRow>
-      <UiRadioList
-        v-model="format"
-        label="Format"
-        class="max-w-120"
-        :options="[
-          { value: 'all', label: 'All signals', detail: 'Every reading of every signal, one per row' },
-          { value: 'power', label: 'Powertrain', detail: '8 columns, a row per Engine speed reading', aside: 'Powertrain' },
-        ]"
-      />
       <div>
         <UiButton @click="dialog = true">Open a dialog</UiButton>
         <UiDialog v-model:open="dialog" title="New formula">

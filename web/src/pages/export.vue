@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { Download, Pencil, Plus } from "@lucide/vue";
-import { useLocalStorage } from "@vueuse/core";
-import { computed, nextTick, ref, toRaw, useTemplateRef } from "vue";
+import { Download } from "@lucide/vue";
+import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
-import ExportFormatEditor from "../components/export/ExportFormatEditor.vue";
 import {
-  allSignals,
+  columnLabel,
   csvPath,
-  type Draft,
-  type Format,
-  newColumn,
-  rowsText,
+  times,
   useCsvPreview,
-  useFormats,
+  useReadings,
 } from "../components/export/formats.ts";
+import { partKey, partsOf, rowsAt, runsText } from "../components/export/parts.ts";
+import SheetColumns from "../components/export/SheetColumns.vue";
+import SheetTable from "../components/export/SheetTable.vue";
+import { hasSignal, useSheet } from "../components/export/sheet.ts";
 import { logTitle } from "../components/live/logName.ts";
 import {
   listParam,
@@ -22,21 +21,17 @@ import {
   useRecordings,
   useRun,
 } from "../components/run/queries.ts";
-import { durationOf, partLabel } from "../components/run/run.ts";
-import { useRunViews } from "../components/run/views.ts";
-import TeamFold from "../components/shell/TeamFold.vue";
-import type { Column } from "../components/ui/types.ts";
 import UiButton from "../components/ui/UiButton.vue";
+import UiDialog from "../components/ui/UiDialog.vue";
+import UiFacts from "../components/ui/UiFacts.vue";
 import UiLoading from "../components/ui/UiLoading.vue";
 import UiPage from "../components/ui/UiPage.vue";
-import UiRadioList from "../components/ui/UiRadioList.vue";
-import UiSection from "../components/ui/UiSection.vue";
+import UiPickerButton from "../components/ui/UiPickerButton.vue";
 import UiSegmented from "../components/ui/UiSegmented.vue";
-import UiSetting from "../components/ui/UiSetting.vue";
-import UiTable from "../components/ui/UiTable.vue";
+import UiSelect from "../components/ui/UiSelect.vue";
 import { useDecimal } from "../composables/useDecimal.ts";
-import { countOf, formatValue, localDay, momentFormat } from "../format.ts";
-import { signalLabel } from "../signals.ts";
+import { formatValue } from "../format.ts";
+import { isReadable } from "../signals.ts";
 
 /** `?runs=20,21`, or `?runs=20&from=512&to=601` in seconds. */
 const route = useRoute("/export");
@@ -46,145 +41,106 @@ const chosen = computed(() =>
   (recordings.value ?? []).filter((run) => ids.value.includes(String(run.id))),
 );
 const single = computed(() => (ids.value.length === 1 ? chosen.value[0] : undefined));
-
 const { run, laps } = useRun(() => ids.value[0]);
-const signals = computed(() => run.data.value?.signals ?? []);
-
-const dayRuns = computed(() => {
-  const one = single.value;
-  if (!one?.gpsTime) return [];
-  const day = localDay(one.startedAt);
-  return (recordings.value ?? []).filter(
-    (other) => !other.archived && other.gpsTime && localDay(other.startedAt) === day,
-  );
-});
-const scope = ref<"run" | "day">("run");
-const runs = computed(() =>
-  (scope.value === "day" ? dayRuns.value : chosen.value).toSorted((a, b) =>
-    a.startedAt.localeCompare(b.startedAt),
-  ),
-);
+const signals = computed(() => (run.data.value?.signals ?? []).filter(isReadable));
 
 const shown = computed(() => rangeParam(route.query.from, route.query.to));
-const part = ref<"shown" | "whole">("shown");
-const partOptions = computed(() => {
-  const range = shown.value;
-  if (!range) return [];
+const parts = computed(() =>
+  single.value ? partsOf(single.value, recordings.value ?? [], laps.value, shown.value) : [],
+);
+const pickedPart = ref(partKey(shown.value));
+const part = computed(
+  () =>
+    parts.value.find(({ value }) => value === pickedPart.value) ??
+    parts.value[0] ?? { runs: chosen.value, range: null },
+);
+
+const { sheet, picked, options, edit } = useSheet(() => run.data.value?.signals);
+const RAW = "raw";
+const rowOptions = computed(() => {
+  if (!sheet.value) return [];
+  if (sheet.value.raw) return [{ label: "Every reading", value: RAW }];
+  const { columns, rows } = sheet.value;
+  const names = columns.map(({ signal }) => signal).filter((signal) => !times[signal]);
+  if ("signal" in rows) names.push(rows.signal);
   return [
-    { label: "Whole run", value: "whole" as const },
-    { label: partLabel(laps.value, range), value: "shown" as const },
+    ...[1, 10, 20, 50, 100, 200].map((hz) => ({
+      label: `${hz} a second`,
+      value: String(hz),
+      aside: formatValue(rowsAt(hz, part.value), 0),
+    })),
+    ...[...new Set(names)].map((name) => ({
+      label: `Each ${columnLabel(name)} reading`,
+      value: name,
+    })),
   ];
 });
-const span = computed(() => {
-  const whole = part.value === "whole" || scope.value === "day";
-  return rangeQuery(whole ? null : shown.value);
-});
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" });
-const runNames = computed(() => runs.value.map((each) => logTitle(each.name)));
-const runsText = computed(() => {
-  const list = runs.value;
-  if (list.length <= 3) return names.format(runNames.value);
-  if (!list.every((each) => each.gpsTime))
-    return names.format([...runNames.value.slice(0, 2), `${list.length - 2} more`]);
-  const [first, last] = [list[0], list[list.length - 1]];
-  const dates = momentFormat.formatRange(Date.parse(first.startedAt), Date.parse(last.endedAt));
-  return scope.value === "day" ? dates : `${list.length} runs, ${dates}`;
-});
-
-const { data: formats } = useFormats();
-const formatId = useLocalStorage("export-format", allSignals.id);
-const format = computed(() => formats.value?.find((each) => String(each.id) === formatId.value));
-const picked = computed({
-  get: () => (format.value ? formatId.value : allSignals.id),
-  set: (id: string) => {
-    formatId.value = id;
+const pickedRows = computed({
+  get: () => {
+    if (!sheet.value || sheet.value.raw) return RAW;
+    return "hz" in sheet.value.rows ? String(sheet.value.rows.hz) : sheet.value.rows.signal;
+  },
+  set: (value) => {
+    if (value !== RAW)
+      edit({ rows: /^\d+$/.test(value) ? { hz: Number(value) } : { signal: value } });
   },
 });
-const options = computed(() => [
-  { value: allSignals.id, label: allSignals.name, detail: allSignals.detail, aside: "" },
-  ...(formats.value ?? []).map((each) => ({
-    value: String(each.id),
-    label: each.name,
-    detail: `${countOf(each.columns.length, "column")}, ${rowsText(each.rows)}`,
-    aside: each.team,
-  })),
-]);
 
 const decimal = useDecimal();
 const decimals = [
   { label: "1.5", value: "." as const },
   { label: "1,5", value: "," as const },
 ];
+
+const asked = computed(() => ({
+  runs: part.value.runs.map(({ id }) => id).join(","),
+  ...rangeQuery(part.value.range),
+}));
 const href = computed(() => {
-  const list = runs.value.map((each) => each.id).join(",");
-  return list ? csvPath({ runs: list, format: picked.value, ...span.value }) : undefined;
+  if (!asked.value.runs || !sheet.value) return undefined;
+  const { raw, name, columns, rows } = sheet.value;
+  if (!raw && !hasSignal(sheet.value)) return undefined;
+  const format = raw ? "all" : JSON.stringify({ name, columns, rows });
+  return csvPath({ ...asked.value, format });
+});
+const preview = useCsvPreview(href, decimal);
+
+const counted = computed(() => {
+  if (!href.value || !sheet.value) return undefined;
+  if (sheet.value.raw) return asked.value;
+  const { rows } = sheet.value;
+  return "signal" in rows ? { ...asked.value, signal: rows.signal } : undefined;
+});
+const readings = useReadings(counted);
+const rowCount = computed(() => {
+  const rows = sheet.value?.rows;
+  if (!href.value || !rows) return undefined;
+  if (counted.value) return readings.data.value?.count;
+  return "hz" in rows ? rowsAt(rows.hz, part.value) : undefined;
 });
 
 const EXCEL_ROWS = 1_048_575;
-const rowCount = computed(() => {
-  const rows = format.value?.rows;
-  if (rows && !("hz" in rows)) return 0;
-  const { from, to } = span.value;
-  return runs.value.reduce((sum, run) => {
-    const whole = durationOf(run);
-    const seconds = from === undefined ? whole : Number(to) - Number(from);
-    return sum + (rows ? seconds * rows.hz : run.sampleCount * (seconds / whole || 1));
-  }, 0);
+const facts = computed(() => {
+  const count = rowCount.value;
+  const tooLong = count !== undefined && count > EXCEL_ROWS;
+  const rows = formatValue(count, 0);
+  const limit = `, Excel opens only the first ${formatValue(EXCEL_ROWS, 0)}`;
+  return [
+    ...(chosen.value.length > 1 ? [{ label: "Runs", value: runsText(chosen.value) }] : []),
+    { label: "Rows", value: tooLong ? rows + limit : rows, crit: tooLong },
+    { label: "File", value: (href.value && preview.data.value?.file) ?? "–" },
+  ];
 });
 
-const preview = useCsvPreview(href, decimal);
-const previewColumns = computed(() => {
-  const [heading = [], ...rows] = preview.data.value?.lines ?? [];
-  return heading.map((label, index): Column => {
-    const cells = rows.map((row) => row[index]).filter(Boolean);
-    const numbers =
-      cells.length > 0 && cells.every((cell) => Number.isFinite(Number(cell?.replace(",", "."))));
-    return { key: String(index), label, align: numbers ? "right" : "left" };
-  });
-});
-const previewRows = computed(() =>
-  preview.data.value?.lines
-    .slice(1)
-    .map((cells, line): { [column: number]: string; line: number } => ({ ...cells, line })),
-);
+const lines = computed(() => preview.data.value?.lines ?? []);
+const more = computed(() => (rowCount.value ?? 0) - (lines.value.length - 1));
 const noRows = computed(() => {
-  const rows = format.value?.rows;
-  return rows && "signal" in rows
-    ? `No ${signalLabel(rows.signal)} readings, so no rows`
-    : "No readings, so no rows";
+  const rows = sheet.value?.rows;
+  const what = rows && "signal" in rows ? `${columnLabel(rows.signal)} readings` : "readings";
+  return `No ${what}, so no rows`;
 });
 
-const draft = ref<Draft | null>(null);
-const newButton = useTemplateRef("newButton");
-const editButton = useTemplateRef("editButton");
-
-const { view, team } = useRunViews();
-function startNew() {
-  const shownSignals = signals.value.filter((signal) => view.value.signals.includes(signal.name));
-  draft.value = {
-    name: "",
-    team: team.value,
-    columns: [newColumn("time"), ...shownSignals.map((signal) => newColumn(signal.name, signal.units))],
-    rows: { hz: 100 },
-  };
-}
-
-function edit(saved: Format) {
-  draft.value = structuredClone(toRaw(saved));
-}
-
-async function close() {
-  const opener = draft.value?.id === undefined ? newButton : editButton;
-  draft.value = null;
-  await nextTick();
-  opener.value?.$el.focus();
-}
-
-function done(id?: number) {
-  formatId.value = id === undefined ? allSignals.id : String(id);
-  close();
-}
+const choosing = ref(false);
 
 /** Why there is nothing to export: undefined when there is, and while the runs load. */
 const emptyText = computed(() => {
@@ -202,84 +158,76 @@ const back = computed(() => {
 </script>
 
 <template>
-  <UiPage title="Export" :back>
-    <template v-if="href" #actions>
-      <UiButton variant="primary" :href :class="{ invisible: draft }"><Download />Download CSV</UiButton>
+  <UiPage title="Export" :back fill>
+    <template v-if="!emptyText" #actions>
+      <UiButton variant="primary" :href :disabled="!href"><Download />Download CSV</UiButton>
     </template>
+    <template v-if="!emptyText" #details><UiFacts :items="facts" /></template>
 
     <div v-if="emptyText" class="grid justify-items-start gap-3">
       <p class="text-faint">{{ emptyText }}</p>
       <UiButton to="/runs">Pick runs</UiButton>
     </div>
     <UiLoading v-else-if="!recordings" what="the runs" :error @retry="refetch()" />
-    <div v-else class="flex flex-col gap-10 @5xl:flex-row @5xl:items-start @5xl:gap-8">
-      <div class="grid gap-10 @2xl:grid-cols-2 @2xl:items-baseline @5xl:w-72 @5xl:flex-none @5xl:grid-cols-1">
-        <UiSection v-if="dayRuns.length > 1 || partOptions.length || runs.length > 1" title="Data">
-          <div class="flex flex-wrap gap-2.5 empty:hidden">
-            <UiSegmented
-              v-if="dayRuns.length > 1"
-              v-model="scope"
-              label="Runs"
-              :options="[
-                { label: 'This run', value: 'run' },
-                { label: `Its test day, ${dayRuns.length} runs`, value: 'day' },
-              ]"
-            />
-            <UiSegmented v-if="partOptions.length && scope === 'run'" v-model="part" label="Part of the run" :options="partOptions" />
-          </div>
-          <p v-if="runs.length > 1" class="text-pretty text-muted" :title="names.format(runNames)">{{ runsText }}</p>
-        </UiSection>
-        <UiSection title="Format">
-          <template #actions>
-            <UiButton ref="newButton" variant="quiet" size="sm" :disabled="!run.data.value || draft !== null" @click="startNew">
-              <Plus />New format
-            </UiButton>
-          </template>
-          <!-- Picking another format would throw away the one being written. -->
-          <div class="grid grid-cols-1 gap-3.5 transition" :inert="draft !== null" :class="{ 'opacity-50': draft }">
-            <TeamFold
-              v-slot="{ shown }"
-              class="-ml-2.5"
-              :items="options"
-              :team-of="(option) => option.aside"
-              :keep="(option) => option.value === allSignals.id || option.value === picked"
-            >
-              <UiRadioList v-model="picked" label="Format" :options="shown" />
-            </TeamFold>
-          </div>
-          <UiSetting v-model="decimal" label="Decimal mark" :options="decimals" />
-        </UiSection>
+    <UiLoading v-else-if="!sheet" what="the signals" :error="run.error.value" @retry="run.refetch()" />
+    <template v-else>
+      <div class="flex flex-wrap items-center gap-2">
+        <UiSelect
+          v-if="single"
+          v-model="pickedPart"
+          label="Data"
+          search-by="Find a lap"
+          class="flex-1 lg:w-52 lg:flex-none"
+          :options="parts"
+        />
+        <UiSelect v-model="pickedRows" label="Rows" class="flex-1 lg:w-60 lg:flex-none" :options="rowOptions" />
+        <div class="flex w-full items-center justify-end gap-2.5 lg:w-auto lg:flex-1">
+          <UiPickerButton label="Columns" class="flex-1 lg:hidden" @click="choosing = true">
+            <span class="flex-1 truncate text-left">{{ options.find(({ value }) => value === picked)?.label }}</span>
+          </UiPickerButton>
+          <span class="text-muted max-sm:sr-only">Decimal mark</span>
+          <UiSegmented v-model="decimal" label="Decimal mark" :options="decimals" />
+        </div>
       </div>
 
-      <section class="@container min-w-0 flex-1 rounded-xl bg-raised">
-        <header class="flex min-h-13 items-center justify-between gap-3 border-b border-line py-2 pr-3 pl-5">
-          <h2 v-if="draft">{{ draft.id === undefined ? "New format" : "Edit format" }}</h2>
-          <h2 v-else class="truncate font-mono text-sm font-medium" :title="preview.data.value?.file">
-            {{ preview.data.value?.file }}
-          </h2>
-          <UiButton v-if="format && !draft" ref="editButton" variant="quiet" size="sm" @click="edit(format)">
-            <Pencil />Edit format
-          </UiButton>
-        </header>
-        <ExportFormatEditor v-if="draft" v-model="draft" :signals class="p-5" @done="done" @cancel="close" />
-        <div v-else class="px-5 pb-2">
-          <p v-if="preview.error.value" class="py-4 text-crit">{{ preview.error.value.message }}</p>
-          <p v-else-if="!previewRows" class="py-4 text-faint">Reading the first rows…</p>
-          <div v-else :class="{ 'opacity-50': preview.isPlaceholderData.value }">
-            <p v-if="rowCount > EXCEL_ROWS" class="py-4 text-crit">
-              About {{ formatValue(rowCount / 1e6, 1) }} million rows: Excel opens only the first million.
-              {{ runs.length > 1 ? "Export fewer runs, or make" : "Make" }} a format with fewer rows a second
+      <div class="-mx-4.5 -mb-8 flex border-t border-line sm:-mx-10 sm:-mb-6 lg:min-h-96 lg:grow lg:basis-0 2xl:border-x">
+        <div class="min-w-0 flex-1 overflow-auto">
+          <p v-if="!href" class="px-4.5 py-4 text-faint sm:px-10">
+            {{ signals.length ? "Tick a signal" : "This run has no signal" }}
+          </p>
+          <p v-else-if="preview.error.value" class="px-4.5 py-4 text-crit sm:px-10">{{ preview.error.value.message }}</p>
+          <p v-else-if="lines.length === 0" class="px-4.5 py-4 text-faint sm:px-10">Reading the first rows…</p>
+          <!-- Dimmed only when the rows take long to come: a blink at each click would tire. -->
+          <div
+            v-else
+            class="transition-opacity"
+            :class="{ 'pointer-events-none opacity-50 delay-200': preview.isPlaceholderData.value }"
+          >
+            <SheetTable
+              :lines
+              :columns="sheet.columns"
+              :fixed="sheet.raw"
+              :several="part.runs.length > 1"
+              @update:columns="edit({ columns: $event })"
+            />
+            <p v-if="lines.length === 1" class="sticky left-0 px-4.5 py-4 text-faint sm:px-10">{{ noRows }}</p>
+            <p v-else-if="more > 0" class="num sticky left-0 w-fit px-4.5 py-4 text-faint sm:px-10">
+              {{ formatValue(more, 0) }} more rows
             </p>
-            <UiTable class="font-mono text-xs" :columns="previewColumns" :rows="previewRows" :row-key="(row) => row.line">
-              <!-- With several runs the first column is the file name, cut to leave the values room. -->
-              <template v-if="runs.length > 1" #cell-0="{ row }">
-                <span class="block max-w-18 truncate" :title="row[0]">{{ row[0] }}</span>
-              </template>
-            </UiTable>
-            <p v-if="previewRows.length === 0" class="border-t border-line py-4 text-faint">{{ noRows }}</p>
           </div>
         </div>
-      </section>
-    </div>
+        <SheetColumns
+          v-model:picked="picked"
+          class="w-80 border-l border-line py-3.5 pr-10 pl-4 max-lg:hidden"
+          :sheet
+          :options
+          :signals
+          @columns="edit({ columns: $event })"
+        />
+      </div>
+      <UiDialog v-model:open="choosing" title="Columns">
+        <SheetColumns v-model:picked="picked" :sheet :options :signals @columns="edit({ columns: $event })" />
+      </UiDialog>
+    </template>
   </UiPage>
 </template>
