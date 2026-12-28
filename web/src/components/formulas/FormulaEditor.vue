@@ -103,7 +103,7 @@ const missing = computed(() => {
   if (!draft.value.expression.trim()) return "Type a formula to see it on this run";
   if (previewError.value) return "No preview";
   if (!preview.data.value) return "Calculating…";
-  if (preview.data.value.time.length === 0) return "These signals have no samples in this run";
+  if (preview.data.value.time.length === 0) return "These signals have no readings in this run";
   return undefined;
 });
 
@@ -112,7 +112,7 @@ const complete = computed(
   () => draft.value.name.trim() !== "" && draft.value.expression.trim() !== "" && !previewError.value,
 );
 function submit() {
-  if (!complete.value) return;
+  if (!complete.value || save.isPending.value) return;
   save.mutate(draft.value, {
     onSuccess: (saved) => {
       emit("saved", saved.key);
@@ -129,7 +129,7 @@ const formulaId = useId();
     <form class="grid grid-cols-1 gap-5" @submit.prevent="submit">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
         <UiFormRow label="Name" class="sm:col-span-3">
-          <UiTextField v-model="draft.name" placeholder="CVT ratio" />
+          <UiTextField v-model="draft.name" placeholder="CVT ratio" :take-focus="!formula" />
         </UiFormRow>
         <UiFormRow label="Unit" class="sm:col-span-1">
           <UiTextField v-model="draft.units" placeholder="mm/s" />
@@ -148,7 +148,7 @@ const formulaId = useId();
           rows="2"
           spellcheck="false"
           placeholder="engine_rpm / bearing_rpm"
-          class="field-sizing-content min-h-16 resize-none rounded-md bg-hover px-2.75 py-2 font-mono text-sm outline-none placeholder:text-faint focus-visible:bg-selected focus-visible:inset-ring focus-visible:inset-ring-line-strong pointer-coarse:text-lg"
+          class="field-sizing-content min-h-16 resize-none rounded-md bg-hover px-2.75 py-2 font-mono text-sm outline-none placeholder:text-faint focus-visible:bg-selected focus-visible:inset-ring focus-visible:inset-ring-faint pointer-coarse:text-lg"
           @keydown.enter.exact.prevent="submit"
         />
         <div class="flex flex-wrap items-center gap-x-1 gap-y-1.5">

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row extends object">
 import { ArrowDown, ArrowUp, ChevronDown } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { withItem } from "../../lists.ts";
 import { cellOf, groupRows, ROWS_AT_ONCE } from "./table.ts";
 import type { Column, Sort } from "./types.ts";
@@ -8,8 +8,10 @@ import UiMore from "./UiMore.vue";
 
 /**
  * A table: a slot `cell-<key>` renders a column's cells, else they show `row[column.key]`. `group`
- * gives each row a heading that `v-model:collapsed` closes, its rows staying `inert` so columns
- * keep their widths. `active` marks the row shown elsewhere and makes rows emit `pick`.
+ * gives each row a heading, which stays in view while its rows scroll and that `v-model:collapsed`
+ * closes, its rows staying `inert` so columns keep their widths. A grouped table does not scroll
+ * sideways. `active` marks the row shown elsewhere and makes rows emit `pick`, and `point` when the
+ * pointer or the focus comes to one.
  */
 const { columns, rows, rowKey, group, active } = defineProps<{
   columns: Column[];
@@ -20,7 +22,7 @@ const { columns, rows, rowKey, group, active } = defineProps<{
 }>();
 const sort = defineModel<Sort>("sort");
 const collapsed = defineModel<string[]>("collapsed");
-const emit = defineEmits<{ pick: [row: Row] }>();
+const emit = defineEmits<{ pick: [row: Row]; point: [row: Row] }>();
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown>>();
 
@@ -36,8 +38,13 @@ const groups = computed(() => {
   });
 });
 
-function toggle(name: string, isOpen: boolean) {
+async function toggle(name: string, isOpen: boolean, event: MouseEvent) {
+  const body = (event.currentTarget as HTMLElement).closest("tbody");
   collapsed.value = withItem(collapsed.value ?? [], name, isOpen);
+  if (!isOpen) return;
+  // A heading stuck at the top stays under the pointer, and the next group comes up below it.
+  await nextTick();
+  body?.scrollIntoView({ block: "nearest" });
 }
 
 function sortBy(key: string) {
@@ -58,8 +65,9 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
 </script>
 
 <template>
-  <!-- Sideways only: a checkbox's touch area passes the last row by a pixel, which must not scroll. -->
-  <div class="relative overflow-x-auto overflow-y-hidden" :class="{ '-mx-2.5': active }">
+  <!-- Sideways only: a checkbox's touch area passes the last row by a pixel, which must not scroll.
+       Grouped, no scrolling box at all, which would keep the headings from sticking. -->
+  <div class="relative" :class="{ 'overflow-x-auto overflow-y-hidden': !group, '-mx-2.5': active }">
     <table class="w-full text-left whitespace-nowrap">
       <thead>
         <tr>
@@ -73,7 +81,8 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
               padding,
               {
                 'text-right': column.align === 'right',
-                'hidden sm:table-cell': column.optional,
+                'hidden sm:table-cell': column.optional === true,
+                'hidden @4xl:table-cell': column.optional === 'wide',
                 'w-full max-w-0 min-w-32': column.fill,
               },
             ]"
@@ -95,15 +104,21 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
           </th>
         </tr>
       </thead>
-      <tbody v-for="part in groups" :key="part.name">
+      <tbody v-for="(part, index) in groups" :key="part.name" :class="{ '-scroll-mt-3.5': index > 0 }">
         <tr v-if="part.name">
-          <th :colspan="columns.length" scope="rowgroup" class="pt-7.5 pb-2.5 font-semibold" :class="{ 'pl-2.5': active }">
+          <!-- A later heading sticks higher, over the one before, its words at the same height. -->
+          <th
+            :colspan="columns.length"
+            scope="rowgroup"
+            class="sticky z-10 bg-screen pb-1.5 font-semibold"
+            :class="[index > 0 ? '-top-3.5 pt-5' : 'top-0 pt-1.5', { 'pl-2.5': active }]"
+          >
             <button
               v-if="collapsed"
               type="button"
               :aria-expanded="part.open"
               class="-my-1 flex w-full cursor-pointer items-center gap-1.5 py-1 text-left pointer-coarse:-my-3 pointer-coarse:py-3"
-              @click="toggle(part.name, part.open)"
+              @click="toggle(part.name, part.open, $event)"
             >
               {{ part.name }}
               <ChevronDown class="size-3.5 text-faint transition-transform" :class="{ '-rotate-90': !part.open }" />
@@ -117,10 +132,13 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
           v-for="row in part.rows"
           :key="rowKey(row)"
           :inert="!part.open"
-          class="group"
+          class="group outline-none"
           :class="{ 'cursor-pointer': active }"
+          :tabindex="active ? -1 : undefined"
           :aria-current="active?.(row) || undefined"
           @click="active && emit('pick', row)"
+          @pointerenter="emit('point', row)"
+          @focusin="emit('point', row)"
         >
           <td
             v-for="column in columns"
@@ -129,9 +147,10 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
             :class="[
               padding,
               {
-                'border-t border-line py-2.5': part.open,
+                'border-t border-line py-2 pointer-coarse:py-2.5': part.open,
                 'num text-right': column.align === 'right',
-                'hidden sm:table-cell': column.optional,
+                'hidden sm:table-cell': column.optional === true,
+                'hidden @4xl:table-cell': column.optional === 'wide',
                 'w-full max-w-0 min-w-32': column.fill,
                 'border-transparent bg-selected': active?.(row),
                 'group-hover:bg-hover': active && !active(row),

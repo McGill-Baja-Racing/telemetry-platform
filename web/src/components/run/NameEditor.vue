@@ -64,7 +64,7 @@ const chartList = useId();
 </script>
 
 <template>
-  <UiDialog :open="edited !== undefined" :title="signal ? 'Edit signal' : 'Edit board'" @update:open="edited = undefined">
+  <UiDialog :open="edited !== undefined" :title="signal ? 'Edit signal' : 'Rename node'" @update:open="edited = undefined">
     <form class="grid grid-cols-1 gap-5" @submit.prevent="submit">
       <UiFormRow label="Name">
         <UiTextField v-model="draft.label" :placeholder="builtIn.label" take-focus />

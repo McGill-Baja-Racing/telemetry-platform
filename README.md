@@ -119,4 +119,4 @@ To link a race computer, set `CLOUD_URL` and `CLOUD_PASSWORD` in its `server/.en
 
 ## CSV files in a script
 
-Files start with a byte order mark, so that Excel reads them. With pandas, use `pd.read_csv(file)`, or add `sep=";", decimal=","` for a file made with **Decimals 1,5**. With Python's `csv` module, open the file with `encoding="utf-8-sig"`.
+Files start with a byte order mark, so that Excel reads them. With pandas, use `pd.read_csv(file)`, or add `sep=";", decimal=","` for a file made with **Decimal mark 1,5**. With Python's `csv` module, open the file with `encoding="utf-8-sig"`.

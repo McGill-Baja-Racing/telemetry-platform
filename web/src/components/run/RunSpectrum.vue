@@ -40,9 +40,9 @@ const missing = computed(() => {
   if (failure.value) return failure.value;
   if (!samples.value) return "Reading every sample…";
   if (samples.value.bucket !== null) {
-    return "Too many samples here for frequencies: zoom in to a few minutes";
+    return "Too many readings here for frequencies: zoom in to a few minutes";
   }
-  return "Too few samples here for frequencies: show a longer part of the run";
+  return "Too few readings here for frequencies: show a longer part of the run";
 });
 
 /** Below this, a range of minutes shows the course itself rather than the car. */

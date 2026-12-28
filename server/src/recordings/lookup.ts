@@ -3,7 +3,7 @@ import { createMiddleware } from "hono/factory";
 import { db, sql } from "../db/index.ts";
 import { recordings, signals } from "../db/schema.ts";
 
-export const notFound = { error: "No such recording" };
+export const notFound = { error: "No such run" };
 
 /** `importedAt` is the only date of a run without GPS time. */
 export const dated = {

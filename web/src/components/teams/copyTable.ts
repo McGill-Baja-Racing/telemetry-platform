@@ -28,7 +28,8 @@ function cellText(value: unknown, digits: number | undefined, decimal: string) {
         : value.toLocaleString("en-US", { ...options, minimumFractionDigits: digits });
     return number.replace(".", decimal);
   }
-  if (typeof value !== "string" || value === "–") return "";
+  // A dash is no value, dots one still being worked out: both paste as an empty cell.
+  if (typeof value !== "string" || value === "–" || value === "…") return "";
   const [, minutes, seconds] = CLOCK.exec(value) ?? [];
   if (minutes) {
     const hours = Math.floor(Number(minutes) / 60);

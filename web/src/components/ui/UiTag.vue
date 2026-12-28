@@ -10,7 +10,7 @@ const { color } = defineProps<{ color?: string }>();
     :style="
       color
         ? {
-            color: `var(--color-${color})`,
+            color: `color-mix(in oklab, var(--color-${color}) 80%, var(--color-fg))`,
             background: `color-mix(in oklab, var(--color-${color}) 15%, transparent)`,
           }
         : undefined

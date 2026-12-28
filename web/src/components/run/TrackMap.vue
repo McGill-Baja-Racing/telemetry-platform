@@ -17,6 +17,7 @@ const {
   cursor = null,
   car,
   gates = [],
+  dots = [],
   fill,
   onPlace,
 } = defineProps<{
@@ -26,6 +27,8 @@ const {
   cursor?: number | null;
   car?: Point & { isOld: boolean };
   gates?: Gate[];
+  /** Places to mark, each in a colour token, the last one on top. */
+  dots?: (Point & { color: string })[];
   fill?: boolean;
   onPlace?: (line: number, point: Point) => void;
 }>();
@@ -215,6 +218,16 @@ function nameOf({ sector, auto }: Gate) {
         :stroke-width="car ? 9 : 5"
         class="pointer-events-none"
         :class="car?.isOld ? 'fill-sunk stroke-muted' : 'fill-live stroke-screen'"
+      />
+      <circle
+        v-for="point in dots"
+        :key="point.color"
+        :cx="onMap(point)[0]"
+        :cy="onMap(point)[1]"
+        r="16"
+        stroke-width="5"
+        class="pointer-events-none stroke-screen"
+        :style="{ fill: `var(--color-${point.color})` }"
       />
     </svg>
     <figcaption v-if="scale" class="num flex items-center gap-2 text-sm text-faint">

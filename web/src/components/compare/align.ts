@@ -26,8 +26,10 @@ function interpolate(xs: number[], ys: number[], x: number) {
   return ys[i] + ((x - xs[i]) / (xs[i + 1] - xs[i])) * (ys[i + 1] - ys[i]);
 }
 
+type LapTrack = Pick<LapData, "lap" | "track">;
+
 /** Stretched to `length` metres: GPS measures the same lap a few metres longer or shorter. */
-function fixesOf({ lap, track }: LapData, length: number) {
+function fixesOf({ lap, track }: LapTrack, length: number) {
   const start = interpolate(track.time, track.distance, lap.start);
   const scale = length / lap.distance;
   const time = [0];
@@ -67,6 +69,16 @@ export function axisEnd(axis: Axis, [first, second]: [LapData, LapData]) {
   if (axis === "time")
     return Math.max(first.lap.end - first.lap.start, second.lap.end - second.lap.start);
   return first.whole ? Math.max(first.lap.distance, second.lap.distance) : first.lap.distance;
+}
+
+/** The second of each run at the position `x` of the axis, no later than its lap's end. */
+export function secondsAt(axis: Axis, [first, second]: readonly [LapTrack, LapTrack], x: number) {
+  const secondIn = (side: LapTrack) => {
+    const { time, distance } = fixesOf(side, first.lap.distance);
+    const into = axis === "distance" ? interpolate(distance, time, x) : x;
+    return Math.min(side.lap.start + into, side.lap.end);
+  };
+  return [secondIn(first), secondIn(second)] as const;
 }
 
 /**

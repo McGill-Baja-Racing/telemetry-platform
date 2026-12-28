@@ -24,17 +24,18 @@ const { items } = defineProps<{
     <div
       v-for="(item, index) in items"
       :key="item.label"
-      class="grid min-w-0 content-start gap-1.25 border-line py-3 pr-3 md:gap-2.25 md:py-5 md:pr-5 md:not-first:border-l md:not-first:pl-6"
+      class="grid min-w-0 content-start gap-1.25 border-line py-3 pr-3 md:pr-5 md:not-first:border-l md:not-first:pl-6"
       :class="{
         'border-l pl-3': items.length === 3 ? index > 0 : index % 2 === 1,
         'border-t': items.length !== 3 && index > 1,
         'md:border-t-0': index > 1,
       }"
     >
-      <dt class="truncate text-sm text-muted">{{ item.label }}</dt>
+      <!-- On a phone a long label may use the padding before the rule. -->
+      <dt class="truncate text-sm text-muted max-md:-mr-2">{{ item.label }}</dt>
       <dd>
         <component :is="item.to ? RouterLink : 'span'" :to="item.to" :class="{ 'hover:underline': item.to }">
-          <UiValue :value="item.value" :unit="item.unit" class="text-3xl md:text-4xl" />
+          <UiValue :value="item.value" :unit="item.unit" class="text-3xl font-semibold md:text-4xl" />
         </component>
       </dd>
       <dd v-if="item.change !== undefined" class="num text-sm text-muted">{{ item.change || "\u00a0" }}</dd>

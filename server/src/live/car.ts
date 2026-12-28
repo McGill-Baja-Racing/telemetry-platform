@@ -126,7 +126,8 @@ export class Car {
   }
 
   async rename(name: string, newName: string) {
-    if (isDownloading()) throw new MasterError(409, "Logs are coming off the car: try again after");
+    if (isDownloading())
+      throw new MasterError(409, "Logs are coming off the car: try again when they are done");
     await renameLog(this.master, name, newName);
     // Without an answer, only the car knows whether it followed: ask it now.
     this.#readAt = Number.NEGATIVE_INFINITY;

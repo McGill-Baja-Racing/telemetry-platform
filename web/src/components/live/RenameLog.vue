@@ -29,7 +29,7 @@ function save() {
 </script>
 
 <template>
-  <UiDialog :open="file !== null" title="Rename the recording" @update:open="file = null">
+  <UiDialog :open="file !== null" title="Rename run" @update:open="file = null">
     <form class="grid grid-cols-1 gap-5" @submit.prevent="save">
       <LogNameField v-model="typed" empty="Letters and digits" take-focus />
       <UiFormActions :can-save="logName(typed) !== '' && !isPending" :error="failure" @cancel="file = null" />

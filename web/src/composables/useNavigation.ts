@@ -19,6 +19,9 @@ export function useNavigation() {
     main: computed(() => mainNav.filter(exists)),
     teams: computed(() => teamNav.filter(exists)),
     phone: computed(() => mainNav.filter((item) => item.phone && exists(item))),
-    isActive: (item: NavItem) => route.path === item.to || route.path.startsWith(`${item.to}/`),
+    isActive: (item: NavItem) =>
+      [item.to, ...(item.also ?? [])].some(
+        (to) => route.path === to || route.path.startsWith(`${to}/`),
+      ),
   };
 }

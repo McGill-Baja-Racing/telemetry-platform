@@ -4,10 +4,9 @@ import { refDebounced } from "@vueuse/core";
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
 import NoteThread from "../components/notes/NoteThread.vue";
-import { momentLabel, noteLink, useNotes } from "../components/notes/notes.ts";
-import { runLabel } from "../components/run/run.ts";
+import { momentLabel, type Note, noteLink, useNotes } from "../components/notes/notes.ts";
+import { formatStarted, isToldByStart, runLabel } from "../components/run/run.ts";
 import AllCarsButton from "../components/shell/AllCarsButton.vue";
-import TeamFold from "../components/shell/TeamFold.vue";
 import { ROWS_AT_ONCE } from "../components/ui/table.ts";
 import UiLoading from "../components/ui/UiLoading.vue";
 import UiMore from "../components/ui/UiMore.vue";
@@ -15,7 +14,6 @@ import UiPage from "../components/ui/UiPage.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
 import UiTextField from "../components/ui/UiTextField.vue";
 import { useCars } from "../composables/useCars.ts";
-import { useMyTeam } from "../composables/useMyTeam.ts";
 import { useQueryParam } from "../composables/useQueryParam.ts";
 import { momentFormat } from "../format.ts";
 import { teamOptions } from "../navigation.ts";
@@ -34,10 +32,10 @@ const notes = computed(() => data.value?.filter(({ run }) => isOfCar(run)));
 
 const drawn = ref(ROWS_AT_ONCE);
 const filtered = computed(() => search.value !== "" || team.value !== ALL);
-const myTeam = useMyTeam();
-const unfolded = computed(
-  () => filtered.value || !notes.value?.some((note) => note.team === myTeam.value),
-);
+
+function runLine(run: Note["run"]) {
+  return isToldByStart(run) ? `Run of ${formatStarted(run)}` : runLabel(run);
+}
 </script>
 
 <template>
@@ -59,24 +57,20 @@ const unfolded = computed(
       {{ filtered ? "No note matches" : "No notes yet" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}
       <AllCarsButton />
     </p>
-    <div v-else class="grid max-w-3xl grid-cols-1 gap-3">
-      <TeamFold v-slot="{ shown }" :items="notes" :team-of="(note) => note.team" :keep="() => unfolded">
-        <ul class="relative grid grid-cols-1 divide-y divide-line border-y border-line">
-          <li v-for="note in shown.slice(0, drawn)" :key="note.id" class="py-4">
-            <NoteThread :note open :when="momentFormat.format(Date.parse(note.createdAt))">
-              <RouterLink
-                :to="noteLink(note)"
-                class="mt-1 flex max-w-full min-w-0 items-center gap-1 justify-self-start text-sm text-muted hover:text-fg pointer-coarse:py-2"
-              >
-                <span class="min-w-0 truncate">{{ runLabel(note.run) }}</span>
-                <span class="num whitespace-nowrap">· {{ momentLabel(note.at) }}</span>
-                <ChevronRight class="size-3.5 flex-none" />
-              </RouterLink>
-            </NoteThread>
-          </li>
-          <UiMore v-model="drawn" :total="shown.length" />
-        </ul>
-      </TeamFold>
-    </div>
+    <ul v-else class="relative grid max-w-3xl grid-cols-1 divide-y divide-line border-y border-line">
+      <li v-for="note in notes.slice(0, drawn)" :key="note.id" class="py-4">
+        <NoteThread :note open :when="momentFormat.format(Date.parse(note.createdAt))">
+          <RouterLink
+            :to="noteLink(note)"
+            class="mt-1 flex max-w-full min-w-0 items-center gap-1 justify-self-start text-sm text-muted hover:text-fg pointer-coarse:py-2"
+          >
+            <span class="min-w-0 truncate">{{ runLine(note.run) }}</span>
+            <span v-if="note.at !== null" class="num ml-2 whitespace-nowrap">{{ momentLabel(note.at) }}</span>
+            <ChevronRight class="size-3.5 flex-none" />
+          </RouterLink>
+        </NoteThread>
+      </li>
+      <UiMore v-model="drawn" :total="notes.length" />
+    </ul>
   </UiPage>
 </template>

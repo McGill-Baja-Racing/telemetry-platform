@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { type Car, useCars } from "../../composables/useCars.ts";
 import { localDay } from "../../format.ts";
 import type { MenuItem } from "../ui/types.ts";
@@ -13,6 +13,7 @@ const { size } = defineProps<{ size?: "sm" | "md" }>();
 
 const { cars, picked, shown, isSaved } = useCars();
 const editing = ref<Car>();
+const button = useTemplateRef("button");
 /** Set until the menu has closed, since a closing menu moves the focus. */
 let toEdit: Car | undefined;
 
@@ -49,6 +50,8 @@ function edit(car: Car) {
 function onClosed(event: Event) {
   if (!toEdit) return;
   event.preventDefault();
+  // Where the dialog gives the focus back when it closes.
+  button.value?.focus();
   editing.value = toEdit;
   toEdit = undefined;
 }
@@ -57,6 +60,7 @@ function onClosed(event: Event) {
 <template>
   <UiMenu :items @closed="onClosed">
     <button
+      ref="button"
       type="button"
       :disabled="!isSaved"
       class="flex min-w-0 cursor-pointer items-center inset-ring inset-ring-line-strong transition-colors not-disabled:hover:bg-hover disabled:cursor-default"

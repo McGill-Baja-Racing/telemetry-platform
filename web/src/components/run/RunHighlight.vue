@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight, X } from "@lucide/vue";
 import { useQuery } from "@tanstack/vue-query";
 import { computed, ref, watchEffect } from "vue";
-import { formatClock } from "../../format.ts";
+import { countOf, formatClock } from "../../format.ts";
 import type { Signal } from "../../signals.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
 import { MS } from "../chart/view.ts";
@@ -66,7 +66,7 @@ const summary = computed(() => {
   if (!whole.value || !highlight.value) return "";
   if (count === 0) return "Not once in this run";
   const total = moments.value.reduce((sum, [from, to]) => sum + to - from, 0);
-  const which = current.value < 0 ? `${count} moments` : `Moment ${current.value + 1} of ${count}`;
+  const which = current.value < 0 ? countOf(count, "moment") : `Moment ${current.value + 1} of ${count}`;
   return `${which}, ${formatClock(total, false)} in all`;
 });
 

@@ -79,7 +79,7 @@ async function countNeeded(list: Calculated[], { where }: Needed) {
   const total = counts.reduce((sum, { count }) => sum + count, 0);
   const operations = list.reduce((sum, { node }) => sum + operationsIn(node), 0);
   if (total > MOST_READ || total * operations > MOST_DONE) {
-    const error = { error: "Too many samples to calculate here: pick a shorter part of the run" };
+    const error = { error: "Too many readings to calculate here: pick a shorter part of the run" };
     throw new HTTPException(400, { res: Response.json(error, { status: 400 }) });
   }
   return new Map(counts.map(({ canId, count }) => [canId, count]));

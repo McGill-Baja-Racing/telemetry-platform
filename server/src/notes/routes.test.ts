@@ -105,7 +105,7 @@ test("refuses a moment outside the run, and text that is empty or very long", as
     { error: "A note takes at most 2,000 characters" },
   ]);
   expect(await post({ text: "a".repeat(2_000_000) })).toMatchObject([400, {}]);
-  expect(await post({ runId: 2_000_000_000 })).toEqual([404, { error: "No such recording" }]);
+  expect(await post({ runId: 2_000_000_000 })).toEqual([404, { error: "No such run" }]);
   expect((await post({ at: 60, text: "a".repeat(2000) }))[0]).toBe(201);
 
   const [kept] = await list({ run: String(runId) });

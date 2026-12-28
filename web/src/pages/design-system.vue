@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Flag, Pencil, Plus, Search, Square } from "@lucide/vue";
+import { Download, Flag, Pencil, Plus, Search, Square, Trash2 } from "@lucide/vue";
 import { ref } from "vue";
 import LineChart from "../components/chart/LineChart.vue";
 import type { ChartSettings } from "../components/chart/types.ts";
@@ -12,13 +12,13 @@ import UiButton from "../components/ui/UiButton.vue";
 import UiCheckbox from "../components/ui/UiCheckbox.vue";
 import UiDateRange from "../components/ui/UiDateRange.vue";
 import UiDialog from "../components/ui/UiDialog.vue";
+import UiFacts from "../components/ui/UiFacts.vue";
 import UiFigures from "../components/ui/UiFigures.vue";
 import UiFormActions from "../components/ui/UiFormActions.vue";
 import UiFormRow from "../components/ui/UiFormRow.vue";
 import UiIconButton from "../components/ui/UiIconButton.vue";
 import UiIssue from "../components/ui/UiIssue.vue";
 import UiKbd from "../components/ui/UiKbd.vue";
-import UiKeyValues from "../components/ui/UiKeyValues.vue";
 import UiMenu from "../components/ui/UiMenu.vue";
 import UiPage from "../components/ui/UiPage.vue";
 import UiProgress from "../components/ui/UiProgress.vue";
@@ -78,8 +78,8 @@ const nodes = [
 const states: { state: CarState; detail?: string }[] = [
   { state: "recording", detail: "Endurance loop, second stint, 5:03" },
   { state: "starting" },
-  { state: "idle", detail: "Last recording stopped at 14:45" },
-  { state: "reconnecting", detail: "No data for 6 s" },
+  { state: "idle", detail: "Last run: evening-test" },
+  { state: "reconnecting", detail: "No data for 0:06, still recording" },
   { state: "offline", detail: "Last seen at 17:12" },
   { state: "connected", detail: "Logs are collected automatically" },
 ];
@@ -140,6 +140,7 @@ const speed = [
         <UiButton variant="primary">Open run</UiButton>
         <UiButton><Download />Export</UiButton>
         <UiButton variant="quiet">Cancel</UiButton>
+        <UiButton variant="danger"><Trash2 />Delete for everyone</UiButton>
         <UiButton variant="live" shortcut="M"><Flag />Mark moment</UiButton>
         <UiButton size="sm">Small</UiButton>
         <UiMenu :items="menu">
@@ -186,8 +187,8 @@ const speed = [
         label="Format"
         class="max-w-120"
         :options="[
-          { value: 'all', label: 'All signals', detail: 'Every sample of every signal, one per row', aside: 'Built in' },
-          { value: 'power', label: 'Powertrain', detail: '8 columns, a row per Engine speed sample', aside: 'Powertrain' },
+          { value: 'all', label: 'All signals', detail: 'Every reading of every signal, one per row' },
+          { value: 'power', label: 'Powertrain', detail: '8 columns, a row per Engine speed reading', aside: 'Powertrain' },
         ]"
       />
       <div>
@@ -225,8 +226,7 @@ const speed = [
           { label: 'Peak acceleration Z', value: '3.42', unit: 'g' },
         ]"
       />
-      <UiKeyValues
-        class="max-w-96"
+      <UiFacts
         :items="[
           { label: 'CAN drops', value: '0' },
           { label: 'Log drops', value: '3' },
@@ -261,7 +261,7 @@ const speed = [
           </UiTable>
         </template>
         <template #counters>
-          <UiKeyValues :items="[{ label: 'CAN receive errors', value: '0' }]" class="max-w-96" />
+          <UiFacts :items="[{ label: 'CAN receive errors', value: '0' }]" />
         </template>
       </UiTabs>
     </UiSection>

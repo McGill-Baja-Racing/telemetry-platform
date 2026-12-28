@@ -35,6 +35,7 @@ const {
   reference,
   moment,
   at,
+  firstOnTop,
 } = defineProps<{
   title: string;
   unit?: string;
@@ -53,6 +54,8 @@ const {
   reference?: number;
   moment?: number;
   at?: number;
+  /** Draws the first series over the others, not under them. */
+  firstOnTop?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -110,8 +113,11 @@ const amplitudeScale: uPlot.Scale = {
 const decades: uPlot.Axis.Filter = (_, splits) =>
   splits.map((value) => (Number.isInteger(Math.log10(value)) ? value : null));
 
+/** From the bottom up, as uPlot draws them. */
+const stacked = <T,>(list: T[]) => (firstOnTop ? list.toReversed() : list);
+
 function data(): uPlot.AlignedData {
-  return [time, ...lines.value.map((values) => withGaps(time, values, maxSpan()))];
+  return [time, ...stacked(lines.value).map((values) => withGaps(time, values, maxSpan()))];
 }
 
 function onSelect(self: uPlot) {
@@ -150,7 +156,8 @@ function draw() {
   const style = getComputedStyle(document.documentElement);
   const token = (name: string) => style.getPropertyValue(`--color-${name}`).trim() || name;
   const font = `11px ${style.getPropertyValue("--font-sans")}`;
-  const strokes = series.map((line) => token(line.color));
+  const drawn = stacked(series);
+  const strokes = drawn.map((line) => token(line.color));
   const axisStyle: uPlot.Axis = {
     stroke: token("faint"),
     font,
@@ -184,7 +191,7 @@ function draw() {
           grid: { ...axisStyle.grid, ...(axis === "frequency" && { filter: decades }) },
         },
       ],
-      series: [{}, ...series.map((line, index) => ({ label: line.label, stroke: strokes[index], width: 1.5 }))],
+      series: [{}, ...drawn.map((line, index) => ({ label: line.label, stroke: strokes[index], width: 1.5 }))],
       hooks: {
         setSelect: [onSelect],
         setCursor: [onCursor],
@@ -222,7 +229,7 @@ useResizeObserver(plot, ([entry]) => {
   <figure ref="frame" class="relative m-0 min-w-0" :class="{ 'flex h-full flex-col': fill }">
     <figcaption class="flex items-start gap-2.5 pb-2" :class="{ 'pl-11': !fill }">
       <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
-        <h3>{{ title }}</h3>
+        <h2 class="text-base">{{ title }}</h2>
         <span v-if="unit" class="text-sm text-faint">{{ unit }}</span>
         <span v-if="smoothing" class="text-sm text-faint">smoothed over {{ smoothing }} s</span>
         <ChartLegend

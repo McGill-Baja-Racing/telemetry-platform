@@ -18,12 +18,14 @@ const FURTHEST = 10;
 
 const idsOf = (runs: TeamRun[]) => runs.map((run) => run.id).join(",");
 
-const dayOption = ([day, runs]: [string, TeamRun[]]) => ({
-  label: testDay(`${day}T00:00`),
-  value: day,
-  aside: countOf(runs.length, "run"),
-  text: formatDays([day, day]),
-});
+const dayOption =
+  (has: (run: TeamRun) => boolean) =>
+  ([day, runs]: [string, TeamRun[]]) => ({
+    label: testDay(`${day}T00:00`),
+    value: day,
+    aside: runs.some(has) ? countOf(runs.length, "run") : "No data",
+    text: formatDays([day, day]),
+  });
 
 function daysBefore(
   days: [string, TeamRun[]][],
@@ -37,6 +39,21 @@ function daysBefore(
     .map(([day, runs]) => ({ day, ids: idsOf(runs) }));
 }
 
+/** The runs of the cars shown by test day, newest first, and the request that reads them. */
+function useTeamDays(isShown: (run: TeamRun) => boolean) {
+  const runs = useQuery({
+    queryKey: ["team-runs"],
+    queryFn: () => parseResponse(api.runs.$get()),
+    staleTime: 0,
+  });
+  const days = computed(() =>
+    [
+      ...Map.groupBy((runs.data.value ?? []).filter(isShown), (run) => localDay(run.startedAt)),
+    ].reverse(),
+  );
+  return { runs, days };
+}
+
 /**
  * A test day, kept in the address, with what `read` gives for its runs; by default the last day
  * with data from the `sensor`. `figuresOf` gives the top figures, compared with an earlier day.
@@ -47,18 +64,9 @@ export function useTeamDay<Data>(
   sensor?: Sensor,
   figuresOf: (data: Data) => TeamFigure[] = () => [],
 ) {
-  const { data: runs, error: runsError } = useQuery({
-    queryKey: ["team-runs"],
-    queryFn: () => parseResponse(api.runs.$get()),
-    staleTime: 0,
-  });
   const { cars, isShown } = useCars();
   const has = (run: TeamRun) => !sensor || run[sensor];
-  const days = computed(() =>
-    [
-      ...Map.groupBy((runs.value ?? []).filter(isShown), (run) => localDay(run.startedAt)),
-    ].reverse(),
-  );
+  const { runs, days } = useTeamDays(isShown);
   const picked = useQueryParam("day");
   const shown = computed(
     () =>
@@ -67,7 +75,7 @@ export function useTeamDay<Data>(
       days.value[0],
   );
   const ids = computed(() => idsOf(shown.value?.[1] ?? []));
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["team-day", key, ids],
     queryFn: () => read({ runs: ids.value }),
     enabled: computed(() => ids.value !== ""),
@@ -81,7 +89,7 @@ export function useTeamDay<Data>(
   const figures = useFigures({ key, read, figuresOf, data, earlier });
 
   return reactive({
-    days: computed(() => days.value.map(dayOption)),
+    days: computed(() => days.value.map(dayOption(has))),
     day: computed({
       get: () => shown.value?.[0],
       set: (day) => {
@@ -94,10 +102,17 @@ export function useTeamDay<Data>(
       const later = days.value.slice(0, shown.value ? days.value.indexOf(shown.value) : 0);
       return later.some(([, list]) => list.some(has)) ? 0 : later.length;
     }),
-    loaded: computed(() => runs.value !== undefined),
+    loaded: computed(
+      () => runs.data.value !== undefined && (ids.value === "" || data.value !== undefined),
+    ),
     data,
     figures,
-    error: computed(() => runsError.value ?? error.value),
+    error: computed(() => runs.error.value ?? error.value),
+    /** Reads again what failed. */
+    retry: () => {
+      if (runs.error.value) runs.refetch();
+      else refetch();
+    },
   });
 }
 export type TeamDay = Omit<ReturnType<typeof useTeamDay>, "data">;

@@ -107,7 +107,7 @@ test("goes on from what arrived before a cut, and answers again a sender that mi
 test("refuses a file without a whole sample", async () => {
   const response = await upload("empty.bin", [Buffer.alloc(10)]);
   expect(response.status).toBe(400);
-  expect(await response.json()).toEqual({ error: "empty.bin has no samples" });
+  expect(await response.json()).toEqual({ error: "empty.bin has no readings" });
 });
 
 test("stores the signals the laptop knows", async () => {

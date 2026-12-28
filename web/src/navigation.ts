@@ -19,12 +19,14 @@ export type NavItem = {
   icon: Component;
   color?: string;
   phone?: boolean;
+  /** Pages reached from this one, on which it stays selected. */
+  also?: string[];
 };
 
 /** An entry shows up once its page exists in src/pages. */
 export const mainNav: NavItem[] = [
   { label: "Live", to: "/live", icon: Radio, phone: true },
-  { label: "Runs", to: "/runs", icon: Rows3, phone: true },
+  { label: "Runs", to: "/runs", icon: Rows3, phone: true, also: ["/compare", "/export"] },
   { label: "Notes", to: "/notes", icon: MessageSquare, phone: true },
   { label: "Car", to: "/car", icon: CarFront, phone: true },
 ];

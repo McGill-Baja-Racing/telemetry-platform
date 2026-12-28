@@ -60,7 +60,7 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
   const samples = () => readSamples(createReadStream(path, { start: utcBytes }));
   const first = utcBytes > 0 ? await firstUtc(createReadStream(path, { end: utcBytes - 1 })) : null;
   const summary = await summarize(samples(), first);
-  if (summary.sampleCount === 0) throw new Error(`${file.name} has no samples`);
+  if (summary.sampleCount === 0) throw new Error(`${file.name} has no readings`);
   const offsetMs = summary.clockOffsetMs ?? 0;
 
   const imported = await sql.begin(async (tx) => {

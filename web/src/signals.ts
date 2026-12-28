@@ -51,7 +51,7 @@ const styles: Record<string, Style> = {
     chart: "Engine speed",
   },
   engine_rpm_aim: {
-    label: "Engine speed, AiM",
+    label: "Engine speed (AiM)",
     short: "AiM",
     color: "electronics",
     chart: "Engine speed",
@@ -98,6 +98,7 @@ const styles: Record<string, Style> = {
 const otherLabels: Record<string, string> = {
   gps_latitude: "GPS latitude",
   gps_longitude: "GPS longitude",
+  generic_adc_voltage: "ADC voltage",
 };
 
 const calculated = shallowRef(new Map<string, { name: string; team: string }>());
@@ -230,7 +231,12 @@ export function chartsOf(signals: Signal[], values: Record<string, ChartSeries["
     digits: list[0].digits,
     names: list.map((signal) => signal.name),
     series: list.map(
-      ({ name, short, color }): ChartSeries => ({ label: short, color, values: values[name] }),
+      ({ name, label, short, color }): ChartSeries => ({
+        // Alone under its own name, the chart's title says it all.
+        label: list.length === 1 && title === label ? "" : short,
+        color,
+        values: values[name],
+      }),
     ),
   }));
 }

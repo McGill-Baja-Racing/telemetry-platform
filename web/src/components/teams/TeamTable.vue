@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Row extends { run: number } & Partial<Moment>">
-import { Check, Copy } from "@lucide/vue";
+import { Check, ChevronRight, Copy } from "@lucide/vue";
 import { refAutoReset } from "@vueuse/core";
 import { computed } from "vue";
 import { RouterLink, useRouter } from "vue-router";
@@ -7,6 +7,7 @@ import { useDecimal } from "../../composables/useDecimal.ts";
 import { formatValue, localDay, timeFormat } from "../../format.ts";
 import { logTitle } from "../live/logName.ts";
 import { momentLink } from "../run/queries.ts";
+import { nameStyle } from "../run/run.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiSection from "../ui/UiSection.vue";
 import UiTable from "../ui/UiTable.vue";
@@ -17,11 +18,13 @@ import type { Moment, TeamColumn, TeamDay } from "./teamDay.ts";
  * A table of a team's page, a row per run or moment, which opens it. A slot named after a column
  * draws its cells, and the table copies into a spreadsheet.
  */
-const { title, day, columns, rows } = defineProps<{
+const { title, day, columns, rows, crowded } = defineProps<{
   title: string;
   day: TeamDay;
   columns: TeamColumn<Row>[];
   rows: Row[];
+  /** Many columns: the run's name shows only where there is room. */
+  crowded?: boolean;
 }>();
 defineSlots<Record<string, (props: { row: Row }) => unknown>>();
 
@@ -35,7 +38,8 @@ function at(write: (ms: number) => string) {
   };
 }
 const timeOf = at(timeFormat.format);
-const nameOf = ({ run }: Row) => logTitle(runs.value.get(run)?.name ?? "");
+const fileOf = ({ run }: Row) => runs.value.get(run)?.name ?? "";
+const nameOf = (row: Row) => logTitle(fileOf(row));
 
 const when = [
   { label: "Date", value: at(localDay) },
@@ -44,7 +48,7 @@ const when = [
 
 const shown = computed((): TeamColumn<Row>[] => [
   { key: "time", label: "Time", parts: when },
-  { key: "run", label: "Run", fill: true, optional: true, text: nameOf },
+  { key: "run", label: "Run", fill: true, optional: crowded ? "wide" : true, text: nameOf },
   ...columns.map((column) => ({ align: "right" as const, ...column })),
 ]);
 
@@ -78,12 +82,12 @@ function copy() {
       @pick="router.push(momentLink($event))"
     >
       <template #cell-time="{ row }">
-        <RouterLink :to="momentLink(row)" class="num hover:underline" @click.stop>
-          {{ timeOf(row) }}
+        <RouterLink :to="momentLink(row)" class="num inline-flex items-center gap-0.5 hover:underline" @click.stop>
+          {{ timeOf(row) }}<ChevronRight class="size-3.5 flex-none text-faint" />
         </RouterLink>
       </template>
       <template #cell-run="{ row }">
-        <span class="font-mono text-xs">{{ nameOf(row) }}</span>
+        <span :class="nameStyle(fileOf(row))">{{ nameOf(row) }}</span>
       </template>
       <template v-for="column in columns" :key="column.key" #[`cell-${column.key}`]="{ row }">
         <slot :name="column.key" :row>

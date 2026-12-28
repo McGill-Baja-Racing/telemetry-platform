@@ -6,7 +6,7 @@ const { inverse = false } = defineProps<{ inverse?: boolean }>();
 <template>
   <kbd
     class="inline-flex flex-none items-center rounded-sm px-1.25 py-0.75 font-sans text-2xs leading-none font-medium"
-    :class="inverse ? 'opacity-70 inset-ring inset-ring-current' : 'text-faint inset-ring inset-ring-line-strong'"
+    :class="inverse ? 'inset-ring inset-ring-current/60' : 'text-faint inset-ring inset-ring-line-strong'"
   >
     <slot />
   </kbd>

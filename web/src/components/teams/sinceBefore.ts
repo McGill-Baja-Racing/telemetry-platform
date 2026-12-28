@@ -8,7 +8,6 @@ export type TeamFigure = {
   value: number | null | undefined;
   digits: number;
   unit?: string;
-  hint?: string;
   to?: RouteLocationRaw;
   /**
    * Set when two days can be compared: `from` names the sensor, `place` matters if the ground does.
@@ -104,10 +103,10 @@ export function useFigures<Data>({ key, read, figuresOf, data, earlier }: Source
   });
   return computed(() =>
     figures.value.map((figure) => {
-      const { label, value, digits, unit, hint, to, like } = figure;
+      const { label, value, digits, unit, to, like } = figure;
       const compares = like && value != null && earlier.value.length > 0;
       const change = compares ? sinceText(figure, past.value?.[label]) : undefined;
-      return { label, value: formatValue(value, digits), unit, hint, to, change };
+      return { label, value: formatValue(value, digits), unit, to, change };
     }),
   );
 }

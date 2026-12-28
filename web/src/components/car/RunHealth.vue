@@ -6,9 +6,8 @@ import CarNodes from "./CarNodes.vue";
 import CarProblems from "./CarProblems.vue";
 import { useRunHealth } from "./health.ts";
 
-/** How the car did during a run: its nodes, and what failed. `show` comes when a problem's link is followed. */
+/** How the car did during a run: what failed, and its nodes. */
 const { runId } = defineProps<{ runId: number | string }>();
-const emit = defineEmits<{ show: [] }>();
 
 const { data: report, error, refetch } = useRunHealth(() => runId);
 </script>
@@ -16,18 +15,18 @@ const { data: report, error, refetch } = useRunHealth(() => runId);
 <template>
   <UiLoading v-if="error || !report" what="the car's health" :error @retry="refetch()" />
   <p v-else-if="report.firmware === 'none'" class="text-muted">
-    This run has no health data: its log holds no health frame from the car.
+    The car sent no health data during this run
   </p>
   <p v-else-if="report.firmware === 'older'" class="text-muted">
-    This run was recorded with an older firmware, whose health frames are not decoded.
+    No health data: this run was recorded with an older firmware
   </p>
   <div v-else class="grid grid-cols-1 gap-10">
+    <UiSection title="Problems">
+      <p v-if="report.problems.length === 0" class="text-muted">No problem reported</p>
+      <CarProblems v-else :run-id="report.run.id" :problems="report.problems" />
+    </UiSection>
     <UiSection title="Nodes">
       <CarNodes :nodes="report.nodes" :duration="durationOf(report.run)" />
-    </UiSection>
-    <UiSection title="Problems">
-      <p v-if="report.problems.length === 0" class="text-muted">No problem reported during this run.</p>
-      <CarProblems v-else :run-id="report.run.id" :problems="report.problems" @show="emit('show')" />
     </UiSection>
   </div>
 </template>

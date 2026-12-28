@@ -32,14 +32,14 @@ export const EXPLANATIONS: Record<ProblemCode, Explanation> = {
   samples_dropped: {
     tone: "warn",
     title: "Readings lost",
-    effect: "Samples that were taken never reached the log.",
+    effect: "Readings that were taken never reached the log.",
     cause: "A queue filled up faster than it emptied, or a write to the SD card failed.",
     check: "Look for CAN or SD card problems in the same run.",
   },
   bad_timestamp: {
     tone: "crit",
-    title: "Samples with impossible times",
-    effect: "Samples were stamped before the clock started: the logger drops the engine's.",
+    title: "Readings with impossible times",
+    effect: "Readings were stamped before the clock started: the logger drops the engine's.",
     cause: "The node's clock was not in step with the logger's.",
   },
   no_time_sync: {
@@ -93,7 +93,7 @@ export const EXPLANATIONS: Record<ProblemCode, Explanation> = {
   sd_write: {
     tone: "crit",
     title: "SD card write failed",
-    effect: "Samples or GPS times may be missing from this log.",
+    effect: "Readings or GPS times may be missing from this log.",
     cause: "A write to the card failed, or a log file was lost.",
     check: "Check that the card is seated, powered and formatted as FAT.",
   },

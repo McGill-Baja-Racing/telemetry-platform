@@ -11,14 +11,14 @@ const model = defineModel<T>({ required: true });
 </script>
 
 <template>
-  <TabsRoot v-model="model" class="grid grid-cols-1 gap-6">
-    <div class="flex flex-wrap gap-y-4">
+  <TabsRoot v-model="model" class="grid grid-cols-1 gap-4">
+    <div class="flex flex-wrap gap-y-2">
       <TabsList class="relative flex min-w-full flex-1 gap-x-5.5 overflow-x-auto border-b border-line scrollbar-none @2xl:min-w-0">
         <TabsTrigger
           v-for="tab in tabs"
           :key="tab.value"
           :value="tab.value"
-          class="inline-flex h-11 flex-none cursor-pointer items-center gap-1.5 font-medium whitespace-nowrap text-faint transition-colors hover:text-fg data-[state=active]:text-fg"
+          class="inline-flex h-11 flex-none cursor-pointer items-center justify-center gap-1.5 font-medium whitespace-nowrap text-faint transition-colors hover:text-fg data-[state=active]:text-fg pointer-coarse:min-w-11"
         >
           {{ tab.label }}
           <span v-if="tab.count !== undefined" class="num text-xs text-faint">{{ tab.count }}</span>

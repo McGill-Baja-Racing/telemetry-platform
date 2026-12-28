@@ -3,21 +3,23 @@ import { ChevronRight, Download } from "@lucide/vue";
 import { computed } from "vue";
 import { allSignals, csvPath, useFormats } from "../export/formats.ts";
 import UiButton from "../ui/UiButton.vue";
-import UiKeyValues from "../ui/UiKeyValues.vue";
+import UiFacts from "../ui/UiFacts.vue";
 import { useRun } from "./queries.ts";
 import RunName from "./RunName.vue";
-import { runFacts } from "./run.ts";
+import { trackFacts } from "./run.ts";
 import TrackMap from "./TrackMap.vue";
 
-/** The run picked in the list: its track, when, how long and how far, and its laps. */
-const { run } = defineProps<{
-  run: { id: number; name: string; startedAt: string; endedAt: string; gpsTime: boolean };
-}>();
+/**
+ * The run picked in the list: its name, its track, how far it went with its laps, and its
+ * downloads, each at the same height from run to run. While runs are `ticked`, opening this one is
+ * no longer the main action.
+ */
+const { run, ticked } = defineProps<{ run: { id: number; name: string }; ticked: boolean }>();
 
 const loaded = useRun(() => String(run.id));
-const { hasTrack, distance, laps, lapsRead, gates, place } = loaded;
+const { hasTrack, distance, laps, gates, place } = loaded;
 const { data: track, isError: trackFailed } = loaded.track;
-const facts = computed(() => runFacts(run, distance.value, laps.value));
+const facts = computed(() => trackFacts(distance.value, laps.value));
 const { data: formats } = useFormats();
 const downloads = computed(() => [allSignals, ...(formats.value ?? [])].slice(0, 3));
 const trackState = computed(() => {
@@ -28,16 +30,20 @@ const trackState = computed(() => {
 
 <template>
   <aside class="grid content-start gap-4" aria-label="Selected run">
-    <TrackMap v-if="track && hasTrack" :track :gates @place="place" />
-    <div v-else class="grid aspect-video place-items-center rounded-lg bg-sunk text-sm text-faint">
-      {{ trackState }}
+    <RunName :key="run.id" :run tag="h2" class="min-h-8 content-center" />
+    <UiButton :variant="ticked ? 'default' : 'primary'" :to="`/runs/${run.id}`" class="justify-center">
+      Open run
+    </UiButton>
+    <div class="h-53">
+      <!-- Keyed: a filled map holds its frame, which must not be the last run's. -->
+      <TrackMap v-if="track && hasTrack" :key="run.id" fill :track :gates @place="place" />
+      <div v-else class="grid h-full place-items-center rounded-lg bg-sunk text-sm text-faint">
+        {{ trackState }}
+      </div>
     </div>
-    <RunName :key="run.id" :run tag="h2" />
-    <UiKeyValues :items="facts" />
-    <p v-if="hasTrack && lapsRead && gates.length === 0" class="text-sm text-faint">Click the track to set the start line</p>
-    <UiButton variant="primary" :to="`/runs/${run.id}`" class="justify-center">Open run</UiButton>
+    <UiFacts :items="facts" class="min-h-5" />
     <div class="grid gap-0.5">
-      <span class="pb-1 text-sm text-faint">Download</span>
+      <span class="pb-1 text-sm text-faint">Download CSV</span>
       <UiButton
         v-for="format in downloads"
         :key="format.id"

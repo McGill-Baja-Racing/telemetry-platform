@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  allOf,
   chartableSignals,
   chartsOf,
   nameCalculated,
@@ -18,7 +19,7 @@ test("lists sensors first, unknown CAN IDs by number, and no health frames", () 
 
   expect([...groups].map(([node, list]) => [node, list.map((signal) => signal.label)])).toEqual([
     ["Engine node", ["Engine speed"]],
-    ["AiM dash", ["Engine speed, AiM"]],
+    ["AiM dash", ["Engine speed (AiM)"]],
     ["Unknown CAN IDs", ["Unknown 0x098"]],
   ]);
 });
@@ -38,6 +39,18 @@ test("names calculated signals by their formula, in their team's colour, before 
     chart: "CVT ratio",
     digits: 2,
   });
+});
+
+test("leaves a signal's name to its chart's title when they are the same", () => {
+  const signals = [
+    { name: "gps_speed", node: "master_gps", units: "km/h" },
+    { name: "mpu_accel_x", node: "mpu_node_3", units: "g" },
+  ];
+  const charts = chartsOf(allOf(chartableSignals(signals)), {});
+  expect(charts.map(({ title, series }) => [title, series[0].label])).toEqual([
+    ["GPS speed", ""],
+    ["Acceleration", "X"],
+  ]);
 });
 
 const hubs = ["fl", "fr", "rl", "rr"].map((corner) => `hub_temp_${corner}`);
