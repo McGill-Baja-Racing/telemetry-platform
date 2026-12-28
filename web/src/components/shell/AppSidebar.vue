@@ -36,6 +36,7 @@ const groups = computed(() => [
         v-for="item in group.items"
         :key="item.to"
         :to="item.to"
+        :aria-current="isActive(item) ? 'page' : undefined"
         class="flex h-8.5 items-center gap-2.5 rounded-md px-2 whitespace-nowrap transition-colors hover:bg-hover hover:text-fg"
         :class="isActive(item) ? 'bg-selected font-semibold text-fg' : 'font-medium text-muted'"
       >
@@ -44,7 +45,7 @@ const groups = computed(() => [
       </RouterLink>
     </template>
 
-    <UiSelect v-model="myTeam" label="Team" placeholder="Pick yours" :options="teamOptions" class="mt-auto mb-2.5" />
+    <UiSelect v-model="myTeam" label="My team" placeholder="Pick one" :options="teamOptions" class="mt-auto mb-2.5" />
     <div class="flex items-center justify-between">
       <UiSegmented v-model="theme" :options="themes" label="Theme" />
       <UiIconButton v-if="canSignOut" label="Sign out" @click="signOut"><LogOut /></UiIconButton>

@@ -269,9 +269,8 @@ function restartsOf(node: number, frames: Frame[], run: Times): Problem[] {
     });
   }
   if (before > 0) {
-    const effect = "Restarted since the car was powered on.";
     problems.push({
-      ...restarted(before, diagnostics[0].resetReason, "Restarted before the run", effect),
+      ...restarted(before, diagnostics[0].resetReason, "Restarted before the run", ""),
       from: null,
       to: null,
     });

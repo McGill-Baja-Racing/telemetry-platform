@@ -48,7 +48,7 @@ const counters = computed(() => {
     { label: "CAN receive errors", value: canErrors?.receive },
     { label: "CAN transmit errors", value: canErrors?.transmit },
     { label: "CAN messages lost", value: canDrops },
-    { label: "Samples not saved", value: logDrops },
+    { label: "Readings not saved", value: logDrops },
   ].map(({ label, value }) => ({ label, value: value?.toLocaleString() ?? "–" }));
 });
 </script>

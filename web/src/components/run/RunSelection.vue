@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, ArchiveRestore, Download, GitCompare, Undo2, X } from "@lucide/vue";
+import { Archive, ArchiveRestore, ArrowLeftRight, Download, Undo2, X } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { useFailure } from "../../api.ts";
 import { onLetter } from "../../composables/onLetter.ts";
@@ -15,8 +15,9 @@ import { useArchive } from "./queries.ts";
 const { list } = defineProps<{ list: "current" | "short" | "archived" }>();
 const selected = defineModel<number[]>({ required: true });
 
+/** With one run, the page asks for the second. */
 const compareLink = computed(() =>
-  selected.value.length === 2 ? `/compare?runs=${selected.value.join(",")}` : undefined,
+  selected.value.length <= 2 ? `/compare?runs=${selected.value.join(",")}` : undefined,
 );
 
 const { mutate, isPending, error } = useArchive();
@@ -50,7 +51,7 @@ onLetter("z", undo);
 </script>
 
 <template>
-  <div v-if="selected.length || done" class="pointer-events-none sticky bottom-4 mb-4 flex justify-center px-4">
+  <div v-if="selected.length || done" class="pointer-events-none sticky bottom-4 z-20 mb-4 flex justify-center px-4">
     <div class="pointer-events-auto flex animate-pop-in flex-wrap items-center gap-2 rounded-2xl bg-popover py-1.5 pr-1.5 pl-4 shadow-popover">
       <b class="mr-1.5 font-semibold whitespace-nowrap" role="status">
         <template v-if="selected.length">{{ countOf(selected.length, "run") }} selected</template>
@@ -65,7 +66,7 @@ onLetter("z", undo);
             :disabled="!compareLink"
             :title="compareLink ? undefined : 'Compare takes two runs'"
           >
-            <GitCompare />Compare
+            <ArrowLeftRight />Compare
           </UiButton>
           <UiButton :to="{ path: '/export', query: { runs: selected.join(',') } }"><Download />Export</UiButton>
         </template>

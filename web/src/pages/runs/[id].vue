@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Archive, ArrowLeftRight, Download, MessageSquarePlus } from "@lucide/vue";
 import { useElementSize } from "@vueuse/core";
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { type ComponentPublicInstance, computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useFailure } from "../../api.ts";
 import { useRunHealth } from "../../components/car/health.ts";
 import RunHealth from "../../components/car/RunHealth.vue";
 import { provideChartView } from "../../components/chart/useChartView.ts";
+import { logTitle } from "../../components/live/logName.ts";
 import NoteForm from "../../components/notes/NoteForm.vue";
 import { momentRange, type Note } from "../../components/notes/notes.ts";
 import {
@@ -24,13 +25,7 @@ import RunName from "../../components/run/RunName.vue";
 import RunNotes from "../../components/run/RunNotes.vue";
 import RunRangeBar from "../../components/run/RunRangeBar.vue";
 import RunSignals from "../../components/run/RunSignals.vue";
-import {
-  bestLap,
-  durationOf,
-  type Highlight,
-  runDay,
-  runFacts,
-} from "../../components/run/run.ts";
+import { bestLap, durationOf, type Highlight, runFacts } from "../../components/run/run.ts";
 import { useRunNotes } from "../../components/run/runNotes.ts";
 import { useRunViews } from "../../components/run/views.ts";
 import UiButton from "../../components/ui/UiButton.vue";
@@ -40,17 +35,24 @@ import UiFacts from "../../components/ui/UiFacts.vue";
 import UiIconButton from "../../components/ui/UiIconButton.vue";
 import UiLoading from "../../components/ui/UiLoading.vue";
 import UiPage from "../../components/ui/UiPage.vue";
+import UiSelect from "../../components/ui/UiSelect.vue";
 import UiStatus from "../../components/ui/UiStatus.vue";
 import UiTabs from "../../components/ui/UiTabs.vue";
+import { useQueryParam } from "../../composables/useQueryParam.ts";
 import { allOf, chartableSignals, pickedOf } from "../../signals.ts";
 
 const route = useRoute("/runs/[id]");
 const router = useRouter();
 const loaded = useRun(() => route.params.id);
-const { param, hasTrack, distance, lines, place, laps, lapsRead, toggleLap, gates, linesFailure } =
+const { param, hasTrack, distance, place, laps, lapsRead, toggleLap, gates, sectors, linesFailure } =
   loaded;
 const { data: run, error: runError, refetch: readRun } = loaded.run;
-const { data: track } = loaded.track;
+const { data: track, error: trackError, refetch: readTrack } = loaded.track;
+const { error: lapsError, refetch: readLaps } = loaded.lapQuery;
+
+/** Back to the runs as they were searched and sorted, when this page was opened from them. */
+const from = history.state.back;
+const back = { label: "Runs", to: /^\/runs(\?|$)/.test(from) ? from : "/runs" };
 
 const { mutate: sendArchived, isPending: archiving, error: archiveError } = useArchive();
 const archiveFailure = useFailure(archiveError);
@@ -73,7 +75,8 @@ const loadedNames = computed(() => {
 const range = computed<[number, number] | null>({
   get: () => rangeParam(route.query.from, route.query.to),
   set: (seconds) => {
-    router.replace({ query: rangeQuery(seconds) });
+    const kept = { ...route.query, from: undefined, to: undefined };
+    router.replace({ query: { ...kept, ...rangeQuery(seconds) } });
   },
 });
 const chartView = provideChartView(range, () => [0, duration.value], 0.02);
@@ -85,11 +88,20 @@ const notes = useRunNotes({
   cursor: () => cursor.value,
 });
 const { opened, writing } = notes;
-const cursor = computed(
-  () => hovered.value ?? notes.linked.value?.at ?? chartView.view.value?.[0] ?? 0,
-);
+/** The moment pointed at, if any. */
+const pointed = computed(() => hovered.value ?? notes.linked.value?.at ?? null);
+const cursor = computed(() => pointed.value ?? chartView.view.value?.[0] ?? 0);
 const { data: health } = useRunHealth(() => route.params.id);
-const tab = ref<"charts" | "laps" | "car">("charts");
+const tabParam = useQueryParam("tab", "charts");
+const tab = computed<"charts" | "laps" | "car">({
+  get: () => (tabParam.value === "laps" || tabParam.value === "car" ? tabParam.value : "charts"),
+  set: (value) => {
+    tabParam.value = value;
+  },
+});
+const tabs = useTemplateRef<ComponentPublicInstance>("tabs");
+// Opened from far down the laps or the problems, the charts would be above the screen.
+watch(tab, () => tabs.value?.$el.firstElementChild.scrollIntoView({ block: "nearest" }));
 watch(param, () => {
   hovered.value = null;
 });
@@ -125,19 +137,33 @@ function showPart(part: [number, number]) {
   tab.value = "charts";
 }
 
-async function showNote({ id, at }: Note) {
+function showNote({ id, at }: Note) {
   notes.picked.value = id;
   if (at !== null) {
     showPart(momentRange(at, duration.value));
     hovered.value = at;
   }
+  scrollToNote(id);
+}
+
+async function scrollToNote(id: number) {
   await nextTick();
   document.getElementById(`note-${id}`)?.scrollIntoView({ block: "nearest" });
 }
 
-function written(id?: number) {
+async function written(id?: number) {
   writing.value = undefined;
-  if (id !== undefined) notes.picked.value = id;
+  if (id === undefined) return;
+  notes.picked.value = id;
+  // The person reading a curve or the laps sees the note there, and stays in place.
+  if (tab.value !== "car") return;
+  await router.replace({ query: { ...route.query, tab: undefined } });
+  scrollToNote(id);
+}
+
+function retryLaps() {
+  if (trackError.value) readTrack();
+  if (lapsError.value) readLaps();
 }
 
 function onCursor(index: number | null) {
@@ -147,20 +173,14 @@ function onCursor(index: number | null) {
 </script>
 
 <template>
-  <UiPage
-    v-if="run"
-    :parents="[
-      { label: 'Runs', to: '/runs' },
-      { label: runDay(run), to: '/runs' },
-    ]"
-  >
+  <UiPage v-if="run" :title="logTitle(run.name)" :back>
     <template #title><RunName :run tag="h1" /></template>
     <template #actions>
       <UiButton shortcut="N" @click="notes.write"><MessageSquarePlus />Add note</UiButton>
       <UiButton :to="{ path: '/compare', query: { runs: route.params.id } }">
         <ArrowLeftRight /><span class="max-sm:sr-only">Compare</span>
       </UiButton>
-      <UiButton :to="{ path: '/export', query: { runs: route.params.id, ...route.query } }">
+      <UiButton :to="{ path: '/export', query: { runs: route.params.id, ...rangeQuery(range) } }">
         <Download /><span class="max-sm:sr-only">Export</span>
       </UiButton>
       <UiCopyLink />
@@ -179,15 +199,32 @@ function onCursor(index: number | null) {
 
     <p v-if="linesFailure" role="alert" class="text-crit">{{ linesFailure }}</p>
     <UiTabs
+      ref="tabs"
       v-model="tab"
       :tabs="[
         { label: 'Charts', value: 'charts' },
-        { label: 'Laps', value: 'laps', count: laps.length },
-        { label: 'Car', value: 'car', count: health?.problems.length || undefined },
+        { label: 'Laps', value: 'laps' },
+        { label: 'Car problems', value: 'car', count: health?.problems.length || undefined },
       ]"
     >
       <template v-if="tab === 'charts'" #controls>
         <RunSignals v-model:view="viewName" v-model:shown="view.signals" :groups :run-id="route.params.id" />
+      </template>
+      <template v-else-if="tab === 'laps' && best" #controls>
+        <UiSelect
+          v-model="sectors"
+          label="Sectors"
+          class="w-36"
+          :options="[
+            { label: 'None', value: '1' },
+            { label: '2', value: '2' },
+            { label: '3', value: '3' },
+            { label: '4', value: '4' },
+          ]"
+        />
+        <UiButton :to="{ path: '/compare', query: { runs: `${route.params.id},${route.params.id}` } }">
+          <ArrowLeftRight />Compare laps
+        </UiButton>
       </template>
       <template #charts>
         <div class="flex flex-col gap-8" :class="{ '@4xl:flex-row @4xl:items-start': !parked }">
@@ -205,20 +242,20 @@ function onCursor(index: number | null) {
             <RunRangeBar :run-id="route.params.id" :signal="overviewSignal?.name" :laps :duration :notes="notes.notes.value" @note="showNote" />
             <p v-if="failure" role="alert" class="text-crit">{{ failure }}</p>
           </RunCharts>
-          <aside :class="parked ? 'contents' : 'grid grid-cols-1 gap-4 @4xl:sticky @4xl:top-4 @4xl:w-80 @4xl:flex-none'">
+          <aside :class="parked ? 'contents' : 'grid grid-cols-1 items-start gap-4 @2xl:@max-4xl:grid-cols-2 @2xl:@max-4xl:gap-x-8 @4xl:sticky @4xl:top-4 @4xl:w-80 @4xl:flex-none'">
             <template v-if="track && hasTrack">
               <RunMap
-                v-model:lines="lines"
                 :track
                 :laps
                 :gates
                 :range="chartView.view.value"
                 :cursor
+                :at="pointed"
                 :laps-read="lapsRead"
                 @place="place"
               />
             </template>
-            <RunHighlight v-model="highlight" :run-id="route.params.id" :signals :class="{ 'order-first': parked }" />
+            <RunHighlight v-model="highlight" :run-id="route.params.id" :signals :class="{ '@max-4xl:order-first @2xl:@max-4xl:col-span-2': !parked }" />
             <RunNotes
               v-if="notes.notes.value.length"
               :class="{ 'max-w-3xl': parked }"
@@ -230,10 +267,28 @@ function onCursor(index: number | null) {
         </div>
       </template>
       <template #laps>
-        <RunLaps :run-id="route.params.id" :laps :best :track="hasTrack ? track : undefined" @pick="showPart" @skip="toggleLap" />
+        <UiLoading
+          v-if="trackError || lapsError || !track || !lapsRead"
+          what="the laps"
+          :error="trackError ?? lapsError"
+          @retry="retryLaps"
+        />
+        <RunLaps
+          v-else
+          :run-id="route.params.id"
+          :laps
+          :best
+          :track="hasTrack ? track : undefined"
+          :gates
+          @pick="showPart"
+          @skip="toggleLap"
+          @place="place"
+        >
+          <RunNotes v-if="notes.notes.value.length" :notes="notes.notes.value" :open-id="opened?.id" @pick="showNote" />
+        </RunLaps>
       </template>
       <template #car>
-        <RunHealth :run-id="route.params.id" @show="tab = 'charts'" />
+        <RunHealth :run-id="route.params.id" />
       </template>
     </UiTabs>
 
@@ -241,7 +296,7 @@ function onCursor(index: number | null) {
       <NoteForm :target="{ runId: Number(route.params.id), at: writing }" @done="written" />
     </UiDialog>
   </UiPage>
-  <UiPage v-else title="Run" :parents="[{ label: 'Runs', to: '/runs' }]">
+  <UiPage v-else title="Run" :back>
     <UiLoading what="the run" :error="runError" @retry="readRun()" />
   </UiPage>
 </template>

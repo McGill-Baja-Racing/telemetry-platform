@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { Pencil, Reply as ReplyIcon } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { countOf, momentFormat } from "../../format.ts";
 import { teamNamed } from "../../navigation.ts";
-import UiButton from "../ui/UiButton.vue";
 import UiDialog from "../ui/UiDialog.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
 import UiTag from "../ui/UiTag.vue";
@@ -24,6 +23,21 @@ const emit = defineEmits<{ pick: [] }>();
 
 const replying = ref(false);
 const edited = ref<Reply>();
+const replyForm = useTemplateRef("replyForm");
+let replyButton: HTMLElement;
+
+async function reply({ currentTarget }: MouseEvent) {
+  replyButton = currentTarget as HTMLElement;
+  replying.value = true;
+  await nextTick();
+  // It opens under the last reply, which can be below the screen.
+  replyForm.value?.$el.scrollIntoView({ block: "nearest" });
+}
+
+function closeReply() {
+  replying.value = false;
+  replyButton.focus();
+}
 
 const messages = computed(() => [
   { ...note, when },
@@ -35,7 +49,7 @@ const messages = computed(() => [
 </script>
 
 <template>
-  <article class="grid grid-cols-1 gap-3">
+  <article class="@container grid grid-cols-1 gap-3">
     <div
       v-for="(message, index) in messages"
       :key="message.id"
@@ -58,21 +72,33 @@ const messages = computed(() => [
         <span v-if="!open && note.replies.length" class="text-sm text-faint">{{ countOf(note.replies.length, "reply", "replies") }}</span>
         <slot v-if="index === 0" />
       </component>
-      <UiIconButton v-if="open" label="Edit" size="sm" class="-mt-0.5 -mr-1.5" @click="edited = message">
-        <Pencil class="size-3.5" />
-      </UiIconButton>
+      <!-- Where it is narrow Reply goes under Edit, so that the text keeps its width. -->
+      <div v-if="open" class="-mt-0.5 -mr-1.5 flex flex-col-reverse @md:flex-row">
+        <!-- A reply keeps the place of this button, unseen, so that the times stay in one column. -->
+        <UiIconButton
+          label="Reply"
+          size="sm"
+          :class="{ 'invisible @max-md:hidden': index > 0 }"
+          @click="reply"
+        >
+          <ReplyIcon class="size-3.5" />
+        </UiIconButton>
+        <UiIconButton label="Edit" size="sm" @click="edited = message">
+          <Pencil class="size-3.5" />
+        </UiIconButton>
+      </div>
     </div>
-    <NoteForm v-if="replying" class="pl-4" :target="{ replyTo: note.id }" @done="replying = false" />
-    <UiButton v-else-if="open" variant="quiet" size="sm" class="-ml-2.5 justify-self-start" @click="replying = true">
-      <ReplyIcon />Reply
-    </UiButton>
+    <NoteForm v-if="replying" ref="replyForm" class="scroll-mb-4 pl-4" :target="{ replyTo: note.id }" @done="closeReply" />
     <UiDialog
       v-if="edited"
       open
       :title="edited.replyTo === null ? 'Edit note' : 'Edit reply'"
       @update:open="edited = undefined"
     >
-      <NoteForm :target="{ edit: edited }" @done="edited = undefined" />
+      <NoteForm
+        :target="{ edit: edited, replies: edited.replyTo === null ? note.replies.length : 0 }"
+        @done="edited = undefined"
+      />
     </UiDialog>
   </article>
 </template>

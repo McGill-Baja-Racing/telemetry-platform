@@ -32,8 +32,8 @@ const {
         <span v-if="where" class="text-pretty">{{ where }}</span>
         <span v-if="effect" class="text-muted">{{ effect }}</span>
       </div>
-      <div v-if="cause || check" class="grid content-start gap-0.75 text-sm text-pretty">
-        <span v-if="cause" class="text-faint">{{ cause }}</span>
+      <div v-if="cause || check" class="grid content-start gap-0.75 text-pretty">
+        <span v-if="cause" class="text-muted">{{ cause }}</span>
         <span v-if="check">{{ check }}</span>
       </div>
     </div>

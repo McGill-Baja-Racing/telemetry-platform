@@ -249,7 +249,14 @@ export function durationOf(run: { startedAt: string; endedAt: string }) {
 }
 
 /** Whether the logger named the run, by number or by date, and nobody since. */
-export const isUnnamed = ({ name }: { name: string }) => /^log_[\d_-]+\.bin$/.test(name);
+const isUnnamed = ({ name }: { name: string }) => /^log_[\d_-]+\.bin$/.test(name);
+
+/** Whether a run is told by its start alone: an unnamed log's file name gives another hour. */
+export const isToldByStart = (run: Recording & { name: string }) => isUnnamed(run) && run.gpsTime;
+
+/** An unnamed run's name reads as a file name; one somebody typed keeps the style around it. */
+export const nameStyle = (name: string) =>
+  isUnnamed({ name }) ? "font-mono text-sm text-muted" : undefined;
 
 /** The car records whenever it is switched on: a shorter run rarely holds anything. */
 export const SHORT_SECONDS = 30;
@@ -263,6 +270,7 @@ export function isForgettable(run: Recording & { name: string; topSpeed: number 
   return durationOf(run) < SHORT_SECONDS && !moved && isUnnamed(run) && !run.driver;
 }
 
+/** When a run started, such as "Nov 8, 2026, 2:31 PM", or that it has no GPS time. */
 export function formatStarted(run: Recording) {
   return run.gpsTime ? momentFormat.format(Date.parse(run.startedAt)) : "No GPS time";
 }
@@ -288,17 +296,15 @@ export function runOptions(runs: (Recording & { id: number; name: string })[]) {
     aside: [run.driver, run.gpsTime && timeFormat.format(Date.parse(run.startedAt))]
       .filter(Boolean)
       .join(", "),
-    text: runLabel(run),
+    text: isToldByStart(run) ? formatStarted(run) : runLabel(run),
   }));
 }
 
-/** What the run page and the runs preview say about a run: `distance` in metres, from its track. */
-export function runFacts(run: Recording, distance: number | undefined, laps: Lap[]) {
-  const facts: { label: string; value: string; unit?: string }[] = [
-    { label: "Started", value: formatStarted(run) },
-    { label: "Duration", value: formatClock(durationOf(run), false) },
-  ];
-  if (run.driver) facts.push({ label: "Driver", value: run.driver });
+type Fact = { label: string; value: string; unit?: string };
+
+/** What a run's track says of it: `distance` in metres, and its laps with the best one. */
+export function trackFacts(distance: number | undefined, laps: Lap[]) {
+  const facts: Fact[] = [];
   if (distance)
     facts.push({ label: "Distance", value: formatValue(distance / 1000, 1), unit: "km" });
   const best = bestLap(laps);
@@ -309,4 +315,14 @@ export function runFacts(run: Recording, distance: number | undefined, laps: Lap
     });
   }
   return facts;
+}
+
+/** What the run page says about a run: `distance` in metres, from its track. */
+export function runFacts(run: Recording, distance: number | undefined, laps: Lap[]) {
+  const facts: Fact[] = [
+    { label: "Started", value: formatStarted(run) },
+    { label: "Duration", value: formatClock(durationOf(run), false) },
+  ];
+  if (run.driver) facts.push({ label: "Driver", value: run.driver });
+  return [...facts, ...trackFacts(distance, laps)];
 }

@@ -19,6 +19,7 @@ const tab = "grid min-h-11 flex-1 justify-items-center gap-0.75 py-1 text-2xs fo
       v-for="item in phone"
       :key="item.to"
       :to="item.to"
+      :aria-current="isActive(item) ? 'page' : undefined"
       :class="[tab, isActive(item) ? 'text-fg' : 'text-faint']"
     >
       <component :is="item.icon" class="size-5" />

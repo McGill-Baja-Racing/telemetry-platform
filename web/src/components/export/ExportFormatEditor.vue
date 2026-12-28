@@ -27,7 +27,7 @@ const emit = defineEmits<{ done: [id?: number]; cancel: [] }>();
 
 const rowOptions = computed(() => [
   ...[1, 10, 20, 50, 100, 200].map((hz) => ({ label: `${hz} a second`, value: String(hz) })),
-  ...signals.map(({ name }) => ({ label: `Per ${signalLabel(name)} sample`, value: name })),
+  ...signals.map(({ name }) => ({ label: `Per ${signalLabel(name)} reading`, value: name })),
 ]);
 const rows = computed({
   get: () => ("hz" in draft.value.rows ? String(draft.value.rows.hz) : draft.value.rows.signal),
@@ -74,7 +74,13 @@ function submit() {
 <template>
   <form class="grid gap-6" @submit.prevent="submit" @keydown.esc="emit('cancel')">
     <div class="flex flex-wrap gap-2">
-      <UiTextField v-model="draft.name" label="Format name" placeholder="Format name" class="min-w-48 flex-1" />
+      <UiTextField
+        v-model="draft.name"
+        label="Format name"
+        placeholder="Format name"
+        class="min-w-48 flex-1"
+        take-focus
+      />
       <UiSelect v-model="draft.team" label="Team" :options="teamOptions" />
       <UiSelect v-model="rows" label="Rows" :options="rowOptions" />
     </div>

@@ -16,7 +16,7 @@ export type Draft = InferRequestType<typeof api.formats.$post>["json"] & { id?: 
 export const allSignals = {
   id: "all",
   name: "All signals",
-  detail: "Every sample of every signal, one per row, as the logger writes it",
+  detail: "Every reading of every signal, one per row",
 } as const;
 
 /** The export formats that teams have saved. */
@@ -51,7 +51,9 @@ export function csvPath(query: InferRequestType<typeof api.csv.$get>["query"]) {
 
 /** Such as "100 rows a second", or "a row per Engine speed sample". */
 export function rowsText(rows: Format["rows"]) {
-  return "hz" in rows ? `${rows.hz} rows a second` : `a row per ${signalLabel(rows.signal)} sample`;
+  return "hz" in rows
+    ? `${rows.hz} rows a second`
+    : `a row per ${signalLabel(rows.signal)} reading`;
 }
 
 /** Columns that are not signals, with their default headings. */

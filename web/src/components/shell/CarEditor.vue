@@ -44,7 +44,7 @@ function submit() {
     <form class="grid grid-cols-1 gap-5" @submit.prevent="submit">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
         <UiFormRow label="Name" class="sm:col-span-3">
-          <UiTextField v-model="draft.name" :placeholder="`${draft.since.slice(0, 4)} car`" take-focus />
+          <UiTextField v-model="draft.name" take-focus />
         </UiFormRow>
         <UiFormRow label="Number" class="sm:col-span-1">
           <UiTextField v-model="draft.number" />

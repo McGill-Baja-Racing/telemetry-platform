@@ -13,7 +13,7 @@ type Stats = InferResponseType<(typeof client.api.recordings)[":id"]["stats"]["$
 
 /**
  * Both laps' time and sectors, or the duration and distance of two whole runs, then each signal's
- * peak and mean, and the lowest value of a signal that goes below zero. The change is the first
+ * peak and mean, and the lowest value of a signal that goes below zero. The difference is the first
  * minus the second.
  */
 const { laps, runs, stats, signals, labels } = defineProps<{
@@ -28,33 +28,33 @@ const columns = computed((): Column[] => [
   { key: "label", label: "" },
   { key: "first", label: labels[0], align: "right" },
   { key: "second", label: labels[1], align: "right" },
-  { key: "change", label: "Change", align: "right" },
+  { key: "difference", label: "Difference", align: "right" },
 ]);
 
 type Row = {
   label: string;
   first: string;
   second: string;
-  change: string;
+  difference: string;
   unit?: string;
-  changeUnit: string;
-  faster?: boolean;
+  /** Only where the row's own values have another unit, or none to say. */
+  differenceUnit?: string;
 };
 
 type Value = number | null | undefined;
 
-/** The change is between the values as shown: 18.1 against 18.1 is no change. */
+/** The difference is between the values as shown: 18.1 against 18.1 is none. */
 function measure(
   label: string,
   [first, second]: Value[],
   { digits, unit }: { digits: number; unit: string },
 ): Row {
-  const change =
+  const difference =
     typeof first === "number" && typeof second === "number"
       ? formatChange(Number(first.toFixed(digits)) - Number(second.toFixed(digits)), digits)
       : "–";
   const [a, b] = [first, second].map((value) => formatValue(value, digits));
-  return { label, first: a, second: b, change, unit, changeUnit: unit };
+  return { label, first: a, second: b, difference, unit };
 }
 
 function lowerFirst(label: string) {
@@ -67,8 +67,7 @@ function runRows([first, second]: NonNullable<typeof runs>): Row[] {
     label: "Duration",
     first: formatClock(first.seconds, false),
     second: formatClock(second.seconds, false),
-    change: `${gap < 0 ? "−" : "+"}${formatClock(Math.abs(gap), false)}`,
-    changeUnit: "",
+    difference: `${gap < 0 ? "−" : "+"}${formatClock(Math.abs(gap), false)}`,
   };
   const [a, b] = [first, second].map(({ metres }) => metres && metres / 1000);
   return [duration, measure("Distance", [a, b], { digits: 1, unit: "km" })];
@@ -76,14 +75,12 @@ function runRows([first, second]: NonNullable<typeof runs>): Row[] {
 
 function lapRows(laps: [Lap, Lap]): Row[] {
   const [first, second] = laps.map((lap) => formatLap(lap.end - lap.start));
-  const gap = lapGap(...laps);
   const lapTime = {
     label: "Lap time",
     first,
     second,
-    change: formatChange(gap, 1),
-    changeUnit: "s",
-    faster: gap < 0,
+    difference: formatChange(lapGap(...laps), 1),
+    differenceUnit: "s",
   };
   const [own, other] = laps.map(sectorTimes);
   // Without a sector line on one of the tracks, the others would not cut both laps alike.
@@ -114,16 +111,15 @@ const rows = computed((): Row[] => {
 <template>
   <UiTable :columns :rows :row-key="(row) => row.label">
     <template #cell-label="{ row }">
-      <span class="whitespace-normal text-muted">{{ row.label }}</span>
-    </template>
-    <template #cell-first="{ row }">
-      <UiValue :value="row.first" :unit="row.unit" />
+      <span class="whitespace-normal text-muted">
+        {{ row.label }}<small v-if="row.unit" class="ml-1.5 text-xs text-faint">{{ row.unit }}</small>
+      </span>
     </template>
     <template #cell-second="{ row }">
-      <UiValue :value="row.second" :unit="row.unit" class="text-muted" />
+      <span class="text-muted">{{ row.second }}</span>
     </template>
-    <template #cell-change="{ row }">
-      <UiValue :value="row.change" :unit="row.changeUnit" :class="row.faster ? 'text-ok' : 'text-muted'" />
+    <template #cell-difference="{ row }">
+      <UiValue :value="row.difference" :unit="row.differenceUnit" class="text-muted" />
     </template>
   </UiTable>
 </template>

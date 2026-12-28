@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/vue-query";
+import { hashKey, useQuery } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, reactive, toValue } from "vue";
 import { readSamples, readStats, useRun } from "../run/queries.ts";
-import { bestLap, durationOf, type Lap, movedAt } from "../run/run.ts";
+import { bestLap, durationOf, type Lap, movedAt, type Samples } from "../run/run.ts";
 import type { LapData } from "./align.ts";
 
 const WHOLE_POINTS = 4000;
@@ -78,19 +78,27 @@ function useReadings(
     queryFn: () => readSamples(param.value, names.value, count.value, range.value),
     enabled: computed(() => enabled.value && count.value > 0),
   });
+  const read = computed((): Samples | undefined =>
+    names.value.length > 0 ? samples.data.value : { time: [], values: {} },
+  );
   const stats = useQuery({
     queryKey: ["stats", param, names, range],
     queryFn: () => readStats(param.value, names.value, range.value),
     enabled,
+    // The values shown stay while those of one more signal load, but not for another run or lap.
+    placeholderData: (previous, query) => {
+      const [, run, , shown] = query?.queryKey ?? [];
+      return hashKey([run, shown]) === hashKey([param.value, range.value]) ? previous : undefined;
+    },
   });
-  return { samples, stats };
+  return { samples, read, stats };
 }
 
 function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
   const { loaded, lap, settled } = side;
   const { laps } = loaded;
   const part = computed(() => partOf(side, toValue(shown.whole)));
-  const { samples, stats } = useReadings(side, part, shown);
+  const { samples, read, stats } = useReadings(side, part, shown);
 
   const failed = computed(() =>
     [loaded.run, loaded.track, loaded.lapQuery, samples, stats].some((query) => query.error.value),
@@ -103,14 +111,12 @@ function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
 
   const data = computed((): LapData | undefined => {
     const track = loaded.track.data.value;
-    const loadedSamples = samples.data.value;
-    if (!part.value || !track || !loadedSamples) return undefined;
-    return { lap: part.value, track, samples: loadedSamples, whole: toValue(shown.whole) };
+    if (!part.value || !track || !read.value) return undefined;
+    return { lap: part.value, track, samples: read.value, whole: toValue(shown.whole) };
   });
 
-  const unlined = computed(() =>
-    loaded.hasTrack.value && loaded.lines.value.length === 0 ? loaded.track.data.value : undefined,
-  );
+  const track = computed(() => (loaded.hasTrack.value ? loaded.track.data.value : undefined));
+  const unlined = computed(() => (loaded.lines.value.length === 0 ? track.value : undefined));
 
   return reactive({
     id: side.id,
@@ -119,6 +125,8 @@ function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
     lap,
     number: computed(() => (lap.value ? laps.value.indexOf(lap.value) + 1 : undefined)),
     distance: loaded.distance,
+    track,
+    gates: loaded.gates,
     stats: computed(() => stats.data.value),
     data,
     ready: computed(() => settled.value && !failed.value),

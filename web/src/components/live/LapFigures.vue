@@ -18,7 +18,7 @@ const items = computed(() => {
   const gap = last !== null && best !== null && lapGap(whole(last), whole(best));
   return [
     { label: "This lap", value: shown(current, (seconds) => formatClock(seconds, false)) },
-    { label: "Last lap", value: shown(last), unit: gap ? formatChange(gap, 1) : undefined },
+    { label: "Last lap", value: shown(last), change: gap ? `${formatChange(gap, 1)} s vs best` : "" },
     { label: "Best lap", value: shown(best) },
     { label: "Laps", value: `${count}`, unit: atLeast ? "or more" : undefined },
   ];

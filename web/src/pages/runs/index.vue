@@ -2,7 +2,7 @@
 import { Ellipsis, Search, Upload } from "@lucide/vue";
 import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, ref, useTemplateRef, watch } from "vue";
-import { RouterLink, useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router";
 import { logTitle } from "../../components/live/logName.ts";
 import { useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
@@ -13,7 +13,7 @@ import {
   durationOf,
   formatStarted,
   isForgettable,
-  isUnnamed,
+  nameStyle,
   PARKED_SPEED,
   RUN_SEARCH,
   runDay,
@@ -21,6 +21,7 @@ import {
   SHORT_SECONDS,
 } from "../../components/run/run.ts";
 import AllCarsButton from "../../components/shell/AllCarsButton.vue";
+import { groupRows } from "../../components/ui/table.ts";
 import type { Column, DayRange, Sort } from "../../components/ui/types.ts";
 import UiButton from "../../components/ui/UiButton.vue";
 import UiCheckbox from "../../components/ui/UiCheckbox.vue";
@@ -57,16 +58,44 @@ const list = computed(() => {
   const { show } = route.query;
   return show === "short" || show === "archived" ? show : "current";
 });
-const listLink = (show?: "short" | "archived") => ({ path: "/runs", query: { ...route.query, show } });
+/** Without the sort, since each list has its own default. */
+const listLink = (show?: "short" | "archived") => ({
+  path: "/runs",
+  query: { ...route.query, show, sort: undefined },
+});
 
-const sort = ref<Sort>({ key: "started", descending: true });
+const columns = computed((): Column[] => [
+  { key: "select", label: "", optional: list.value === "current" },
+  { key: "name", label: "Run", sortable: true, fill: true },
+  { key: "topSpeed", label: "Top speed", align: "right", sortable: true },
+  { key: "started", label: "Started", align: "right", optional: true, sortable: true },
+  { key: "duration", label: "Duration", align: "right", sortable: true },
+]);
+
+const sortParam = useQueryParam("sort");
+const sort = computed({
+  get: (): Sort => {
+    const [key, order] = sortParam.value.split("-");
+    const sortable = columns.value.some((column) => column.sortable && column.key === key);
+    if (sortable && (order === "asc" || order === "desc")) return { key, descending: order === "desc" };
+    return { key: list.value === "short" ? "duration" : "started", descending: true };
+  },
+  set: ({ key, descending }) => {
+    sortParam.value = `${key}-${descending ? "desc" : "asc"}`;
+  },
+});
 
 const { shown: car, isNarrowed, isOfCar } = useCars();
+
+/** The logger's number, which orders the runs without GPS time; named and dated ones come first. */
+function logNumber(name: string) {
+  return Number(/^log_(\d+)\.bin$/.exec(name)?.[1] ?? 1e6);
+}
 
 const all = computed(() =>
   (recordings.value ?? []).filter(isOfCar).map((run) => ({
     ...run,
-    started: Date.parse(run.startedAt),
+    started: run.gpsTime ? Date.parse(run.startedAt) : logNumber(run.name),
     duration: durationOf(run),
     topSpeed: run.topSpeed && run.topSpeed >= PARKED_SPEED ? run.topSpeed : 0,
     day: run.gpsTime ? localDay(run.startedAt) : undefined,
@@ -106,28 +135,27 @@ const otherLists = computed(() =>
 const byDay = computed(() => sort.value.key === "started");
 
 function startedText(run: Run) {
-  if (!byDay.value) return formatStarted(run);
-  return run.gpsTime ? timeFormat.format(run.started) : "";
+  if (!run.gpsTime) return "";
+  return byDay.value ? timeFormat.format(run.started) : formatStarted(run);
 }
 
 const collapsed = useLocalStorage<string[]>("runs-collapsed-days", []);
 const dayNames = computed(() => [...new Set(runs.value.map(runDay))]);
 const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.value.includes(name)));
 
-const columns = computed((): Column[] => [
-  { key: "select", label: "", optional: list.value === "current" },
-  { key: "name", label: "Run", sortable: true, fill: true },
-  { key: "topSpeed", label: "Top speed", align: "right", sortable: true },
-  { key: "started", label: "Started", align: "right", optional: true, sortable: true },
-  { key: "duration", label: "Duration", align: "right", sortable: true },
-]);
-
 const hasPreview = useMediaQuery("(min-width: 80rem)");
-const picked = ref<number>();
+/** Kept with this entry of the history, so that Back shows the same run. */
+const picked = ref<number | undefined>(history.state.picked);
+/** The runs in sight, in the table's order: the first one is previewed until another is picked. */
 const listed = computed(() =>
-  byDay.value ? runs.value.filter((run) => !collapsed.value.includes(runDay(run))) : runs.value,
+  groupRows(runs.value, sort.value, byDay.value ? runDay : undefined).flatMap((day) =>
+    collapsed.value.includes(day.name) ? [] : day.rows,
+  ),
 );
 const previewed = computed(() => listed.value.find((run) => run.id === picked.value) ?? listed.value[0]);
+onBeforeRouteLeave(() => {
+  history.replaceState({ ...history.state, picked: previewed.value?.id }, "");
+});
 
 function pick(run: Run) {
   if (hasPreview.value) picked.value = run.id;
@@ -141,8 +169,8 @@ function open(event: Event) {
 
 function step(event: KeyboardEvent) {
   const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  const from = event.target as HTMLElement;
-  if (!by || !from.matches("[data-run]")) return;
+  const from = (event.target as HTMLElement).closest("tr")?.querySelector<HTMLElement>("[data-run]");
+  if (!by || !from) return;
   event.preventDefault();
   const links = [...document.querySelectorAll<HTMLElement>("tr:not([inert]) [data-run]")];
   links[links.indexOf(from) + by]?.focus();
@@ -152,17 +180,15 @@ const selected = ref<number[]>([]);
 function select(id: number, on: boolean) {
   selected.value = withItem(selected.value, id, on);
 }
-/** A search ticks the short runs again, so that nothing out of sight is archived. */
+watch(list, () => {
+  selected.value = [];
+});
+/**
+ * A search ticks the short runs again, so that nothing out of sight is archived. It watches the
+ * dates in the address: `days` is a new array on every change of it, a sort included.
+ */
 watch(
-  list,
-  (shown) => {
-    sort.value = { key: shown === "short" ? "duration" : "started", descending: true };
-    selected.value = [];
-  },
-  { immediate: true },
-);
-watch(
-  [list, search, days, car, () => recordings.value !== undefined],
+  [list, search, () => route.query.from, () => route.query.to, car, () => recordings.value !== undefined],
   () => {
     if (list.value !== "short") return;
     selected.value = runs.value.filter(isForgettable).map((run) => run.id);
@@ -185,7 +211,7 @@ function importFiles(input: HTMLInputElement) {
 
 <template>
   <div class="flex min-h-full flex-col">
-    <UiPage :title="lists[list].title" :parents="list === 'current' ? [] : [{ label: 'Runs', to: listLink() }]" class="flex-1">
+    <UiPage :title="lists[list].title" :back="list === 'current' ? undefined : { label: 'Runs', to: listLink() }" class="flex-1">
       <template v-if="list === 'current'" #actions>
         <UiButton :disabled="importing" @click="picker?.click()"><Upload />Import a log file</UiButton>
         <input
@@ -201,81 +227,83 @@ function importFiles(input: HTMLInputElement) {
         <RunImportStatus :state="logImport.state.value" @cancel="logImport.cancel" @dismiss="logImport.dismiss" />
       </template>
 
-      <div class="flex flex-wrap items-center gap-2.5">
-        <UiTextField v-model="search" type="search" label="Search runs" :placeholder="RUN_SEARCH" class="w-full sm:w-65">
-          <Search />
-        </UiTextField>
-        <UiDateRange v-model="days" label="Date" :marked="runDays" />
-        <div class="ml-auto flex items-center gap-1">
-          <UiButton
-            v-if="byDay && dayNames.length > 1"
-            variant="quiet"
-            size="sm"
-            @click="collapsed = allCollapsed ? [] : dayNames"
-          >
-            {{ allCollapsed ? "Expand all" : "Collapse all" }}
-          </UiButton>
-          <UiMenu v-if="list === 'current'" :items="otherLists">
-            <UiIconButton label="Short and archived runs"><Ellipsis /></UiIconButton>
-          </UiMenu>
-        </div>
-      </div>
+      <div class="flex items-start gap-10">
+        <div class="grid min-w-0 flex-1 grid-cols-1 gap-5">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <UiTextField v-model="search" type="search" label="Search runs" :placeholder="RUN_SEARCH" class="w-full sm:w-auto sm:min-w-40 sm:max-w-65 sm:flex-1">
+              <Search />
+            </UiTextField>
+            <UiDateRange v-model="days" label="Date" :marked="runDays" />
+            <div class="ml-auto flex items-center gap-1">
+              <UiButton
+                v-if="byDay && dayNames.length > 1"
+                variant="quiet"
+                size="sm"
+                @click="collapsed = allCollapsed ? [] : dayNames"
+              >
+                {{ allCollapsed ? "Expand all" : "Collapse all" }}
+              </UiButton>
+              <UiMenu v-if="list === 'current'" :items="otherLists">
+                <UiIconButton label="Short and archived runs"><Ellipsis /></UiIconButton>
+              </UiMenu>
+            </div>
+          </div>
 
-      <UiLoading v-if="error || !recordings" what="the runs" :error @retry="refetch()" />
-      <p v-else-if="recordings.length === 0" class="text-faint">No runs yet</p>
-      <p v-else-if="runs.length === 0" class="text-faint">
-        {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}.
-        <RouterLink v-if="list === 'current' && archivedCount" :to="listLink('archived')" class="mr-3 inline-block text-fg hover:underline">
-          Show {{ countOf(archivedCount, "archived run") }}
-        </RouterLink>
-        <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: { show: route.query.show } })">
-          {{ days ? "Clear the filters" : "Clear the search" }}
-        </button>
-        <AllCarsButton />
-      </p>
-
-      <div v-else class="flex items-start gap-10">
-        <UiTable
-          v-model:sort="sort"
-          v-model:collapsed="collapsed"
-          class="min-w-0 flex-1"
-          :columns
-          :rows="runs"
-          :row-key="(row) => row.id"
-          :group="byDay ? runDay : undefined"
-          :active="(row) => hasPreview && row.id === previewed?.id"
-          @pick="pick"
-          @keydown="step"
-          @dblclick="open"
-        >
-          <template #cell-select="{ row }">
-            <UiCheckbox
-              :model-value="selected.includes(row.id)"
-              :label="`Select ${logTitle(row.name)}`"
-              @update:model-value="select(row.id, $event)"
-              @click.stop
-            />
-          </template>
-          <template #cell-name="{ row }">
-            <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full truncate align-bottom font-mono text-xs hover:underline" :class="{ 'text-muted': isUnnamed(row) }" @focus="picked = row.id">
-              {{ logTitle(row.name) }}
+          <UiLoading v-if="error || !recordings" what="the runs" :error @retry="refetch()" />
+          <p v-else-if="recordings.length === 0" class="text-faint">No runs yet</p>
+          <p v-else-if="runs.length === 0" class="text-faint">
+            {{ search ? `No run matches “${search}”` : "No runs" }}{{ days ? ` on ${formatDays(days)}` : "" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}.
+            <RouterLink v-if="list === 'current' && archivedCount" :to="listLink('archived')" class="mr-3 inline-block text-fg hover:underline">
+              Show {{ countOf(archivedCount, "archived run") }}
             </RouterLink>
-            <span class="block text-sm text-faint sm:hidden">
-              {{ [startedText(row), row.driver].filter(Boolean).join(", ") }}
-            </span>
-            <span v-if="row.driver" class="ml-2.5 text-sm text-faint max-sm:hidden">{{ row.driver }}</span>
-          </template>
-          <template #cell-topSpeed="{ row }">
-            <UiValue v-if="row.topSpeed" :value="formatValue(row.topSpeed, 0)" unit="km/h" />
-            <span v-else class="text-faint">–</span>
-          </template>
-          <template #cell-started="{ row }">
-            {{ startedText(row) }}
-          </template>
-          <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
-        </UiTable>
+            <button v-if="search || days" type="button" class="cursor-pointer text-fg hover:underline" @click="router.replace({ query: { show: route.query.show, sort: route.query.sort } })">
+              {{ days ? "Clear the filters" : "Clear the search" }}
+            </button>
+            <AllCarsButton />
+          </p>
+          <UiTable
+            v-else
+            v-model:sort="sort"
+            v-model:collapsed="collapsed"
+            :columns
+            :rows="runs"
+            :row-key="(row) => row.id"
+            :group="byDay ? runDay : undefined"
+            :active="(row) => hasPreview && row.id === previewed?.id"
+            @pick="pick"
+            @keydown="step"
+            @dblclick="open"
+          >
+            <template #cell-select="{ row }">
+              <UiCheckbox
+                :model-value="selected.includes(row.id)"
+                :label="`Select ${logTitle(row.name)}`"
+                @update:model-value="select(row.id, $event)"
+                @click.stop
+              />
+            </template>
+            <template #cell-name="{ row }">
+              <RouterLink :to="`/runs/${row.id}`" data-run class="inline-block max-w-full scroll-mt-14 truncate align-bottom hover:underline" @focus="picked = row.id">
+                <span :class="nameStyle(row.name)">{{ logTitle(row.name) }}</span>
+              </RouterLink>
+              <span class="block text-sm text-faint sm:hidden">
+                {{ [startedText(row), row.driver].filter(Boolean).join(", ") }}
+              </span>
+              <span v-if="row.driver" class="ml-2.5 text-sm text-faint max-sm:hidden">{{ row.driver }}</span>
+            </template>
+            <template #cell-topSpeed="{ row }">
+              <UiValue v-if="row.topSpeed" :value="formatValue(row.topSpeed, 0)" unit="km/h" />
+              <span v-else class="text-faint">–</span>
+            </template>
+            <template #cell-started="{ row }">
+              <span v-if="!byDay && !row.gpsTime" class="text-faint">–</span>
+              <template v-else>{{ startedText(row) }}</template>
+            </template>
+            <template #cell-duration="{ row }">{{ formatClock(row.duration, false) }}</template>
+          </UiTable>
+        </div>
         <div v-if="hasPreview" class="sticky top-4 w-75 flex-none">
-          <RunPreview v-if="previewed" :run="previewed" @focusin="picked = previewed.id" />
+          <RunPreview v-if="previewed" :run="previewed" :ticked="selected.length > 0" @focusin="picked = previewed.id" />
         </div>
       </div>
     </UiPage>

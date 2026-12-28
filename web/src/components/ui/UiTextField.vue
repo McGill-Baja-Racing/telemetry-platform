@@ -36,8 +36,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    class="flex min-w-0 items-center gap-2 rounded-md bg-hover px-2.75 text-faint transition has-focus-visible:bg-selected has-focus-visible:inset-ring has-focus-visible:inset-ring-line-strong"
+  <!-- A label, so that a press anywhere in the box, icon included, goes to the field. -->
+  <!-- biome-ignore lint/a11y/noLabelWithoutControl: it wraps the field, which `label` or UiFormRow names -->
+  <label
+    class="flex min-w-0 cursor-text items-center gap-2 rounded-md bg-hover px-2.75 text-faint transition has-focus-visible:bg-selected has-focus-visible:inset-ring has-focus-visible:inset-ring-faint"
     :class="multiline ? 'py-2' : 'h-8 pointer-coarse:h-11'"
   >
     <slot />
@@ -60,7 +62,7 @@ onMounted(() => {
       :placeholder
       :aria-label="label"
       :autocomplete="type === 'password' ? 'current-password' : undefined"
-      class="w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-faint pointer-coarse:text-lg"
+      class="w-full min-w-0 self-stretch bg-transparent text-fg outline-none placeholder:text-faint pointer-coarse:text-lg"
     />
-  </div>
+  </label>
 </template>

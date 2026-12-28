@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { align, type LapData } from "./align.ts";
+import { align, type LapData, secondsAt } from "./align.ts";
 
 function steadyLap(start: number, seconds: number, metres: number, value: (t: number) => number) {
   const fixes = Array.from({ length: seconds + 1 }, (_, i) => i);
@@ -47,4 +47,15 @@ test("puts whole runs side by side without stretching them, nor a time delta", (
   expect(values[0].s.at(-1)).toBeNull();
   expect(values[1].s.at(-1)).toBe(2);
   expect(delta).toBeUndefined();
+});
+
+test("finds the second of each lap at a distance, the second one stretched", () => {
+  const [first, second] = secondsAt("distance", laps, 50);
+  expect(first).toBeCloseTo(105);
+  expect(second).toBeCloseTo(206);
+});
+
+test("finds the second of each lap at a time, the shorter one waiting at its end", () => {
+  expect(secondsAt("time", laps, 5)).toEqual([105, 205]);
+  expect(secondsAt("time", laps, 11)).toEqual([110, 211]);
 });

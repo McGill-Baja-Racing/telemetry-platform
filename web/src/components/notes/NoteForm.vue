@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { useFailure } from "../../api.ts";
 import { useMyName } from "../../composables/useMyName.ts";
-import { formatClock } from "../../format.ts";
+import { countOf, formatClock } from "../../format.ts";
 import { teamOptions } from "../../navigation.ts";
 import { useRunViews } from "../run/views.ts";
 import UiFormActions from "../ui/UiFormActions.vue";
@@ -17,12 +17,22 @@ import { type NoteDraft, type Reply, useDeleteNote, useSaveNote } from "./notes.
  * `done` with the id saved, or none once deleted or given up.
  */
 const { target } = defineProps<{
-  target: { runId: number; at: number } | { replyTo: number } | { edit: Reply } | { mark: number };
+  target:
+    | { runId: number; at: number }
+    | { replyTo: number }
+    /** `replies` counts those that are deleted with the note. */
+    | { edit: Reply; replies?: number }
+    | { mark: number };
 }>();
 const emit = defineEmits<{ done: [id?: number] }>();
 
 const edited = "edit" in target ? target.edit : undefined;
-const moment = "runId" in target ? target.at : (edited?.at ?? null);
+/** 0 is where the cursor waits before anyone points at a chart: no moment was chosen. */
+const moment = "runId" in target ? target.at || null : (edited?.at ?? null);
+const replies = "edit" in target ? target.replies : undefined;
+const isReply = "replyTo" in target;
+// A marked moment is already saved, like a note being edited: "Save", the default.
+const saveLabel = "runId" in target ? "Add note" : isReply ? "Reply" : undefined;
 const myName = useMyName();
 const { team: myTeam } = useRunViews();
 const text = ref(edited?.text ?? "");
@@ -76,7 +86,7 @@ function deleteEdited() {
       label="What the note is about"
       class="justify-self-start"
       :options="[
-        { label: `At ${formatClock(moment)}`, value: 'moment' },
+        { label: `At ${formatClock(moment, false)}`, value: 'moment' },
         { label: 'Whole run', value: 'run' },
       ]"
     />
@@ -85,7 +95,7 @@ function deleteEdited() {
       multiline
       take-focus
       label="Text"
-      placeholder="What did you see?"
+      :placeholder="isReply ? 'Your reply' : 'What did you see?'"
       @keydown.enter.exact="onEnter"
     />
     <div class="grid grid-cols-2 gap-3">
@@ -94,8 +104,10 @@ function deleteEdited() {
     </div>
     <UiFormActions
       :can-save="complete && !save.isPending.value"
+      :save-label="saveLabel"
       :cancel-label="isMark ? 'Skip' : undefined"
       :deletable="edited !== undefined"
+      :delete-label="replies ? `Delete with ${countOf(replies, 'reply', 'replies')}` : undefined"
       :error
       @cancel="emit('done')"
       @delete="deleteEdited"

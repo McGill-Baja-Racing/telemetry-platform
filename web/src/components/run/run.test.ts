@@ -3,6 +3,7 @@ import {
   bestLap,
   bestSectors,
   equalSectors,
+  formatStarted,
   hasDriven,
   isForgettable,
   isOnTrack,
@@ -13,6 +14,7 @@ import {
   movedAt,
   partLabel,
   runFacts,
+  runOptions,
   sectorGaps,
   sectorOf,
   sectorTimes,
@@ -80,6 +82,22 @@ test("describes a run, with its distance and laps once they are known", () => {
   expect(runFacts(run, 4321, laps).slice(2)).toEqual([
     { label: "Distance", value: "4.3", unit: "km" },
     { label: "Laps", value: "1, best 1:29.5" },
+  ]);
+});
+
+test("says a run nobody named by its date alone in a picker, when GPS gave one", () => {
+  const run = {
+    id: 1,
+    name: "log_0584.bin",
+    startedAt: "2026-11-08T18:56:00Z",
+    endedAt: "2026-11-08T19:00:00Z",
+    gpsTime: true,
+  };
+  const options = runOptions([run, { ...run, name: "brake_test.bin" }, { ...run, gpsTime: false }]);
+  expect(options.map(({ text }) => text)).toEqual([
+    formatStarted(run),
+    `brake_test, ${formatStarted(run)}`,
+    "log_0584, No GPS time",
   ]);
 });
 

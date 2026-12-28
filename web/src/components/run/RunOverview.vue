@@ -50,7 +50,22 @@ const picked = computed(() => {
 const WIDTH = 1000;
 const HEIGHT = 40;
 
+const widthOf = (lap: Lap) => ((lap.end - lap.start) / duration) * width.value;
+
+/** What `px` has room for: 2 for a lap's number and time, 1 for its number, 0 for nothing. */
+function roomIn(px: number) {
+  if (px > 56) return 2;
+  return px >= 18 ? 1 : 0;
+}
+
+/** What most laps have room for: a long one gets no more, or it would stand out. */
+const usualRoom = computed(() => {
+  const widths = laps.map(widthOf).sort((a, b) => a - b);
+  return roomIn(widths[Math.floor(widths.length / 2)] ?? 0);
+});
+
 const area = computed(() => {
+  const headroom = usualRoom.value ? 14 : 4;
   const max = values.reduce<number>((top, value) => Math.max(top, value ?? 0), 0);
   const min = values.reduce<number>((low, value) => Math.min(low, value ?? 0), 0);
   const xs: number[] = [];
@@ -59,7 +74,7 @@ const area = computed(() => {
     const value = values[i];
     if (value === null) return;
     xs.push((t / duration) * WIDTH);
-    ys.push(HEIGHT - ((value - min) / (max - min || 1)) * (HEIGHT - 4));
+    ys.push(HEIGHT - ((value - min) / (max - min || 1)) * (HEIGHT - headroom));
   });
   if (xs.length === 0) return "";
   const line = xs.map((x, i) => `${x.toFixed(1)} ${ys[i].toFixed(1)}`).join("L");
@@ -126,9 +141,13 @@ function release() {
   else if (!drag.moved && lap) view.show([lap.start, lap.end]);
 }
 
+const lapTitle = (lap: Lap, index: number) =>
+  `Lap ${index + 1}, ${formatLap(lap.end - lap.start)}`;
+
 function lapLabel(lap: Lap, index: number) {
-  const fits = ((lap.end - lap.start) / duration) * width.value > 56;
-  return fits ? `${index + 1}  ${formatClock(lap.end - lap.start, false)}` : "";
+  const room = Math.min(usualRoom.value, roomIn(widthOf(lap)));
+  if (room === 0) return "";
+  return room === 1 ? `${index + 1}` : `${index + 1}  ${formatClock(lap.end - lap.start, false)}`;
 }
 
 onMounted(() => {
@@ -153,10 +172,12 @@ onMounted(() => {
       v-for="(lap, index) in laps"
       :key="lap.start"
       type="button"
-      class="num absolute inset-y-0 overflow-hidden border-l border-line-strong px-1.5 pt-1 text-left text-2xs leading-none font-medium whitespace-pre transition-colors hover:bg-hover"
+      tabindex="-1"
+      class="num absolute inset-y-0 flex items-start overflow-hidden border-l border-line-strong px-1 pt-0.75 text-left text-2xs leading-none font-medium whitespace-pre transition-colors hover:bg-hover"
       :class="[cursor, index === picked ? 'text-fg' : 'text-faint']"
       :style="{ left: percent(lap.start), width: percent(lap.end - lap.start) }"
-      :title="`Lap ${index + 1}, ${formatLap(lap.end - lap.start)}`"
+      :title="lapTitle(lap, index)"
+      :aria-label="lapTitle(lap, index)"
       @click="view.show([lap.start, lap.end])"
     >
       {{ lapLabel(lap, index) }}

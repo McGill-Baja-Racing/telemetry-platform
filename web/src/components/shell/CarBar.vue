@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useFailure } from "../../api.ts";
 import { useCars } from "../../composables/useCars.ts";
 import { useMyName } from "../../composables/useMyName.ts";
@@ -25,6 +25,9 @@ const { car, state } = useCar();
 const { inUse } = useCars();
 const { lastRun } = useCardLogs();
 const router = useRouter();
+const route = useRoute();
+/** The Live page starts and renames runs and opens the last one itself. */
+const onLive = computed(() => route.path === "/live");
 
 const { collecting, alert: computerAlert } = useCollector();
 
@@ -37,18 +40,19 @@ const situation = computed(() => {
     case "starting":
       return "Waiting for GPS time, up to 3 s";
     case "recording":
-      if (place?.stopped && !place.lost) return whereabouts(place).words;
+      // The Live page says it on its map.
+      if (place?.stopped && !place.lost && !onLive.value) return whereabouts(place).words;
       return recordingSeconds === null ? name : `${name}, ${formatClock(recordingSeconds, false)}`;
     case "reconnecting":
       return silentSeconds === null
-        ? undefined
-        : `No data for ${formatClock(silentSeconds, false)}`;
+        ? "Still recording"
+        : `No data for ${formatClock(silentSeconds, false)}, still recording`;
     case "offline":
       return silentSeconds === null
         ? undefined
         : `Last seen at ${timeFormat.format(Date.now() - silentSeconds * 1000)}`;
     case "idle":
-      return name ? `Last recording: ${name}` : undefined;
+      return name && !onLive.value ? `Last run: ${name}` : undefined;
     default:
       return undefined;
   }
@@ -81,10 +85,15 @@ function markMoment() {
 }
 const starting = ref(false);
 const renaming = ref<string | null>(null);
-const onLast = computed(() => ({
-  ...(lastRun.value && { open: () => router.push(lastRun.value ?? "") }),
-  ...(file.value && { rename: () => (renaming.value = file.value) }),
-}));
+const idleActions = computed(() =>
+  onLive.value
+    ? {}
+    : {
+        start: () => (starting.value = true),
+        ...(lastRun.value && { open: () => router.push(lastRun.value ?? "") }),
+        ...(file.value && { rename: () => (renaming.value = file.value) }),
+      },
+);
 const alert = computed(() => {
   const answering = mark.isPending.value || failure.value;
   if (state.value !== "recording" || answering) return undefined;
@@ -102,18 +111,17 @@ const shared = computed(() => ({
   <p v-if="computerAlert" class="px-4.5 py-1.5 text-sm">
     <UiStatus tone="warn">{{ computerAlert }}</UiStatus>
   </p>
-  <CarBarSmall class="pt-2 lg:hidden" v-bind="shared" to="/live" @mark="markMoment" />
+  <CarBarSmall class="pt-2 lg:hidden" v-bind="shared" :to="onLive ? undefined : '/live'" @mark="markMoment" />
   <CarBarFull
     class="max-lg:hidden"
     v-bind="shared"
     :warnings="car?.problems.length"
-    @start="starting = true"
     @stop="stop.mutate()"
     @mark="markMoment"
     @warnings="router.push('/car')"
-    v-on="onLast"
+    v-on="idleActions"
   />
-  <UiDialog v-model:open="starting" title="New recording">
+  <UiDialog v-model:open="starting" title="New run">
     <StartRecording take-focus @started="starting = false" />
   </UiDialog>
   <RenameLog v-model:file="renaming" />

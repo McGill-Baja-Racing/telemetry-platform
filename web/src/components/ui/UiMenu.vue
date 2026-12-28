@@ -4,6 +4,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRoot,
   DropdownMenuSeparator,
@@ -26,11 +27,15 @@ const emit = defineEmits<{ closed: [event: Event] }>();
       <DropdownMenuContent
         :align
         :side-offset="6"
+        :collision-padding="8"
         class="popover grid max-h-(--reka-dropdown-menu-content-available-height) min-w-55 origin-(--reka-dropdown-menu-content-transform-origin) overflow-y-auto p-1.5"
         @close-auto-focus="emit('closed', $event)"
       >
         <template v-for="(item, index) in items" :key="index">
           <DropdownMenuSeparator v-if="item === 'separator'" class="my-1.25 h-px bg-line" />
+          <DropdownMenuLabel v-else-if="'heading' in item" class="px-2.5 pt-1.5 pb-1 text-sm text-faint">
+            {{ item.heading }}
+          </DropdownMenuLabel>
           <component
             :is="item.checked === undefined ? DropdownMenuItem : DropdownMenuCheckboxItem"
             v-else

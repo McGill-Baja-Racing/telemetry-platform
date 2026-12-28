@@ -31,7 +31,7 @@ const figuresOf = ({ count, ratio, comparable, highestFront, highestRear }: Brak
       unit: "psi",
       to: highestRear && momentLink(highestRear),
     },
-    { label: "Rear to front", value: ratio, digits: 2, like: comparable ? {} : undefined },
+    { label: "Typical rear to front", value: ratio, digits: 2, like: comparable ? {} : undefined },
   ] satisfies TeamFigure[];
 
 const day = useTeamDay("brakes", (query) => parseResponse(api.$get({ query })), "brakes", figuresOf);
@@ -52,17 +52,17 @@ const byRun: TeamColumn<Run>[] = [
     value: (row) => row.hardest.rear,
     moment: (row) => row.hardest,
   },
-  { key: "ratio", label: "Rear to front", digits: 2, value: (row) => row.ratio },
+  { key: "ratio", label: "Typical rear to front", digits: 2, value: (row) => row.ratio },
   {
     key: "drift",
-    label: "From start to end",
+    label: "Start to end",
     text: ({ ratioAtStart, ratioAtEnd }) =>
       ratioAtStart === null
         ? "–"
         : `${formatValue(ratioAtStart, 2)} → ${formatValue(ratioAtEnd, 2)}`,
     parts: [
-      { label: "Rear to front at start", digits: 2, value: (row) => row.ratioAtStart },
-      { label: "Rear to front at end", digits: 2, value: (row) => row.ratioAtEnd },
+      { label: "Typical rear to front at start", digits: 2, value: (row) => row.ratioAtStart },
+      { label: "Typical rear to front at end", digits: 2, value: (row) => row.ratioAtEnd },
     ],
   },
 ];
@@ -86,7 +86,7 @@ const hardest: TeamColumn<Braking>[] = [
   <TeamPage team="Brakes" sensor="brake pressure" :day>
     <template v-if="day.data">
       <UiFigures :items="day.figures" />
-      <TeamTable title="Rear to front by run" :day :columns="byRun" :rows="day.data.runs" />
+      <TeamTable title="Braking by run" crowded :day :columns="byRun" :rows="day.data.runs" />
       <TeamTable title="Hardest braking" :day :columns="hardest" :rows="day.data.hardest" />
     </template>
   </TeamPage>

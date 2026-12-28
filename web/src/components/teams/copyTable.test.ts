@@ -44,6 +44,14 @@ test("the HTML holds the same cells, escaped", () => {
   );
 });
 
+test("a cell without a value, or not read yet, is pasted empty", () => {
+  const laps = [
+    { key: "best", label: "Best lap", text: () => "–" },
+    { key: "typical", label: "Typical lap", text: () => "…" },
+  ];
+  expect(tableCopy(laps, rows.slice(0, 1), ".")["text/plain"]).toBe("Best lap\tTypical lap\n\t");
+});
+
 test("a duration over an hour is written with its hours", () => {
   const driving = [{ key: "time", label: "Driving", text: () => "124:32" }];
   expect(tableCopy(driving, rows.slice(0, 1), ".")["text/plain"]).toBe("Driving\n2:04:32");

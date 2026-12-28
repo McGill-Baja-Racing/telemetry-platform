@@ -114,8 +114,8 @@ test("sends nothing more once cancelled or refused", async () => {
   expect(FakeRequest.sent).toHaveLength(1);
 
   start(log());
-  FakeRequest.sent[1].answer(400, { error: "log_0001.bin has no samples" });
+  FakeRequest.sent[1].answer(400, { error: "log_0001.bin has no readings" });
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(state.value).toMatchObject({ step: "failed", error: "log_0001.bin has no samples" });
+  expect(state.value).toMatchObject({ step: "failed", error: "log_0001.bin has no readings" });
   expect(FakeRequest.sent).toHaveLength(2);
 });

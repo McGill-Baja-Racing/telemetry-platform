@@ -6,7 +6,7 @@ import type { ChartSeries } from "./types.ts";
 
 /**
  * Each line of a chart with its value at `index` of `time`, or else the lowest and highest values
- * between the two `shown` indexes, such as "14 to 77".
+ * between the two `shown` indexes, such as "14 to 77". A line without a label shows its value alone.
  */
 const { series, lines, time, index, shown, digits, maxSpan } = defineProps<{
   series: ChartSeries[];
@@ -40,8 +40,10 @@ function valueAt(values: (number | null)[], at: number) {
 <template>
   <span class="ml-auto flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
     <span v-for="(line, i) in series" :key="line.label" class="inline-flex items-baseline gap-1.5">
-      <i class="h-0.75 w-3 self-center rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
-      {{ line.label }}
+      <template v-if="line.label">
+        <i class="h-0.75 w-3 self-center rounded-xs" :style="{ background: `var(--color-${line.color})` }" />
+        {{ line.label }}
+      </template>
       <b class="num grid min-w-8 text-right font-semibold text-fg">
         <span v-if="shown" class="col-start-1 row-start-1" :class="{ invisible: index !== undefined }">
           {{ ranges[i] }}

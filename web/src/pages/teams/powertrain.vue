@@ -19,8 +19,7 @@ const figuresOf = ({ starts: [best], speeds }: Powertrain): TeamFigure[] => {
   const [fastest] = speeds.toSorted((a, b) => b.topSpeed - a.topSpeed);
   return [
     {
-      label: "To 30 km/h",
-      hint: "Best standing start",
+      label: "Best to 30 km/h",
       value: best?.to30,
       digits: 1,
       unit: "s",
@@ -28,8 +27,7 @@ const figuresOf = ({ starts: [best], speeds }: Powertrain): TeamFigure[] => {
       like: best && { place: best },
     },
     {
-      label: "Engine speed",
-      hint: "In that start",
+      label: "Rpm to 30 km/h",
       value: best?.engine,
       digits: 0,
       unit: "rpm",
@@ -52,7 +50,7 @@ const gearing = computed((): TeamColumn<Run>[] => [
   { key: "engine", label: "Engine (rpm)", value: (row) => row.engine },
   {
     key: "range",
-    label: "Most of the time",
+    label: "Usual range (rpm)",
     optional: true,
     text: (row) => `${formatValue(row.engineLow, 0)} to ${formatValue(row.engineHigh, 0)}`,
     parts: [

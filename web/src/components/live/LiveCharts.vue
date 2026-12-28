@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Pause, Play, Square } from "@lucide/vue";
+import { Square } from "@lucide/vue";
 import { onKeyStroke, useLocalStorage } from "@vueuse/core";
 import { computed, ref, watch } from "vue";
 import { useFailure } from "../../api.ts";
@@ -9,31 +9,32 @@ import { lastValue } from "../chart/gaps.ts";
 import LineChart from "../chart/LineChart.vue";
 import { provideChartView } from "../chart/useChartView.ts";
 import RunChartOptions from "../run/RunChartOptions.vue";
-import RunSignals from "../run/RunSignals.vue";
 import { removeSignals, setChart, useRunViews } from "../run/views.ts";
 import { useCar, useStop } from "../shell/car.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiFigures from "../ui/UiFigures.vue";
-import UiSegmented from "../ui/UiSegmented.vue";
-import UiSelect from "../ui/UiSelect.vue";
+import UiPage from "../ui/UiPage.vue";
+import UiStatus from "../ui/UiStatus.vue";
 import LapFigures from "./LapFigures.vue";
+import LiveControls from "./LiveControls.vue";
 import LiveMap from "./LiveMap.vue";
 import { useLiveSignals } from "./liveSignals.ts";
 import { liveSamples } from "./rows.ts";
 import { useLiveRows } from "./useLiveRows.ts";
 
-/** The signals of a team's view as the car sends them. They run on while the connection is lost. */
+/**
+ * The Live page while the car records: the signals of a team's view as the car sends them. They run
+ * on while the connection is lost.
+ */
 const { car, state } = useCar();
 
 const history = useLocalStorage("live-history", "30");
 const rate = useLocalStorage("live-rate", "10");
-const seconds = (value: string) => ({ label: `${value} s`, value });
-const hertz = (value: string) => ({ label: `${value} Hz`, value });
 const { rows, paused, lost, place, track, silentSeconds } = useLiveRows(() => rate.value);
 
 const { data: known, error } = useLiveSignals();
 const groups = computed(() => chartableSignals(known.value ?? []));
-const { name: viewName, view } = useRunViews();
+const { view } = useRunViews();
 const shown = computed(() => pickedOf(allOf(groups.value), view.value.signals));
 
 const { show } = provideChartView(ref(null), () => [-Number(history.value), 0], 0.5);
@@ -68,7 +69,7 @@ const figures = computed(() =>
         label,
         unit,
         value: formatValue(lastValue(time, values[name], time.length - 1), digits),
-        hint: `Max ${formatValue(numbers.length ? Math.max(...numbers) : null, digits)}`,
+        hint: `Max ${formatValue(numbers.length ? Math.max(...numbers) : null, digits)} in ${history.value} s`,
       };
     }),
 );
@@ -76,7 +77,7 @@ const figures = computed(() =>
 const stop = useStop();
 const failure = useFailure(stop.error, error);
 const notice = computed(() => {
-  if (state.value === "reconnecting" || lost.value) return "Reconnecting to the car";
+  if (state.value === "reconnecting" || lost.value) return "Reconnecting";
   return car.value?.liveProblem;
 });
 
@@ -90,78 +91,74 @@ onKeyStroke(" ", (event) => {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2.5 max-sm:order-2">
-    <div class="flex min-w-60 items-center gap-2.5 max-sm:flex-1">
-      <RunSignals v-model:view="viewName" v-model:shown="view.signals" :groups />
-    </div>
-    <p v-if="failure ?? notice" role="status" class="text-sm" :class="failure ? 'text-crit' : 'text-warn'">
-      {{ failure ?? notice }}
-    </p>
-    <div class="flex flex-wrap items-center gap-2.5 sm:ml-auto">
-      <UiSegmented v-model="history" label="History" :options="['10', '30', '60', '120'].map(seconds)" />
-      <UiSelect v-model="rate" label="Rate" :options="['1', '5', '10', '20'].map(hertz)" />
-      <UiButton shortcut="Space" @click="paused = !paused">
-        <component :is="paused ? Play : Pause" />{{ paused ? "Resume" : "Pause" }}
+  <UiPage title="Live" fill>
+    <template #title>
+      <!-- It takes what the controls leave: a notice then wraps before it pushes them down. Where they
+           leave nothing, it goes on one line under the title, out of the flow. -->
+      <div class="relative flex flex-1 items-center gap-3">
+        <h1>Live</h1>
+        <div class="-my-0.5 max-w-32 text-sm leading-4 sm:max-w-40 lg:@max-4xl:absolute lg:@max-4xl:top-full lg:@max-4xl:w-max lg:@max-4xl:max-w-none">
+          <p v-if="failure" role="alert" class="text-crit">{{ failure }}</p>
+          <UiStatus v-else-if="notice" tone="warn" role="status" class="whitespace-normal!">{{ notice }}</UiStatus>
+        </div>
+      </div>
+    </template>
+    <template #actions>
+      <LiveControls v-model:history="history" v-model:rate="rate" v-model:paused="paused" :groups class="max-lg:hidden" />
+      <UiButton class="lg:hidden" :disabled="state !== 'recording'" @click="stop.mutate()">
+        <Square />{{ state === "stopping" ? "Stopping" : "Stop recording" }}
       </UiButton>
-    </div>
-  </div>
+    </template>
 
-  <LapFigures v-if="laps" :laps class="max-sm:order-1 md:auto-cols-fr" :class="{ 'opacity-45': lost && !paused }" />
-  <UiFigures v-if="figures.length" :items="figures" class="max-sm:order-1 md:auto-cols-fr" :class="{ 'opacity-45': stale }" />
-  <div
-    class="grid grid-cols-1 gap-x-8 gap-y-5 max-sm:contents @2xl:grid-cols-2 lg:flex-1 lg:auto-rows-fr"
-    :class="{ '@4xl:grid-cols-3': charts.length + (place ? 1 : 0) > 4 }"
-  >
-    <!-- Out of the flow, or the map and the charts would keep their row from getting smaller. -->
-    <div v-if="place" class="relative h-64 sm:h-52 lg:h-auto lg:min-h-36">
-      <LiveMap
-        class="absolute inset-0"
-        :place
-        :track
-        :silent-seconds="silentSeconds"
-        :start-line="laps?.line"
-      />
-    </div>
+    <LiveControls v-model:history="history" v-model:rate="rate" v-model:paused="paused" :groups class="lg:hidden max-sm:order-2" />
+    <LapFigures v-if="laps" :laps class="max-sm:order-1 md:auto-cols-fr" :class="{ 'opacity-70': lost && !paused }" />
+    <UiFigures v-if="figures.length" :items="figures" class="max-sm:order-1 md:auto-cols-fr" :class="{ 'opacity-70': stale }" />
     <div
-      v-for="chart in charts"
-      :key="chart.title"
-      class="relative h-52 max-sm:order-2 lg:h-auto lg:min-h-36"
-      :class="{ 'opacity-45': stale }"
+      class="grid grid-cols-1 gap-x-8 gap-y-5 max-sm:contents @2xl:grid-cols-2 lg:flex-1 lg:auto-rows-fr"
+      :class="{ '@4xl:grid-cols-3': charts.length + (place ? 1 : 0) > 4 }"
     >
-      <LineChart
-        class="absolute! inset-0"
-        axis="ago"
-        fill
-        sync="live"
-        :title="chart.title"
-        :unit="chart.unit"
-        :digits="chart.digits"
-        :time="samples.time"
-        :series="chart.series"
-        :y-range="chart.yRange"
-        :smoothing="chart.settings.smoothing"
+      <!-- Out of the flow, or the map and the charts would keep their row from getting smaller. -->
+      <div v-if="place" class="relative h-64 sm:h-52 lg:h-auto lg:min-h-44">
+        <LiveMap
+          class="absolute inset-0"
+          :place
+          :track
+          :silent-seconds="silentSeconds"
+          :start-line="laps?.line"
+          :speed="!shown.some(({ name }) => name === 'gps_speed')"
+        />
+      </div>
+      <div
+        v-for="chart in charts"
+        :key="chart.title"
+        class="relative h-52 max-sm:order-2 lg:h-auto lg:min-h-44"
+        :class="{ 'opacity-70': stale }"
       >
-        <template #options>
-          <RunChartOptions
-            :model-value="chart.settings"
-            :series="chart.series"
-            time-only
-            @update:model-value="setChart(view, chart.title, $event)"
-            @remove="removeSignals(view, chart.names)"
-          />
-        </template>
-      </LineChart>
+        <LineChart
+          class="absolute! inset-0"
+          axis="ago"
+          fill
+          sync="live"
+          :title="chart.title"
+          :unit="chart.unit"
+          :digits="chart.digits"
+          :time="samples.time"
+          :series="chart.series"
+          :y-range="chart.yRange"
+          :smoothing="chart.settings.smoothing"
+        >
+          <template #options>
+            <RunChartOptions
+              :model-value="chart.settings"
+              :series="chart.series"
+              time-only
+              @update:model-value="setChart(view, chart.title, $event)"
+              @remove="removeSignals(view, chart.names)"
+            />
+          </template>
+        </LineChart>
+      </div>
+      <p v-if="known && charts.length === 0" class="text-faint max-sm:order-2">Pick signals to chart</p>
     </div>
-    <p v-if="known && charts.length === 0" class="text-faint max-sm:order-2">Pick signals to chart</p>
-  </div>
-
-  <UiButton
-    v-if="state !== 'reconnecting'"
-    size="lg"
-    class="sticky bottom-3 bg-screen max-sm:order-2 lg:hidden"
-    :disabled="state === 'stopping'"
-    @click="stop.mutate()"
-  >
-    <Square />{{ state === "stopping" ? "Stopping" : "Stop recording" }}
-  </UiButton>
+  </UiPage>
 </template>

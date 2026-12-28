@@ -9,8 +9,11 @@ const {
   href,
   shortcut,
 } = defineProps<{
-  /** `live` (red) acts on the car right now, `quiet` is for minor actions such as "Open run". */
-  variant?: "default" | "primary" | "quiet" | "live";
+  /**
+   * `live` (red) acts on the car right now, `quiet` is for minor actions such as "Open run",
+   * `danger` deletes for good.
+   */
+  variant?: "default" | "primary" | "quiet" | "live" | "danger";
   size?: "sm" | "md" | "lg";
   to?: RouteLocationRaw;
   href?: string;
@@ -22,6 +25,7 @@ const variants = {
   primary: "bg-ink text-on-ink hover:bg-ink/88",
   quiet: "text-muted hover:bg-hover hover:text-fg [&_.lucide]:text-muted",
   live: "bg-live text-on-live hover:brightness-90",
+  danger: "text-crit hover:bg-hover",
 };
 
 const sizes = {
@@ -32,11 +36,11 @@ const sizes = {
 </script>
 
 <template>
+  <!-- `href` only when there is one: an undefined one would take away the link's own. -->
   <component
     :is="to ? RouterLink : href ? 'a' : 'button'"
     :to
-    :href
-    :download="href ? '' : undefined"
+    v-bind="href ? { href, download: '' } : {}"
     :type="to || href ? undefined : 'button'"
     class="inline-flex cursor-pointer items-center gap-1.75 font-medium whitespace-nowrap transition not-disabled:active:scale-97 disabled:cursor-default disabled:opacity-50 [&_.lucide]:size-3.75"
     :class="[variants[variant], sizes[size]]"

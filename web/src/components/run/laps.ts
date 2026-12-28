@@ -1,9 +1,18 @@
 import { useQuery } from "@tanstack/vue-query";
 import { parseResponse } from "hono/client";
-import { type ComputedRef, computed } from "vue";
+import { type ComputedRef, computed, type Ref } from "vue";
 import { client, useSend } from "../../api.ts";
 import { bringOver, keptInBrowser } from "./bringOver.ts";
-import { isOnTrack, type Lap, lapAt, type Point, type Track, trackOf } from "./run.ts";
+import {
+  bestLap,
+  equalSectors,
+  isOnTrack,
+  type Lap,
+  lapAt,
+  type Point,
+  type Track,
+  trackOf,
+} from "./run.ts";
 
 const lapsApi = client.api.recordings[":id"].laps;
 const tracksApi = client.api.tracks;
@@ -64,9 +73,9 @@ export function useSharedLaps() {
     [key],
   );
   const failure = computed(() => {
-    if (error.value) return "The team's lines could not be read";
-    const refused = saveLines.error.value ?? saveSkip.error.value;
-    return refused ? "The team's lines were not saved" : null;
+    if (error.value) return "Could not load the lines of the track";
+    if (saveLines.error.value) return "Could not save the lines of the track";
+    return saveSkip.error.value ? "Could not save which laps are left out" : null;
   });
   return { shared, saveLines, saveSkip, failure };
 }
@@ -111,6 +120,21 @@ function usePlacedLines(
   });
 }
 
+/** How many sectors a lap has, as text for a picker: setting it cuts the best lap evenly. */
+function useSectors(
+  track: ComputedRef<Track | undefined>,
+  run: { laps: Ref<Lap[]>; gates: Ref<Gate[]>; lines: Ref<Point[]> },
+) {
+  return computed({
+    get: () => String(run.gates.value.length),
+    set: (count) => {
+      const best = bestLap(run.laps.value);
+      if (!track.value || !best) return;
+      run.lines.value = [run.lines.value[0], ...equalSectors(track.value, best, Number(count))];
+    },
+  });
+}
+
 /**
  * The laps of a run between the lines placed on its track, or else from the start line found there,
  * and the ones left out of the bests.
@@ -129,7 +153,10 @@ export function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | un
   const lapQuery = useQuery({
     queryKey: ["laps", param, placed],
     queryFn: () => readLaps(param.value, placed.value),
-    enabled: computed(() => track.value !== undefined && team.shared.value !== undefined),
+    // While the run changes, `track` can still be the one before.
+    enabled: computed(
+      () => param.value.id !== "" && track.value !== undefined && team.shared.value !== undefined,
+    ),
     // The lines stay on the map, and keep the focus, while one of them moves.
     placeholderData: (previous, query) =>
       (query?.queryKey[1] as Param | undefined)?.id === param.value.id ? previous : undefined,
@@ -150,10 +177,22 @@ export function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | un
   const laps = computed(() =>
     markSkipped(lapQuery.data.value?.laps ?? [], team.shared.value?.skipped[param.value.id] ?? []),
   );
+  const sectors = useSectors(track, { laps, gates, lines });
   function toggleLap({ start, end, skipped }: Lap) {
     team.saveSkip.mutate({ id: param.value.id, from: start, to: end, skipped: !skipped });
   }
 
   const linesFailure = team.failure;
-  return { placed, lines, place, lapQuery, lapsRead, gates, laps, toggleLap, linesFailure };
+  return {
+    placed,
+    lines,
+    place,
+    lapQuery,
+    lapsRead,
+    gates,
+    laps,
+    sectors,
+    toggleLap,
+    linesFailure,
+  };
 }

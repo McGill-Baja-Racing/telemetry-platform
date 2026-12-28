@@ -47,7 +47,7 @@ export const uploadRoutes = new Hono()
     const { key, from, name, utcBytes } = c.req.valid("query");
     const path = await receive(key, from, c.req.raw.body ?? []);
     const { size } = await stat(path);
-    if (size - utcBytes < RECORD_BYTES) return c.json({ error: `${name} has no samples` }, 400);
+    if (size - utcBytes < RECORD_BYTES) return c.json({ error: `${name} has no readings` }, 400);
     // Signal names come from the master: an upload keeps the ones already stored.
     const run = await importRecording({ name, path, utcBytes, signals: new Map() });
     await placeMarks(name, run.id, path, utcBytes);
