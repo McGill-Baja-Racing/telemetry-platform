@@ -33,7 +33,7 @@ type LogFile = {
   run?: RunElsewhere;
 };
 
-/** `importedAt` is the only date of a run without GPS time, so it is the same everywhere. */
+/** `importedAt` is the only date of a run without GPS time. */
 export type RunElsewhere = { sha256: string; importedAt: Date };
 
 async function sha256Of(path: string) {
@@ -48,8 +48,7 @@ async function idOf(sha256: string) {
 }
 
 /**
- * Imports a log as a recording, unless one with the same content exists. Reads the samples twice:
- * the GPS clock offset must be known before copying the first one.
+ * Reads the samples twice: the first one is dated from the GPS fix, which comes later in the log.
  */
 export async function importRecording(file: LogFile): Promise<{ id: number; isNew: boolean }> {
   const { path, utcBytes } = file;
@@ -105,10 +104,7 @@ export async function importRecording(file: LogFile): Promise<{ id: number; isNe
   return { id: (await idOf(sha256)) as number, isNew: false };
 }
 
-/**
- * A CAN ID without a name has no chart. The master's name replaces the one stored; a placeholder
- * never does.
- */
+/** A signal without a name has no chart: it gets a placeholder, which never replaces a name. */
 export async function storeSignals(sql: Sql | TransactionSql, signals: StoredSignal[]) {
   if (signals.length === 0) return;
   const rows = signals.map(({ canId, name, node, units }) => ({
@@ -126,8 +122,8 @@ export async function storeSignals(sql: Sql | TransactionSql, signals: StoredSig
 }
 
 /**
- * Fills `sample_seconds` in the order the samples are stored: any other makes PostgreSQL sort or
- * hash them all, 3 times slower.
+ * In the order the samples are stored: any other makes PostgreSQL sort or hash them, 3 times
+ * slower.
  */
 export function writeSeconds(tx: TransactionSql, recordingId: number) {
   return tx`
@@ -141,10 +137,9 @@ export function writeSeconds(tx: TransactionSql, recordingId: number) {
 }
 
 /**
- * Stores rows of `copyRows` compressed from the start, not after 7 days: a long run imports 7 times
- * faster. TimescaleDB calls this experimental, so the import counts what is stored before it
- * commits. `inOrder` promises each signal's rows come in time order: a false promise gives charts
- * in the wrong order. Without it TimescaleDB sorts them, twice as slowly.
+ * Compressed from the start, a long run imports 7 times faster. TimescaleDB calls this
+ * experimental, so the import counts what is stored before it commits. With `inOrder` false it
+ * sorts the rows, twice as slowly; true when they are not gives charts in the wrong order.
  */
 async function copySamples(tx: TransactionSql, rows: AsyncIterable<Buffer>, inOrder: boolean) {
   await tx`
@@ -157,10 +152,7 @@ async function copySamples(tx: TransactionSql, rows: AsyncIterable<Buffer>, inOr
   await pipeline(Readable.from(rows), copy);
 }
 
-/**
- * Each signal's rows come `COMPRESSED_ROWS` at a time: rows are compressed as they come, and a
- * change of signal ends a batch.
- */
+/** Rows are compressed as they come, and a change of signal ends a batch. */
 async function* copyRows(
   batches: AsyncIterable<Sample[]>,
   recordingId: number,

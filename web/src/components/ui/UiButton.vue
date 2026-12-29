@@ -9,10 +9,7 @@ const {
   href,
   shortcut,
 } = defineProps<{
-  /**
-   * `live` (red) acts on the car right now, `quiet` is for minor actions such as "Open run",
-   * `danger` deletes for good.
-   */
+  /** `live` (red) acts on the car right now, `danger` deletes for good. */
   variant?: "default" | "primary" | "quiet" | "live" | "danger";
   size?: "sm" | "md" | "lg";
   to?: RouteLocationRaw;

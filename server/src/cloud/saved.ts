@@ -4,7 +4,7 @@ import { recordings, savedWork } from "../db/schema.ts";
 import { messageOf } from "../errors.ts";
 import { kinds, type Row, type Translate } from "./kinds.ts";
 
-/** A thing people saved, as it reads on both servers: ids of rows are uids. */
+/** In `content`, the ids of rows are uids, the same on both servers. */
 export type Item = {
   kind: string;
   uid: string;
@@ -23,7 +23,7 @@ export const nameOf = ({ kind, uid }: Pick<Item, "kind" | "uid">) => `${kind} ${
 
 class NotHere extends Error {}
 
-/** All that is saved here, each thing after the ones it refers to. */
+/** Each item comes after the ones it refers to. */
 export async function load(tx: Tx) {
   const tracked = await tx.select().from(savedWork).orderBy(sql`${savedWork.rowId} nulls first`);
   const runs = await tx
@@ -75,11 +75,10 @@ async function put(tx: Tx, ids: Ids, kind: string, uid: string, content: Row) {
   return made.id as number;
 }
 
-/** Adds a thing like `item`, which the triggers give a uid of its own. */
+/** The triggers give the copy a uid of its own. */
 export const addCopy = (tx: Tx, ids: Ids, { kind, content }: Item) =>
   put(tx, ids, kind, "", content ?? {});
 
-/** Makes a thing here what `item` says. */
 export async function write(tx: Tx, ids: Ids, item: Item, settled: number) {
   const { kind, uid, version, content } = item;
   const { table } = kinds[kind];
@@ -101,7 +100,6 @@ export function markSettled(tx: Tx, { kind, uid }: Pick<Item, "kind" | "uid">, v
     .where(and(eq(savedWork.kind, kind), eq(savedWork.uid, uid)));
 }
 
-/** Does `work` whole or not at all, and tells which: one bad item must not hold the others. */
 export async function attempt(tx: Tx, work: (tx: Tx) => Promise<unknown>) {
   try {
     await tx.transaction(work);

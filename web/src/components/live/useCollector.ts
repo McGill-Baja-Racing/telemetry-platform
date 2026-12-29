@@ -5,10 +5,6 @@ import { client, signedOut } from "../../api.ts";
 import { countOf, formatPercent } from "../../format.ts";
 import { logTitle } from "./logName.ts";
 
-/**
- * What this computer's collector is doing, in words, and what is wrong with its backups or disk.
- * Each log it brings in is read again wherever runs are listed.
- */
 export function useCollector() {
   const { data: collector } = useQuery({
     queryKey: ["collector"],

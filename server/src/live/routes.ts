@@ -12,10 +12,9 @@ import { idParam, logName, validated } from "../requests.ts";
 import { Car } from "./car.ts";
 import { Relay, readLiveFormulas } from "./relay.ts";
 
-/** Something is always sent, or the server would not notice a phone that left without a word. */
+/** Without something sent, the server would not notice a phone gone without a word. */
 const PING_MS = 15_000;
 
-/** Typed without its `.bin`. */
 const typedName = z
   .string()
   .transform((name) => `${name}.bin`)
@@ -28,14 +27,9 @@ const markBody = written.extend({
   author: written.shape.author.default("Someone"),
 });
 
-/**
- * Saves the moment this is called at, before the clock may have to be read. `recordingSeconds` is
- * for the car's screens, which last read it up to 2 s ago.
- */
 async function markNow(car: Car, relay: Relay, words: z.infer<typeof markBody>) {
   const pressedAt = performance.now();
   if (car.needsClock) {
-    // The master answers nothing else while it sends a log.
     interruptDownload();
     await relay.readClock();
   }
@@ -45,7 +39,7 @@ async function markNow(car: Car, relay: Relay, words: z.infer<typeof markBody>) 
 
 export const relayOf = (masterUrl: string) => new Relay(new Car(new Master(masterUrl)));
 
-/** The online server has no `relay`: no car, no live. */
+/** `relay` is null on the online server, which has no car. */
 export function liveRoutesOf(relay: Relay | null) {
   const car = relay?.car;
   const carState = () =>
@@ -114,5 +108,5 @@ function refused(error: Error, c: Context) {
 
 const carRelay = env.MASTER_URL ? relayOf(env.MASTER_URL) : null;
 export const liveRoutes = liveRoutesOf(carRelay);
-/** Reads the car as soon as it records, with no page open: most recordings start by themselves. */
+/** Most recordings start by themselves: follows the car with no page open. */
 export const followCar = () => carRelay?.follow();

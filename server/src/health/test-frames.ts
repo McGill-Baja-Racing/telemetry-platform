@@ -1,9 +1,5 @@
-/**
- * The 4-byte payloads of health frames, packed by the C compiler from the structs and codes of
- * ESP32DataLogger `protocol/app_protocol.h`.
- */
+/** Packed by the C compiler from the firmware's `protocol/app_protocol.h`. */
 export const FRAMES = {
-  /** A healthy node, recording. */
   statusOk: 0x00080000,
   /** CAN_BUS_ERROR and SD_WRITE; sensor slot 0 failed to start, slot 1 without readings. */
   statusBad: 0x00bc0480,

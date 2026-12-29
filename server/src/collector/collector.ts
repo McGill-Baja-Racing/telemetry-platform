@@ -28,9 +28,9 @@ type CollectorStatus = {
 
 export const status: CollectorStatus = { master: "offline", current: null, lastError: null };
 
-/** How long a log that could not be imported waits: the car answers nothing else while it sends it. */
 const RETRY_MS = 10 * 60_000;
 const failedLogs = new Map<string, number>();
+const failedDownloads = new Map<string, number>();
 const failure = new RepeatedError();
 let card: MasterLog[] = [];
 let round = new AbortController();
@@ -38,12 +38,10 @@ let round = new AbortController();
 /** The master answers nothing else while it sends a log. */
 export const isDownloading = () => status.current?.step === "downloading";
 
-/** Frees the master for a command. The log that was coming starts over on the next round. */
 export function interruptDownload() {
   round.abort(new Error("the car was given a command"));
 }
 
-/** The logs on the SD card, and what became of each one here. */
 export async function cardLogs() {
   const known = await collectedLogs();
   const stateOf = (log: MasterLog) => {
@@ -56,7 +54,6 @@ export async function cardLogs() {
   );
 }
 
-/** Renames a log on the car, and its run here when it still has the log's name. */
 export async function renameLog(master: Master, name: string, newName: string) {
   await master.renameLog(name, newName);
   // The car has renamed it: a failure here must not say it has not.
@@ -89,7 +86,6 @@ export async function runCollector(masterUrl: string): Promise<never> {
   }
 }
 
-/** Collects every new log, once. */
 export async function sync(master: Master) {
   round = new AbortController();
   try {
@@ -126,7 +122,11 @@ async function newLogs(logs: MasterLog[]): Promise<MasterLog[]> {
   const known = await collectedLogs();
   const isNew = (log: MasterLog) =>
     log.sampleCount > 0 && !known.has(logKey(log)) && !hasJustFailed(log);
-  return logs.filter(isNew).toSorted((a, b) => a.name.localeCompare(b.name));
+  // One the car cannot read goes last, or it would keep the others from ever being collected.
+  const failedAt = (log: MasterLog) => failedDownloads.get(logKey(log)) ?? 0;
+  return logs
+    .filter(isNew)
+    .toSorted((a, b) => failedAt(a) - failedAt(b) || a.name.localeCompare(b.name));
 }
 
 async function collect(master: Master, log: MasterLog, signals: Map<number, SignalInfo>) {
@@ -141,6 +141,7 @@ async function collect(master: Master, log: MasterLog, signals: Map<number, Sign
     };
     const options = { onProgress, signal: round.signal };
     const downloaded = await downloadLog(master, log, path, options).catch((error) => {
+      failedDownloads.set(logKey(log), performance.now());
       throw new Error(`Download of ${log.name} failed`, { cause: error });
     });
 
@@ -169,7 +170,7 @@ async function store(
   const startedAt = performance.now();
   const { utcBytes } = download;
   const recording = await importRecording({ name: log.name, path, utcBytes, signals });
-  // Before the log counts as collected: after a failure or a restart, its marks are placed again.
+  // Before the log counts as collected: after a failure or restart, its marks are placed again.
   await placeMarks(log.name, recording.id, path, utcBytes);
   await db
     .insert(masterLogs)

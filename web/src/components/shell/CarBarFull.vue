@@ -8,10 +8,6 @@ import CarNumber from "./CarNumber.vue";
 import CarStateLabel from "./CarStateLabel.vue";
 import { type CarState, isMarkable } from "./car.ts";
 
-/**
- * The car's state at the bottom of a computer's screen. Each button appears once its event is
- * handled.
- */
 const {
   state,
   number,

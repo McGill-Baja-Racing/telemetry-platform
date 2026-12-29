@@ -9,13 +9,11 @@ import UiStatus from "../ui/UiStatus.vue";
 import UiValue from "../ui/UiValue.vue";
 import { whereabouts } from "./whereabouts.ts";
 
-/** Where the car is on the ground it has driven, and whether it moves, as large as a chart. */
 const { place, track, silentSeconds, startLine, speed } = defineProps<{
   place: LivePlace;
   track: Outline;
   silentSeconds: number;
   startLine?: Point[];
-  /** Whether to write the speed, for a view that does not show it. */
   speed?: boolean;
 }>();
 

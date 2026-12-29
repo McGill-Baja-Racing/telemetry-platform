@@ -63,7 +63,7 @@ function useReadings(
   const { param } = side.loaded;
   const range = computed((): [number, number] | null => {
     const shown = toValue(part);
-    // All of it: a run of one sample has no range to ask for.
+    // Null for all of a run: a run of one sample has no range to ask for.
     if (!shown || (toValue(whole) && shown.start === 0)) return null;
     return [shown.start, shown.end];
   });
@@ -85,7 +85,6 @@ function useReadings(
     queryKey: ["stats", param, names, range],
     queryFn: () => readStats(param.value, names.value, range.value),
     enabled,
-    // The values shown stay while those of one more signal load, but not for another run or lap.
     placeholderData: (previous, query) => {
       const [, run, , shown] = query?.queryKey ?? [];
       return hashKey([run, shown]) === hashKey([param.value, range.value]) ? previous : undefined;
@@ -137,10 +136,6 @@ function useCompared(side: ReturnType<typeof useSide>, shown: Shown) {
   });
 }
 
-/**
- * The two sides of a comparison. They show a lap each, or their whole runs when one of them has no
- * lap: its run has no track, or no start line yet.
- */
 export function useComparison(options: {
   ids: MaybeRefOrGetter<(string | undefined)[]>;
   numbers: MaybeRefOrGetter<(number | undefined)[]>;

@@ -1,4 +1,4 @@
-/** `color` is a colour token, such as "axis-x". A null value leaves a gap. */
+/** `color` is a colour token such as "axis-x"; a null value is a gap. */
 export type ChartSeries = { label: string; color: string; values: (number | null)[] };
 
 /** `smoothing` is in seconds. */

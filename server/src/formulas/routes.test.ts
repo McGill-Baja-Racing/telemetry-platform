@@ -10,7 +10,6 @@ const BEARING_RPM = 185;
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 let runId: number;
 
-/** 2 s of engine RPM at 3000 then 3000 + 20 per tenth, and bearing RPM at 1000, 10 times a second. */
 beforeAll(async () => {
   const samples = Array.from({ length: 21 }, (_, i) => [
     { ms: i * 100, canId: ENGINE_RPM, value: 3000 + 20 * i },

@@ -3,7 +3,6 @@ import NoteThread from "../notes/NoteThread.vue";
 import { momentLabel, type Note } from "../notes/notes.ts";
 import UiSection from "../ui/UiSection.vue";
 
-/** The notes of a run: picking one emits `pick`, and the one of `openId` shows in full. */
 const { notes, openId } = defineProps<{ notes: Note[]; openId?: number }>();
 const emit = defineEmits<{ pick: [note: Note] }>();
 </script>

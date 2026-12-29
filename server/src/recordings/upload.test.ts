@@ -20,8 +20,8 @@ afterAll(async () => {
 const newKey = () => randomBytes(32).toString("hex");
 
 /**
- * Sends the bytes `from` and on, 7 at a time, so that chunks straddle the end of the `.utc`. The
- * connection is lost after the byte `cut`, if given.
+ * 7 bytes at a time, so that chunks straddle the end of the `.utc`. The connection is lost after
+ * `cut` bytes.
  */
 function upload(
   name: string,

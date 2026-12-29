@@ -7,10 +7,6 @@ import CarNumber from "./CarNumber.vue";
 import CarStateLabel from "./CarStateLabel.vue";
 import { type CarState, isMarkable } from "./car.ts";
 
-/**
- * The car's state on a phone, above the tab bar. It opens `to`; with `@mark`, a button marks a
- * moment.
- */
 const {
   state,
   number,

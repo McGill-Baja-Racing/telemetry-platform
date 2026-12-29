@@ -4,11 +4,6 @@ import type { Signal } from "../../signals.ts";
 import LineChart from "../chart/LineChart.vue";
 import type { Aligned, Axis } from "./align.ts";
 
-/**
- * For laps, the time the first one gains or loses along the way, then a chart per signal with the
- * first lap in the signal's colour over the second in grey. All share one cursor, and `cursor` gives
- * its index in `aligned.x`, or null when it leaves.
- */
 const { aligned, signals, labels, axis } = defineProps<{
   aligned: Aligned;
   signals: Signal[];

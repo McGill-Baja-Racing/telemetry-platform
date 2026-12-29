@@ -27,10 +27,6 @@ import UiButton from "./UiButton.vue";
 import UiIconButton from "./UiIconButton.vue";
 import UiPickerButton from "./UiPickerButton.vue";
 
-/**
- * Picks a day or a range of days on a calendar. `marked` lists the days with something, oldest
- * first: the calendar opens on the last one.
- */
 const { label, marked = [] } = defineProps<{ label: string; marked?: string[] }>();
 const model = defineModel<DayRange | null>({ default: null });
 
@@ -38,7 +34,7 @@ const open = ref(false);
 const locale = navigator.language;
 const has = computed(() => new Set(marked));
 
-/** Read when the calendar opens: it then keeps its own picking state until it closes. */
+/** Only the calendar's default: it keeps its own picking state until it closes. */
 const picked = computed(() =>
   model.value ? { start: parseDate(model.value[0]), end: parseDate(model.value[1]) } : undefined,
 );

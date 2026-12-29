@@ -19,20 +19,14 @@ export type ChartView = {
   show: (range: Range | null) => void;
   /** Below 1 zooms in. */
   zoom: (factor: number) => void;
-  /** By a share of the view: −0.25 moves back a quarter of it. */
+  /** A share of the view's width; negative moves back. */
   pan: (share: number) => void;
 };
 
 const key: InjectionKey<ChartView> = Symbol("chart view");
 
-/** While one of these has the focus, the arrows are its own. */
 const WIDGETS = "[role=listbox],[role=menu],[role=tablist],[role=radiogroup],[role=dialog]";
 
-/**
- * The x range shared by every chart of a page, moved by the strip, the map, buttons and keys.
- * Charts follow at once; `range` follows when the moving pauses, so data loads only where it
- * settles.
- */
 export function provideChartView(range: Ref<Range | null>, bounds: () => Range, minSpan: number) {
   const view = ref<Range | null>(range.value);
   let settled = range.value;
@@ -93,12 +87,10 @@ export function provideChartView(range: Ref<Range | null>, bounds: () => Range, 
   return chartView;
 }
 
-/** The chart view of the page, or null on a page without one. */
 export function useChartView() {
   return inject(key, null);
 }
 
-/** The chart view of the page, for a part that only exists inside one. */
 export function usePageChartView() {
   const chartView = inject(key, null);
   if (!chartView) throw new Error("This part needs a page that calls provideChartView");

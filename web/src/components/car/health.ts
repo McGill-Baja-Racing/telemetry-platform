@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import { client } from "../../api.ts";
+import { client, useShared } from "../../api.ts";
 import { formatClock, formatValue } from "../../format.ts";
 import { nodeLabel } from "../../signals.ts";
 import type { Tone } from "../ui/types.ts";
@@ -20,13 +20,8 @@ export const NODE_STATES: Record<NodeHealth["state"], { tone: Tone; word: string
   unknown: { tone: "off", word: "No health data" },
 };
 
-/** The runs with health data, newest first, read again on coming back: others may have arrived. */
 export function useCarRuns() {
-  return useQuery({
-    queryKey: ["diagnostics"],
-    queryFn: () => parseResponse(api.$get()),
-    staleTime: 0,
-  });
+  return useShared("diagnostics", () => parseResponse(api.$get()));
 }
 
 function askedFor(id: MaybeRefOrGetter<number | string | undefined>) {
@@ -36,7 +31,7 @@ function askedFor(id: MaybeRefOrGetter<number | string | undefined>) {
   };
 }
 
-/** For how many runs in a row, 10 at most, each node has been as it was in a run. */
+/** Runs in a row are counted up to 10. */
 export function useStreaks(id: MaybeRefOrGetter<number | undefined>) {
   const { param, enabled } = askedFor(id);
   return useQuery({
@@ -46,7 +41,6 @@ export function useStreaks(id: MaybeRefOrGetter<number | undefined>) {
   });
 }
 
-/** What failed on the car during a run, by board. Asks for nothing while `id` is undefined. */
 export function useRunHealth(id: MaybeRefOrGetter<number | string | undefined>) {
   const { param, enabled } = askedFor(id);
   return useQuery({

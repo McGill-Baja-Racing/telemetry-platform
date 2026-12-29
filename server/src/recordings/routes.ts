@@ -10,7 +10,7 @@ import { readArchived, saveArchived } from "./archive.ts";
 import { findCircuitLaps } from "./circuit.ts";
 import { dated, msRange, notFound, withTimes } from "./lookup.ts";
 import { readSeries } from "./series.ts";
-import { findLaps, readTrack } from "./track.ts";
+import { findLaps, packTrack, readTrack } from "./track.ts";
 import { unitsOf } from "./units.ts";
 
 const range = {
@@ -30,7 +30,6 @@ export const rangeQuery = inOrder(z.object(range));
 const samplesQuery = inOrder(
   z.object({
     ...range,
-    /** About the chart's width. */
     points: z.coerce.number().int().min(2).max(10_000),
   }),
 );
@@ -113,8 +112,8 @@ export const recordingRoutes = new Hono()
     });
   })
   /**
-   * Renames the run here only. The collector knows the car's files by `master_logs` and their
-   * content by `sha256`, so a renamed run is not collected again.
+   * The collector knows the car's files by `master_logs` and `sha256`: a renamed run is not
+   * collected again.
    */
   .patch("/:id", idParam, validated("json", renameBody), async (c) => {
     const [recording] = await db
@@ -132,9 +131,7 @@ export const recordingRoutes = new Hono()
     return c.json(await readSeries({ recordingId: id, startMs, ...named, ...range, points }));
   })
   .get("/:id/track", idParam, withTimes, async (c) => {
-    const track = await readTrack(c.req.valid("param").id, c.var.times.startMs);
-    const distance = track.distance.map((metres) => Math.round(metres * 100) / 100);
-    return c.json({ ...track, distance });
+    return c.json(packTrack(await readTrack(c.req.valid("param").id, c.var.times.startMs)));
   })
   .get("/:id/laps", idParam, withTimes, validated("query", lapsQuery), async (c) => {
     const { id } = c.req.valid("param");

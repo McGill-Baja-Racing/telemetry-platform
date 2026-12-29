@@ -2,9 +2,6 @@ import { shallowRef } from "vue";
 import type { ChartSeries } from "./components/chart/types.ts";
 import { teamNamed } from "./navigation.ts";
 
-/**
- * Signals with the same `chart` share one. A signal missing from `styles` shows under its own name.
- */
 type Style = { label: string; short: string; color: string; chart: string; digits?: number };
 
 const styles: Record<string, Style> = {
@@ -107,7 +104,6 @@ export function nameCalculated(formulas: { key: string; name: string; team: stri
   calculated.value = new Map(formulas.map((formula) => [formula.key, formula]));
 }
 
-/** A calculated signal's name and team, or none for a signal of the car. */
 export const calculatedOf = (name: string) => calculated.value.get(name);
 
 /** `key` is a signal's name, or a board's `boardKey`. */
@@ -126,7 +122,6 @@ export function nameSignals(list: Chosen[]) {
 const readable = (name: string) =>
   name.replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
 
-/** A signal's name for people, such as "Acceleration X", or else its key made readable. */
 export const signalLabel = (name: string) => chosen.value.get(name)?.label ?? builtInLabel(name);
 
 function builtInLabel(name: string) {
@@ -153,25 +148,22 @@ export const boardKey = (node: string) => `node/${node}`;
 
 const builtInNode = (node: string) => nodes[node] ?? readable(node);
 
-/** The board's name for people: the one chosen in the app, else the built-in one. */
 export const nodeLabel = (node: string) =>
   chosen.value.get(boardKey(node))?.label ?? builtInNode(node);
 
-/** How the app shows a signal by itself; `chart` is none for one alone on its chart. */
+/** No `chart` means the signal is alone on its chart. */
 export function builtInSignal(name: string) {
   const { chart, digits = 0 } = styles[name] ?? {};
   return { label: builtInLabel(name), chart, digits };
 }
 
-/** The boards that have a name of their own. */
 export const builtInBoard = (node: string) => (node in order ? undefined : builtInNode(node));
 
 /** GPS position goes on the map, and a spark event is always 1. */
 const notCharted = ["gps_latitude", "gps_longitude", "engine_spark"];
-/** Node health frames are packed bits, which no chart makes readable (#11). */
+/** Node health frames are packed bits, which no chart makes readable. */
 const healthNode = "node_health";
 
-/** Whether a signal's readings say something as they are, unlike those of the nodes' health. */
 export const isReadable = ({ node }: { node: string }) => node !== healthNode;
 
 const spareColors = ["chassis", "electronics", "info", "suspension"];
@@ -191,10 +183,6 @@ function fitted(signal: Signal, before: Signal[]): Signal {
   return { ...signal, chart, color: color ?? signal.color };
 }
 
-/**
- * The signals that can be charted, grouped by the node that sends them: the sensors in CAN ID
- * order, then calculated signals and unknown CAN IDs.
- */
 export function chartableSignals(signals: { name: string; node: string; units: string }[]) {
   const charted = signals
     .filter((signal) => !notCharted.includes(signal.name) && isReadable(signal))
@@ -226,7 +214,6 @@ export function chartableSignals(signals: { name: string; node: string; units: s
   return Map.groupBy(list, (signal) => signal.node);
 }
 
-/** A chart for each group of the signals that share one, with a line per signal. */
 export function chartsOf(signals: Signal[], values: Record<string, ChartSeries["values"]>) {
   return [...Map.groupBy(signals, (signal) => signal.chart)].map(([title, list]) => ({
     title,
@@ -235,7 +222,6 @@ export function chartsOf(signals: Signal[], values: Record<string, ChartSeries["
     names: list.map((signal) => signal.name),
     series: list.map(
       ({ name, label, short, color }): ChartSeries => ({
-        // Alone under its own name, the chart's title says it all.
         label: list.length === 1 && title === label ? "" : short,
         color,
         values: values[name],
@@ -244,9 +230,7 @@ export function chartsOf(signals: Signal[], values: Record<string, ChartSeries["
   }));
 }
 
-/** The signals of every group, in the groups' order. */
 export const allOf = (groups: Map<string, Signal[]>) => [...groups.values()].flat();
 
-/** The signals whose name is in `names`, in the order of `signals`. */
 export const pickedOf = (signals: Signal[], names: string[]) =>
   signals.filter((signal) => names.includes(signal.name));

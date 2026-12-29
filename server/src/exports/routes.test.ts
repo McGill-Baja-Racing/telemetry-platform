@@ -10,7 +10,6 @@ const ACCEL_Z = 181;
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 let runIds: number[];
 
-/** Two runs of 2 s, an hour apart, with engine RPM 10 times a second. */
 beforeAll(async () => {
   const samples = Array.from({ length: 21 }, (_, i) => ({
     ms: i * 100,

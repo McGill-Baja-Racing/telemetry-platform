@@ -1,9 +1,6 @@
 import type { RouteLocationNormalized, RouterScrollBehavior } from "vue-router";
 
-/*
- * Pages scroll inside `main`, which the browser does not follow: this opens a page at its top and
- * restores it on the way back.
- */
+/* Pages scroll inside `main`, which the router's scroll restoring does not follow. */
 
 const places = new Map<string, number>();
 const page = () => document.querySelector("main");

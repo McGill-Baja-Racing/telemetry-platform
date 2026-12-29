@@ -8,7 +8,6 @@ import UiFormRow from "../ui/UiFormRow.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import AppWordmark from "./AppWordmark.vue";
 
-/** In place of the whole app until the club's password is given. */
 const password = ref("");
 const { mutate, isPending, error } = useMutation({ mutationFn: signIn });
 const failure = useFailure(error);

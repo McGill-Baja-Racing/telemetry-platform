@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
+import { etag } from "hono/etag";
 import { carRoutes } from "./cars/routes.ts";
 import { savedWorkRoutes, sharedRunRoutes } from "./cloud/routes.ts";
 import { collectorRoutes } from "./collector/routes.ts";
@@ -17,11 +18,7 @@ import { teamRoutes } from "./teams/routes.ts";
 import { trackRoutes } from "./tracks/routes.ts";
 import { viewRoutes } from "./views/routes.ts";
 
-/**
- * Keep the calls chained: `AppType` carries the route types to the frontend. Every route after
- * `signedIn` needs a session, and `csrf` keeps another site open in the same browser from starting
- * or stopping the car.
- */
+/** Keep the calls chained: `AppType` carries the route types to the web app. */
 export const app = new Hono()
   .basePath("/api")
   .use(compress())
@@ -29,20 +26,22 @@ export const app = new Hono()
   .route("/session", sessionRoutes)
   .use(signedIn)
   .use("/live/*", csrf())
+  .route("/exports", exportRoutes)
+  .route("/live", liveRoutes)
+  .route("/shared-runs", sharedRunRoutes)
+  .route("/uploads", uploadRoutes)
+  // Below, what the browser already has is not sent again. Above, it would hold back the streams.
+  .use(etag())
   .route("/cars", carRoutes)
   .route("/collector", collectorRoutes)
   .route("/diagnostics", diagnosticsRoutes)
-  .route("/exports", exportRoutes)
   .route("/formulas", formulaRoutes)
-  .route("/live", liveRoutes)
   .route("/notes", noteRoutes)
   .route("/recordings", recordingRoutes)
   .route("/recordings", statsRoutes)
   .route("/saved-work", savedWorkRoutes)
-  .route("/shared-runs", sharedRunRoutes)
   .route("/teams", teamRoutes)
   .route("/tracks", trackRoutes)
-  .route("/uploads", uploadRoutes)
   .route("/views", viewRoutes);
 
 export type { LiveLaps } from "./live/laps.ts";

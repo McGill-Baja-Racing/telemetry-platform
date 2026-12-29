@@ -20,7 +20,6 @@ function statsOf(values: Float64Array): Stats {
   return { min, max, mean: sum / values.length };
 }
 
-/** A signal without samples in the range is null. */
 export const statsRoutes = new Hono().get(
   "/:id/stats",
   idParam,
@@ -28,9 +27,8 @@ export const statsRoutes = new Hono().get(
   validated("query", rangeQuery),
   async (c) => {
     const { id } = c.req.valid("param");
-    const { signals: named, from, to } = c.req.valid("query");
-    const { names, canIds, plain, calculated } = named;
-
+    const { signals, from, to } = c.req.valid("query");
+    const { names, canIds, plain, calculated } = signals;
     const { fromMs, toMs } = msRange(c.var.times, from, to);
     const outputs = await calculate(id, calculated, canIds, fromMs, toMs);
     const rows = await db

@@ -8,7 +8,6 @@ import { MAX_ID } from "../requests.ts";
 import { clip, evaluate, HOLD_MS, type Series } from "./evaluate.ts";
 import { type Node, operationsIn, parseFormula, reachMs, signalsIn } from "./expression.ts";
 
-/** A calculated signal as charts and exports name it, such as `calc_3`. */
 export const formulaKey = (id: number | string) => `calc_${id}`;
 const KEY = /^calc_(\d+)$/;
 
@@ -20,10 +19,6 @@ const calculatedOf = (row: typeof formulas.$inferSelect) => ({
   units: row.units,
 });
 
-/**
- * The car signals and calculated signals named, as the API takes them, with the CAN ID of every car
- * signal they read, or an error naming the unknown ones.
- */
 export async function resolveNames(names: string[]) {
   const ids = names
     .flatMap((name) => KEY.exec(name)?.[1] ?? [])
@@ -39,12 +34,10 @@ export async function resolveNames(names: string[]) {
   return { names, canIds, plain, calculated, error: error ?? unknown };
 }
 
-/** Every calculated signal. */
 export async function readCalculated() {
   return (await db.select().from(formulas).orderBy(formulas.id)).map(calculatedOf);
 }
 
-/** The ones of `list` a recording has every signal of, listed as its own signals are. */
 export async function calculatedFrom(recorded: Set<string>, list = readCalculated()) {
   return (await list)
     .filter(({ node }) => signalsIn(node).every((name) => recorded.has(name)))
@@ -112,18 +105,13 @@ async function readNeeded({ read, where }: Needed, counts: Map<number, number>) 
   );
 }
 
-/** Throws the 400 that `calculate` would, for an answer that has to start before it. */
+/** For an answer that streams: once it has started, it can no longer be a 400. */
 export async function checkSize(...[recordingId, list, canIds, fromMs, toMs]: CalculateArguments) {
   if (list.length > 0) await countNeeded(list, neededBy(list, canIds, recordingId, fromMs, toMs));
 }
 
 type CalculateArguments = Parameters<typeof calculate>;
 
-/**
- * Each calculated signal's samples from `fromMs` to `toMs` of a recording, by key. Throws a 400 for
- * more than `MOST_READ` samples: 1.6 s for two signals over a 14 h run, against 0.07 s for them
- * alone.
- */
 export async function calculate(
   recordingId: number,
   list: Calculated[],
@@ -142,7 +130,6 @@ export async function calculate(
   );
 }
 
-/** Reads a formula as typed, or tells why it cannot be calculated. */
 export async function checkFormula(expression: string) {
   let node: Node;
   try {

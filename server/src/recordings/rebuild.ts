@@ -1,8 +1,7 @@
 /**
- * A run goes from one server to another as a log rebuilt from its samples, since neither keeps the
- * car's own file. It is written as the car writes them, and imported by the same code. Its records
- * come as the samples are stored, by signal then time, which compresses well: 17 MB for the longest
- * run so far, where the car's file has 324 MB.
+ * Neither server keeps the car's own file: a run goes to the other as a log rebuilt from its
+ * samples. In the order they are stored, by signal then time, the longest run compresses to 17 MB,
+ * against 324 MB for the car's file.
  */
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -24,7 +23,6 @@ type Run = Pick<
 
 const BATCH_RECORDS = 8192;
 
-/** The compressed log of a run, in a file that stays a day. Takes 0.2 s per million samples. */
 export async function rebuiltLog(run: Run) {
   const path = await transitFile(`${run.sha256}.log`);
   if (await stat(path).catch(() => null)) return path;
@@ -73,10 +71,7 @@ async function* logOf(run: Run, rows: AsyncIterable<Buffer>, powerOnMs: number) 
   yield records.subarray(0, (count % BATCH_RECORDS) * RECORD_BYTES);
 }
 
-/**
- * Imports the file that another server's `rebuiltLog` made, as the same run. One that is damaged is
- * deleted, so that it is sent again from its start.
- */
+/** A damaged log is deleted, so that it is sent again from its start. */
 export async function importRebuilt(
   name: string,
   run: RunElsewhere,

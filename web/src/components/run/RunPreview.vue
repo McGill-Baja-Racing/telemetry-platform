@@ -9,11 +9,6 @@ import RunName from "./RunName.vue";
 import { trackFacts } from "./run.ts";
 import TrackMap from "./TrackMap.vue";
 
-/**
- * The run picked in the list: its name, its track, how far it went with its laps, and its
- * downloads, each at the same height from run to run. While runs are `ticked`, opening this one is
- * no longer the main action.
- */
 const { run, ticked } = defineProps<{ run: { id: number; name: string }; ticked: boolean }>();
 
 const loaded = useRun(() => String(run.id));

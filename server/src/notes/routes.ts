@@ -2,6 +2,7 @@ import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, or } from 
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
+import { deleteRow, insertRow, updateRow } from "../db/rows.ts";
 import { notes, recordings } from "../db/schema.ts";
 import { dated, notFound, recordingTimes, type Times } from "../recordings/lookup.ts";
 import { id, idParam, urlId, validated } from "../requests.ts";
@@ -78,10 +79,7 @@ export const noteRoutes = new Hono()
     const times = await recordingTimes(runId);
     if (!times) return c.json(notFound, 404);
     if (isAfter(note.at, times)) return c.json(afterRun, 400);
-    const [saved] = await db
-      .insert(notes)
-      .values({ ...note, recordingId: runId })
-      .returning();
+    const saved = await insertRow(notes, { ...note, recordingId: runId });
     return c.json(saved, 201);
   })
   .post("/:id/replies", idParam, validated("json", written), async (c) => {
@@ -91,10 +89,8 @@ export const noteRoutes = new Hono()
       .from(notes)
       .where(and(eq(notes.id, id), isNull(notes.replyTo)));
     if (!note) return c.json(noNote, 404);
-    const [saved] = await db
-      .insert(notes)
-      .values({ ...c.req.valid("json"), recordingId: note.recordingId, replyTo: id })
-      .returning();
+    const reply = { ...c.req.valid("json"), recordingId: note.recordingId, replyTo: id };
+    const saved = await insertRow(notes, reply);
     return c.json(saved, 201);
   })
   .put("/:id", idParam, validated("json", editBody), async (c) => {
@@ -107,17 +103,10 @@ export const noteRoutes = new Hono()
     const times = note && (await recordingTimes(note.recordingId));
     if (!times) return c.json(noNote, 404);
     if (isAfter(body.at, times)) return c.json(afterRun, 400);
-    const [saved] = await db
-      .update(notes)
-      .set({ ...body, at: note.replyTo === null ? body.at : null })
-      .where(eq(notes.id, id))
-      .returning();
-    return c.json(saved);
+    const at = note.replyTo === null ? body.at : null;
+    return c.json(await updateRow(notes, id, { ...body, at }));
   })
   .delete("/:id", idParam, async (c) => {
-    const [deleted] = await db
-      .delete(notes)
-      .where(eq(notes.id, c.req.valid("param").id))
-      .returning({ id: notes.id });
+    const deleted = await deleteRow(notes, c.req.valid("param").id);
     return deleted ? c.body(null, 204) : c.json(noNote, 404);
   });

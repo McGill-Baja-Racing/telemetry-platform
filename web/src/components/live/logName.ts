@@ -1,7 +1,4 @@
-/**
- * What was typed as the car can save it: up to 40 letters, digits, _ or -. "Boucle d'été, 2" gives
- * "Boucle_d_ete_2".
- */
+/** The car refuses any other name. */
 export function logName(typed: string) {
   return typed
     .normalize("NFD")
@@ -11,5 +8,4 @@ export function logName(typed: string) {
     .replace(/^_+|_+$/g, "");
 }
 
-/** A log's name for people, without its `.bin`. */
 export const logTitle = (file: string) => file.replace(/\.bin$/, "");

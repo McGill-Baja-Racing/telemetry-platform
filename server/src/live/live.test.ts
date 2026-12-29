@@ -18,7 +18,7 @@ test.concurrent(
     await vi.waitFor(() => expect(filled(slow).length).toBeGreaterThan(5), patience);
 
     expect(master.leases).toBe(1);
-    // Each page keeps its own rate. By how much depends on how busy this computer is.
+    // By how much depends on how busy this computer is.
     expect(filled(fast).length).toBeGreaterThan(filled(slow).length);
     const pairs = filled(slow).flatMap((row) => {
       const seen = fast.find(({ at }) => at === row.at);

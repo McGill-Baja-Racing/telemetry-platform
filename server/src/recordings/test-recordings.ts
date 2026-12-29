@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "../db/index.ts";
 import { writeSeconds } from "./import.ts";
 
-/** A sample, `ms` after the run starts. */
+/** `ms` is from the start of the run. */
 export type Logged = { ms: number; canId: number; value: number };
 
 type TestRun = {
@@ -13,7 +13,6 @@ type TestRun = {
   samples?: Logged[];
 };
 
-/** Stores a run as an import would, in this database or the one given, and gives its id. */
 export async function addRecording(
   { name = "test.bin", sha256 = randomUUID(), startMs, durationMs, samples = [] }: TestRun,
   database = sql,
@@ -41,7 +40,6 @@ export async function addRecording(
   return id;
 }
 
-/** Deletes the recordings a test made, with their samples and seconds. */
 export async function deleteRecordings(ids: number[]) {
   await sql`delete from sample_seconds where recording_id in ${sql(ids)}`;
   await sql`delete from samples where recording_id in ${sql(ids)}`;

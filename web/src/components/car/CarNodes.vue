@@ -4,10 +4,7 @@ import { nodeLabel } from "../../signals.ts";
 import UiStatus from "../ui/UiStatus.vue";
 import { NODE_STATES, type NodeHealth } from "./health.ts";
 
-/**
- * Each node's worst state in a run, and a bar of its state over the run's `duration` in seconds: a
- * gap is a time it said nothing.
- */
+/** `duration` is in seconds; a gap in a bar is a time the node said nothing. */
 const { nodes, duration } = defineProps<{ nodes: NodeHealth[]; duration: number }>();
 
 const colors = { ok: "bg-fg/20", warning: "bg-warn", failing: "bg-crit", dead: "bg-crit" };

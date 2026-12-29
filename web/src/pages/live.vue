@@ -17,7 +17,7 @@ const { car, state } = useCar();
 const records = computed(() => ["recording", "stopping", "reconnecting"].includes(state.value));
 const file = computed(() => car.value?.status?.file);
 const { lastLog, lastRun } = useCardLogs();
-const renaming = ref<string | null>(null);
+const renaming = ref<string>();
 </script>
 
 <template>
@@ -38,7 +38,6 @@ const renaming = ref<string | null>(null);
       <UiSection v-if="file" title="Last run">
         <p class="flex flex-wrap items-center gap-3">
           <span class="wrap-anywhere" :class="nameStyle(file)">{{ logTitle(file) }}</span>
-          <!-- A log that waits or is here says so on the car bar. -->
           <UiStatus v-if="lastLog?.state === 'failed' || lastLog?.state === 'empty'" :tone="logStates[lastLog.state].tone" class="text-sm">
             {{ logStates[lastLog.state].word }}
           </UiStatus>
@@ -49,6 +48,6 @@ const renaming = ref<string | null>(null);
         </div>
       </UiSection>
     </div>
-    <RenameLog v-model:file="renaming" />
+    <RenameLog v-if="renaming" :file="renaming" @close="renaming = undefined" />
   </UiPage>
 </template>

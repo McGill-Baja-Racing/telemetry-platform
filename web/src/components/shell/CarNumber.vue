@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** The car's number, in plain condensed figures. `idle` greys it out when the car is offline. */
 const { idle = false, size = "md" } = defineProps<{ idle?: boolean; size?: "sm" | "md" }>();
 </script>
 

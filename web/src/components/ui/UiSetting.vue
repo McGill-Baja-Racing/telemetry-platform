@@ -2,7 +2,6 @@
 import type { Option } from "./types.ts";
 import UiSegmented from "./UiSegmented.vue";
 
-/** A row of settings: its label on the left, the choice between its options on the right. */
 const { label, options } = defineProps<{ label: string; options: readonly Option<T>[] }>();
 const model = defineModel<T>({ required: true });
 </script>

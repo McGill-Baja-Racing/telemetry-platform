@@ -6,7 +6,7 @@ import { divisorOf } from "./units.ts";
 
 type ChartData = {
   time: number[];
-  /** Physical units, aligned with `time`, `null` where the signal has no sample. */
+  /** `null` where the signal has no sample at that `time`. */
   values: Record<string, (number | null)[]>;
   /** Seconds each lowest and highest value covers, or null for the samples as recorded. */
   bucket: number | null;
@@ -37,10 +37,7 @@ function inRange({ recordingId, plain, canIds, toMs }: Query, fromMs: number) {
 const namesOf = ({ plain, canIds }: Query) =>
   new Map(plain.map((name) => [canIds.get(name) as number, name]));
 
-/**
- * Buckets of whole seconds read `sample_seconds`, each of its rows falling in one bucket, rather
- * than every sample.
- */
+/** A bucket of whole seconds reads `sample_seconds`, much shorter than the samples. */
 function readBuckets(query: Query, bucketMs: number, fromMs: number) {
   const bySecond = bucketMs % 1000 === 0;
   const aggregates = bySecond
@@ -138,9 +135,8 @@ async function readAllBuckets(
 }
 
 /**
- * The samples between `fromMs` and `toMs`. When there are too many to send, `points` times instead:
- * each bucket of time keeps its lowest and highest value per signal, in the order they happened, so
- * a one-sample peak such as a hard landing still shows.
+ * Above what can be sent, gives `points` times: each bucket keeps its lowest and highest value, in
+ * the order they happened, so that a one-sample peak still shows.
  */
 export async function readSeries(query: Query): Promise<ChartData> {
   const { recordingId, plain, calculated, canIds, points } = query;

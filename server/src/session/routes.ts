@@ -26,7 +26,6 @@ function isPassword(text: string) {
   return password === undefined || timingSafeEqual(digest(text), digest(password));
 }
 
-/** Refuses a request without a valid session, when this server has a password. */
 export const signedIn = createMiddleware(async (c, next) => {
   const expiresAt = key ? Number(await getSignedCookie(c, key, COOKIE)) : Number.POSITIVE_INFINITY;
   if (!(expiresAt > Date.now())) return c.json({ error: "Sign in first" }, 401);

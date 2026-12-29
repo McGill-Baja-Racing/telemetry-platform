@@ -9,7 +9,6 @@ import { suspensionOf } from "./suspension.ts";
 
 const range = (min: number, max = min, minFirst = true): Range => ({ min, max, minFirst });
 
-/** One second per item, from 0, at 25 km/h unless the item says otherwise. */
 function drive(items: ({ [Key in SignalKey]?: Range } & { at?: number })[], run = 1): Second[] {
   return items.map((item, at) => ({ run, at, speed: range(25), ...item }));
 }

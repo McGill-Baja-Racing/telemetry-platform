@@ -34,7 +34,8 @@ test("collects a log during live, and lets a command go first", async (context) 
   const { length } = master.requests;
   await sleep(300);
   expect(await read()).toMatchObject({ state: "recording" });
-  // One read may have been on its way when the download began, and no other joins it.
+  expect((await send("PATCH", "/logs/collector_test.bin", { name: "busy" })).status).toBe(409);
+  // One read may already be on its way when the download begins.
   expect(master.requests.length).toBeLessThanOrEqual(length + 1);
   expect((await send("POST", "/stop")).status).toBe(200);
   await interrupted;
@@ -64,4 +65,16 @@ test("refuses a log that comes without its end, and tries again 10 minutes later
   const clock = vi.spyOn(performance, "now").mockReturnValue(now + 11 * 60_000);
   expect(await cardLogs()).toMatchObject([{ state: "waiting" }]);
   clock.mockRestore();
+});
+
+test("collects the other logs when the car cannot read one of them", async (context) => {
+  const { master, masterUrl } = await connectCar(context, { unreadable: "a_damaged.bin" });
+  for (const name of ["a_damaged.bin", RENAMED]) {
+    master.logs.set(name, Buffer.concat([record(0x0b1, 1, 1), record(0x0b1, 2, 3)]));
+  }
+  await sync(new Master(masterUrl));
+  await sync(new Master(masterUrl));
+  expect(await cardLogs()).toContainEqual(
+    expect.objectContaining({ name: RENAMED, state: "collected" }),
+  );
 });

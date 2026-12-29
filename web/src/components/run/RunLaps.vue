@@ -12,12 +12,6 @@ import type { Gate } from "./laps.ts";
 import { bestSectors, type Lap, lapGap, type Point, sectorGaps, sectorsOf, stoppedTime, type Track } from "./run.ts";
 import TrackMap from "./TrackMap.vue";
 
-/**
- * The laps of a run with their sectors: best times in purple, and beside each how far it is from
- * the best lap. Picking a row shows that lap on the charts, picking a sector's time that sector. The
- * map beside them, whose lines can be moved, shows the speed on the lap last pointed at. The slot
- * goes under it.
- */
 const { runId, laps, best, track, gates } = defineProps<{
   runId: string;
   laps: Lap[];
@@ -76,7 +70,6 @@ const rows = computed(() =>
   })),
 );
 
-/** The number of the lap pointed at. */
 const pointed = ref<number>();
 const mapped = computed(
   () =>
@@ -106,7 +99,6 @@ const timeClass = ({ lap, times }: (typeof rows.value)[number], i: number) => ({
   "text-faint": lap.skipped,
 });
 
-/** From three sectors on, only where there is room for all of them. */
 function gapClass(i: number) {
   if (bests.value.length === 0) return undefined;
   return i > 0 && bests.value.length > 2 ? "hidden @2xl:inline" : "hidden @xl:inline";

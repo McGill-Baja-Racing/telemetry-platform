@@ -16,7 +16,6 @@ services:
     environment:
       APP_PASSWORD: ${APP_PASSWORD:?set it in deploy/.env}
 
-  # Gets and renews the certificate of the domain, and sends HTTP to HTTPS.
   https:
     image: caddy:2
     command: >

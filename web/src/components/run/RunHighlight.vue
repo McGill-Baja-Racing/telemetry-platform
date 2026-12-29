@@ -13,10 +13,6 @@ import UiTextField from "../ui/UiTextField.vue";
 import { readSamples } from "./queries.ts";
 import { type Highlight, momentsOf } from "./run.ts";
 
-/**
- * Highlights the moments a signal is above or below a value, counts them over the run and steps
- * through them.
- */
 const { runId, signals } = defineProps<{ runId: string; signals: Signal[] }>();
 const highlight = defineModel<Highlight | null>({ required: true });
 const view = usePageChartView();
@@ -34,7 +30,7 @@ watchEffect(() => {
   highlight.value = ready ? { signal, above: direction.value === "above", value: threshold } : null;
 });
 
-const { data: whole } = useQuery({
+const { data: whole, error } = useQuery({
   queryKey: ["highlight", computed(() => runId), name],
   queryFn: () => readSamples({ id: runId }, [picked.value?.name ?? ""], 10_000, null),
   enabled: computed(() => picked.value !== undefined),
@@ -62,6 +58,7 @@ const next = computed(() => {
 });
 
 const summary = computed(() => {
+  if (error.value) return "Could not read this signal";
   const count = moments.value.length;
   if (!whole.value || !highlight.value) return "";
   if (count === 0) return "Not once in this run";
@@ -83,7 +80,6 @@ function clear() {
 </script>
 
 <template>
-  <!-- Fixed and minimum widths: picking or stepping moves nothing else. -->
   <div class="flex flex-wrap items-center gap-2">
     <UiSelect v-model="name" label="Highlight" placeholder="a signal" :options class="w-full sm:w-80" />
     <UiSegmented

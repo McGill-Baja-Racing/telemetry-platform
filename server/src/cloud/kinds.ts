@@ -25,7 +25,7 @@ type Kind = {
   /** The column of `recordings` that holds the run it is typed about. */
   column?: string;
   refs?: (row: Row, to: Translate) => Row;
-  /** Throws on what would break this server, such as a formula that only a newer one can read. */
+  /** Throws on what this server cannot read, such as a formula from a newer one. */
   check?: (row: Row) => void;
   /** Changed on both servers, the earlier version is kept too, as one more. */
   keepsBoth?: boolean;
@@ -45,10 +45,7 @@ function viewSignals(names: string[], to: Translate) {
   });
 }
 
-/**
- * What the laptop and the online server exchange. One more takes an entry here, after the kinds its
- * rows refer to, and a trigger as in migration 0012.
- */
+/** In reference order: a new kind goes after those it refers to, with a trigger (0012). */
 export const kinds: Record<string, Kind> = {
   formulas: {
     table: formulas,

@@ -3,7 +3,6 @@ import { errorText } from "../../api.ts";
 import UiButton from "./UiButton.vue";
 import UiIssue from "./UiIssue.vue";
 
-/** Shown until `what`, such as "the runs", is loaded: that it loads, or why it could not. */
 const { what, error } = defineProps<{ what: string; error: Error | null }>();
 const emit = defineEmits<{ retry: [] }>();
 </script>

@@ -1,8 +1,7 @@
-import { useQuery } from "@tanstack/vue-query";
 import { createSharedComposable } from "@vueuse/core";
 import { type InferRequestType, parseResponse } from "hono/client";
 import { computed, ref } from "vue";
-import { client, useDelete, useSend } from "../api.ts";
+import { client, useDelete, useSave, useShared } from "../api.ts";
 import { localDay } from "../format.ts";
 
 const api = client.api.cars;
@@ -12,29 +11,20 @@ export type Car = InferRequestType<typeof api.$post>["json"] & { id?: number };
 
 const FIRST_CAR: Car = { number: "57", name: "2026 car", since: "2026-01-01" };
 
-/** The car in use on a day: the last one to start by then. `cars` is oldest first. */
+/** `cars` is oldest first. */
 function carOn<T extends { since: string }>(cars: T[], day: string) {
   return cars.findLast((car) => car.since <= day) ?? cars[0];
 }
 
 type Run = { startedAt: string } | { startedAt: string; gpsTime: boolean; importedAt: string };
 
-/** The car that made a run: without GPS time a run starts in 1970, so its import dates it. */
+/** Without GPS time a run starts in 1970, so its import dates it. */
 export function carOf<T extends { since: string }>(cars: T[], run: Run) {
   return carOn(cars, localDay("gpsTime" in run && !run.gpsTime ? run.importedAt : run.startedAt));
 }
 
-/**
- * The car whose runs the app shows, among the club's. It opens on the one in use today, whatever
- * was looked at last.
- */
 export const useCars = createSharedComposable(() => {
-  const { data, error } = useQuery({
-    queryKey: [key],
-    queryFn: () => parseResponse(api.$get()),
-    staleTime: 0,
-    retry: false,
-  });
+  const { data, error } = useShared(key, () => parseResponse(api.$get()));
   const cars = computed((): Car[] => {
     if (data.value?.length) return data.value;
     return data.value || error.value ? [FIRST_CAR] : [];
@@ -63,15 +53,7 @@ export const useCars = createSharedComposable(() => {
 });
 
 export function useSaveCar() {
-  return useSend(
-    ({ id, ...json }: Car) =>
-      parseResponse(
-        id === undefined
-          ? api.$post({ json })
-          : api[":id"].$put({ param: { id: String(id) }, json }),
-      ),
-    [key],
-  );
+  return useSave(api, [key]);
 }
 
 export function useDeleteCar() {

@@ -15,8 +15,14 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
+const rowId = () => integer().primaryKey().generatedAlwaysAsIdentity();
+const ofRun = () =>
+  integer()
+    .notNull()
+    .references(() => recordings.id, { onDelete: "cascade" });
+
 export const recordings = pgTable("recordings", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   name: text().notNull(),
   sha256: text().notNull().unique(),
   /** Health events that the car kept from before the run have samples earlier than this. */
@@ -27,14 +33,11 @@ export const recordings = pgTable("recordings", {
   sampleCount: integer().notNull(),
   importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   driver: text(),
-  /** On the laptop, whether the online server had the run when it last answered. */
+  /** Only on the laptop: whether the online server had the run when it last answered. */
   online: boolean().notNull().default(false),
 });
 
-/**
- * A TimescaleDB hypertable of values by time, recording and signal. No foreign key on
- * `recordingId`: checking it slowed imports 3×.
- */
+/** No foreign key on `recordingId`: checking it slowed imports 3×. */
 function signalTable<Name extends string, Columns extends Record<string, PgColumnBuilderBase>>(
   name: Name,
   columns: Columns,
@@ -53,10 +56,7 @@ function signalTable<Name extends string, Columns extends Record<string, PgColum
 
 export const samples = signalTable("samples", { value: doublePrecision().notNull() });
 
-/**
- * The lowest and highest value of each signal in each second of a recording, written at import:
- * charts of long ranges read these rather than every sample.
- */
+/** Written at import, so that a chart of a long range does not read every sample. */
 export const sampleSeconds = signalTable("sample_seconds", {
   min: doublePrecision().notNull(),
   max: doublePrecision().notNull(),
@@ -70,12 +70,9 @@ export const signals = pgTable("signals", {
   units: text().notNull(),
 });
 
-/**
- * `signal` is a signal's name, or `time` (seconds from the start of the run) or `utc` (time of
- * day).
- */
+/** `signal` is a name, `time` (seconds from the start of the run) or `utc` (time of day). */
 export const exportFormats = pgTable("export_formats", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   name: text().notNull(),
   team: text().notNull(),
   columns: jsonb().$type<{ signal: string; heading: string }[]>().notNull(),
@@ -83,7 +80,7 @@ export const exportFormats = pgTable("export_formats", {
 });
 
 export const formulas = pgTable("formulas", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   name: text().notNull(),
   expression: text().notNull(),
   units: text().notNull(),
@@ -100,12 +97,10 @@ const writtenColumns = () => ({
 export const notes = pgTable(
   "notes",
   {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    recordingId: integer()
-      .notNull()
-      .references(() => recordings.id, { onDelete: "cascade" }),
+    id: rowId(),
+    recordingId: ofRun(),
     replyTo: integer().references((): AnyPgColumn => notes.id, { onDelete: "cascade" }),
-    /** Seconds from the start of the run, null for the whole run and for a reply. */
+    /** Seconds from the start of the run. Null for the whole run, and for a reply. */
     at: doublePrecision(),
     ...writtenColumns(),
   },
@@ -113,49 +108,42 @@ export const notes = pgTable(
 );
 
 export const marks = pgTable("marks", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   log: text().notNull(),
-  /** The car's clock then, as in the log: milliseconds since it powered on. */
+  /** The car's clock: milliseconds since it powered on. */
   carMs: integer().notNull(),
   ...writtenColumns(),
-  /** Set once the note is made, so a mark never gives two. */
   noteId: integer().references(() => notes.id, { onDelete: "cascade" }),
 });
 
 /** The start line first, then the sector lines. */
 export const trackLines = pgTable("track_lines", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   lines: jsonb().$type<{ lat: number; lon: number }[]>().notNull(),
   /** A start line the server found, for the runs that pass none of the team's. */
   found: boolean().notNull().default(false),
-  /** Says which of two tracks is older, the same on the laptop and online, unlike the ids. */
+  /** Tells which of two tracks is older, where ids differ between the laptop and online. */
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
 /**
- * A moment inside a lap left out of the best times, so that the lap keeps its mark when a line
- * moves. Nothing is unique: the same lap skipped on the laptop and online before they meet makes
- * two rows.
+ * A moment inside the lap, which holds when a line moves. Skipped on both servers, it has two rows.
  */
 export const skippedLaps = pgTable(
   "skipped_laps",
   {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    recordingId: integer()
-      .notNull()
-      .references(() => recordings.id, { onDelete: "cascade" }),
+    id: rowId(),
+    recordingId: ofRun(),
     at: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [index().on(table.recordingId)],
 );
 
 /**
- * An archived run is left out of the lists and nothing of it is deleted. One brought back keeps its
- * row, so that the last decision wins between laptop and online: a deletion would lose to the
- * change it undoes.
+ * A run brought back keeps its row: between two servers, a deletion loses to the change it undoes.
  */
 export const archivedRuns = pgTable("archived_runs", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   sha256: text()
     .notNull()
     .unique()
@@ -163,10 +151,8 @@ export const archivedRuns = pgTable("archived_runs", {
   archived: boolean().notNull(),
 });
 
-/** A run belongs to the car in use on its day: the last one to start by then. */
 export const cars = pgTable("cars", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  /** Empty until the car gets one. */
+  id: rowId(),
   number: text().notNull(),
   name: text().notNull(),
   /** The first day of its runs. The oldest car has those before it too. */
@@ -175,7 +161,7 @@ export const cars = pgTable("cars", {
 
 /** Null leaves it to `web/src/signals.ts`. */
 export const signalNames = pgTable("signal_names", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   /** The signal's name on the car, or `node/` then the board's. */
   key: text().notNull().unique(),
   label: text(),
@@ -185,20 +171,17 @@ export const signalNames = pgTable("signal_names", {
 });
 
 export const teamViews = pgTable("team_views", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  id: rowId(),
   /** The team. */
   key: text().notNull().unique(),
   signals: jsonb().$type<string[]>().notNull(),
-  /** How each chart is drawn, by its title. */
+  /** By the chart's title. */
   charts: jsonb()
     .$type<Record<string, { y?: [number, number]; smoothing?: number; frequency?: boolean }>>()
     .notNull(),
 });
 
-/**
- * What the two servers know of each saved thing (`src/cloud/exchange.ts`). Triggers fill it,
- * whatever changes a row.
- */
+/** Filled by triggers, whatever changes a row, for `src/cloud/exchange.ts`. */
 export const savedWork = pgTable(
   "saved_work",
   {
@@ -207,7 +190,7 @@ export const savedWork = pgTable(
     uid: text().notNull(),
     /** Null once deleted. */
     rowId: integer(),
-    /** The last change, in ms since 1970, always above the one before whatever the clock says. */
+    /** Milliseconds since 1970, always above the version before, whatever the clock says. */
     version: bigint({ mode: "number" }).notNull(),
     /** On the laptop, the version last settled with the online server, or 0. */
     settled: bigint({ mode: "number" }).notNull().default(0),
@@ -220,9 +203,7 @@ export const masterLogs = pgTable(
   {
     name: text().notNull(),
     sizeBytes: bigint({ mode: "number" }).notNull(),
-    recordingId: integer()
-      .notNull()
-      .references(() => recordings.id, { onDelete: "cascade" }),
+    recordingId: ofRun(),
   },
   (table) => [primaryKey({ columns: [table.name, table.sizeBytes] })],
 );

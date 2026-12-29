@@ -1,14 +1,12 @@
-import { interruptDownload, isDownloading, renameLog } from "../collector/collector.ts";
+import { interruptDownload, isDownloading, renameLog, status } from "../collector/collector.ts";
 import { type Master, MasterError, type MasterStatus, type SignalInfo } from "../master/client.ts";
 import { decodedUnits, decodedValue } from "../master/log-format.ts";
 import { divisorOf, unitsOf } from "../recordings/units.ts";
 
 const READ_INTERVAL_MS = 2_000;
-/** Longer than one answer lost, or late behind another request: the master takes one at a time. */
+/** Above one lost or late answer: the master takes one request at a time. */
 const SILENT_MS = 6_000;
-/**
- * A car that was recording is probably driving out of range, and expected back: a lap is minutes.
- */
+/** Out of range, a car is probably on its lap and expected back. */
 const LOST_MS = 600_000;
 /** The nodes take a moment to send once a recording starts. */
 const SETTLING_MS = 5_000;
@@ -16,7 +14,6 @@ const SETTLING_MS = 5_000;
 type CarState =
   "recording" | "starting" | "stopping" | "idle" | "reconnecting" | "offline" | "connected";
 
-/** What the car says of itself, read only while someone asks, and the commands sent to it. */
 export class Car {
   readonly master: Master;
   #status: MasterStatus | null = null;
@@ -44,7 +41,7 @@ export class Car {
     return logger === "running" ? "recording" : logger;
   }
 
-  /** The car as last heard, at once. Asking also reads it again, for the next time. */
+  /** Gives the last status at once, and reads the car again for next time. */
   read() {
     if (isDownloading()) this.#heardAt = performance.now();
     void this.#refresh();
@@ -84,9 +81,7 @@ export class Car {
     return samples;
   }
 
-  /**
-   * The car's clock at `time`, from `performance.now`, or null before it told it in this recording.
-   */
+  /** `time` is from `performance.now`. Null until the car told its clock in this recording. */
   clockAt(time: number) {
     const clock = this.#clock;
     if (!clock || clock.file !== this.log.file) return null;
@@ -126,10 +121,9 @@ export class Car {
   }
 
   async rename(name: string, newName: string) {
-    if (isDownloading())
+    if (status.current)
       throw new MasterError(409, "Logs are coming off the car: try again when they are done");
     await renameLog(this.master, name, newName);
-    // Without an answer, only the car knows whether it followed: ask it now.
     this.#readAt = Number.NEGATIVE_INFINITY;
   }
 
@@ -142,7 +136,6 @@ export class Car {
     interruptDownload();
     try {
       this.#hear(await send());
-      // `state` tells its silence.
     } finally {
       this.#command = null;
       this.#readAt = Number.NEGATIVE_INFINITY;
@@ -189,7 +182,7 @@ export class Car {
   }
 }
 
-/** A value as the car sends it, in the units `Car.signals` gives. */
+/** From the value the car sends to the units of `Car.signals`. */
 export function physical(canId: number, value: number) {
   return decodedValue(canId, value) / divisorOf(canId);
 }

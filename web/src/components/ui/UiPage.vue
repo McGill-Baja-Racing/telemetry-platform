@@ -3,19 +3,12 @@ import { ChevronLeft } from "@lucide/vue";
 import { useTitle } from "@vueuse/core";
 import { type RouteLocationRaw, RouterLink } from "vue-router";
 
-/**
- * The frame of every page: its title (or a `title` slot), `actions`, `details`, and `back`, the page
- * it was opened from. `title` names the browser's tab too, even beside a `title` slot. The content is
- * a container: sections lay out by the room they get (`@4xl:`). With `fill`, the page is as high as
- * the screen on a computer.
- */
 const { title, back, fill } = defineProps<{
   title?: string;
   fill?: boolean;
   back?: { label: string; to: RouteLocationRaw };
 }>();
 
-// The name first: a narrow tab cuts the end.
 useTitle(() => (title ? `${title} - BajaApp` : "BajaApp"));
 </script>
 

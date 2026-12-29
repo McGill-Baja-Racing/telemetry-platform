@@ -43,7 +43,6 @@ function fixesOf({ lap, track }: LapTrack, length: number) {
   return { time, distance };
 }
 
-/** Two values per cell, the lowest and the highest in order, so a one-sample peak still shows. */
 function resample(positions: number[], values: (number | null)[], cells: number, range: Range) {
   const [start, end] = range;
   const low = new Array<number>(cells).fill(-1);
@@ -64,14 +63,12 @@ function resample(positions: number[], values: (number | null)[], cells: number,
   });
 }
 
-/** Where the axis ends: the first lap's length, or the longer one's time, or whole run. */
 export function axisEnd(axis: Axis, [first, second]: [LapData, LapData]) {
   if (axis === "time")
     return Math.max(first.lap.end - first.lap.start, second.lap.end - second.lap.start);
   return first.whole ? Math.max(first.lap.distance, second.lap.distance) : first.lap.distance;
 }
 
-/** The second of each run at the position `x` of the axis, no later than its lap's end. */
 export function secondsAt(axis: Axis, [first, second]: readonly [LapTrack, LapTrack], x: number) {
   const secondIn = (side: LapTrack) => {
     const { time, distance } = fixesOf(side, first.lap.distance);
@@ -81,10 +78,6 @@ export function secondsAt(axis: Axis, [first, second]: readonly [LapTrack, LapTr
   return [secondIn(first), secondIn(second)] as const;
 }
 
-/**
- * Puts two laps on one axis of about `points` positions across `range`, all of it by default. By
- * distance, the second lap is stretched to the first one's length, but not a whole run.
- */
 export function align(
   axis: Axis,
   laps: [LapData, LapData],

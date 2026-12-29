@@ -12,10 +12,7 @@ export type LogImport =
 
 type Imported = InferResponseType<typeof client.api.uploads.$post, 200>;
 
-/**
- * The `.bin` log among the picked files, and its `.utc` companion if picked too. On the card,
- * the companion of `log_0001.bin` is `log_0001.bin.utc`.
- */
+/** On the card, the companion of `log_0001.bin` is `log_0001.bin.utc`. */
 export function pairLog<File extends { name: string }>(files: File[]) {
   const bins = files.filter((file) => /\.bin$/i.test(file.name));
   const utcs = files.filter((file) => /\.utc$/i.test(file.name));
@@ -79,10 +76,6 @@ async function receivedOf(key: string, signal: AbortSignal) {
 const state = ref<LogImport | null>(null);
 let upload = new AbortController();
 
-/**
- * Uploads a log with its progress, then waits while the server imports it. After a lost connection,
- * it sends the rest as soon as the server answers again.
- */
 export function useLogImport(onImported: (id: number) => void) {
   const queryClient = useQueryClient();
 

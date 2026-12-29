@@ -5,10 +5,6 @@ import { sameRange } from "../chart/view.ts";
 import { momentRange, useNotes } from "../notes/notes.ts";
 import { secondsParam } from "./queries.ts";
 
-/**
- * The notes of a run page: the one opened, the one whose moment the address shows, and the moment a
- * new one is written about, which N or `write` takes from the cursor.
- */
 export function useRunNotes(page: {
   runId: () => string;
   duration: () => number;

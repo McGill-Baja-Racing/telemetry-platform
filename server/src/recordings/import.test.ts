@@ -29,13 +29,9 @@ const FIX_MS = Date.parse("2026-11-09T15:00:00.000Z");
 let folder: string;
 const imported: number[] = [];
 
-/** A record that is skipped, with a value that makes the content new on every run of the tests. */
+/** Skipped by the import, but makes the content new on every run of the tests. */
 const unique = () => record(LISTED, 0, randomInt(2 ** 31));
 
-/**
- * The master saw a signal it lists at 1.0 s and 2.5 s, and one it does not at 0.8 s, when the GPS
- * got its fix.
- */
 const session = () => [
   record(LISTED, 1000, 1500),
   record(UNNAMED, 800, 42),

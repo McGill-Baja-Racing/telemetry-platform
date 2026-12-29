@@ -44,10 +44,6 @@ function cellText(value: unknown, digits: number | undefined, decimal: string) {
 const escaped = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-/**
- * A table as a spreadsheet pastes it: tab-separated text, and the same as HTML. A column gives its
- * `parts`, or else its value, the text it shows or `row[key]`, in that order.
- */
 export function tableCopy<Row extends object>(
   columns: TableColumn<Row>[],
   rows: Row[],
@@ -77,10 +73,7 @@ export function tableCopy<Row extends object>(
   };
 }
 
-/**
- * Puts each format on the clipboard, and says whether it could. Through the copy event rather than
- * `navigator.clipboard`, which a page served over http by another computer does not have.
- */
+/** Through the copy event: a page served over http has no `navigator.clipboard`. */
 export function copyFormats(formats: Record<string, string>) {
   const write = (event: ClipboardEvent) => {
     for (const [type, data] of Object.entries(formats)) event.clipboardData?.setData(type, data);

@@ -1,62 +1,52 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
-import { useFailure } from "../../api.ts";
+import { computed, ref, useId } from "vue";
 import { boardKey, builtInBoard, builtInSignal, nodeLabel, type Signal } from "../../signals.ts";
 import UiDialog from "../ui/UiDialog.vue";
-import UiFormActions from "../ui/UiFormActions.vue";
+import UiForm from "../ui/UiForm.vue";
 import UiFormRow from "../ui/UiFormRow.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import { useSaveName } from "./sharedViews.ts";
 
-/**
- * Names a signal and picks its chart, or names a board, for everyone. An empty field goes back to
- * the built-in one.
- */
-const { signals } = defineProps<{ signals: Signal[] }>();
-const edited = defineModel<Signal | string>();
+const { named, signals } = defineProps<{
+  /** A signal, or a board. */
+  named: Signal | string;
+  signals: Signal[];
+}>();
+const emit = defineEmits<{ close: [] }>();
 
-const signal = computed(() => (typeof edited.value === "object" ? edited.value : undefined));
-const builtIn = computed(() =>
-  signal.value
-    ? builtInSignal(signal.value.name)
-    : { label: builtInBoard(String(edited.value)) ?? "", chart: undefined, digits: 0 },
-);
+const signal = typeof named === "string" ? undefined : named;
+const { key, builtIn, label, chart, digits } =
+  typeof named === "string"
+    ? {
+        key: boardKey(named),
+        builtIn: { label: builtInBoard(named) ?? "", chart: undefined, digits: 0 },
+        label: nodeLabel(named),
+        chart: "",
+        digits: 0,
+      }
+    : { ...named, key: named.name, builtIn: builtInSignal(named.name) };
+
+const draft = ref({ label, chart: chart === label ? "" : chart, digits: String(digits) });
 const charts = computed(() => {
-  const others = signals.filter(
-    ({ name, unit }) => name !== signal.value?.name && unit === signal.value?.unit,
-  );
+  const others = signals.filter(({ name, unit }) => name !== signal?.name && unit === signal?.unit);
   return [...new Set(others.map(({ chart }) => chart))];
 });
 
-const draft = ref({ label: "", chart: "", digits: "0" });
 const save = useSaveName();
-const failure = useFailure(save.error);
-watch(edited, (opened) => {
-  if (!opened) return;
-  save.reset();
-  if (typeof opened === "string") draft.value = { label: nodeLabel(opened), chart: "", digits: "0" };
-  else {
-    const { label, chart, digits } = opened;
-    draft.value = { label, chart: chart === label ? "" : chart, digits: String(digits) };
-  }
-});
-
 const choice = <T,>(value: T, own?: T) => (value === "" || value === own ? null : value);
 
 function submit() {
-  if (!edited.value || save.isPending.value) return;
-  const chart = draft.value.chart.trim();
-  const known = charts.value.find((each) => each.toLowerCase() === chart.toLowerCase());
-  const { label, chart: ownChart, digits } = builtIn.value;
+  const typed = draft.value.chart.trim();
+  const known = charts.value.find((each) => each.toLowerCase() === typed.toLowerCase());
   save.mutate(
     {
-      key: signal.value?.name ?? boardKey(String(edited.value)),
-      label: choice(draft.value.label.trim(), label),
-      chart: choice(known ?? chart, ownChart),
-      digits: choice(Number(draft.value.digits), digits),
+      key,
+      label: choice(draft.value.label.trim(), builtIn.label),
+      chart: choice(known ?? typed, builtIn.chart),
+      digits: choice(Number(draft.value.digits), builtIn.digits),
     },
-    { onSuccess: () => (edited.value = undefined) },
+    { onSuccess: () => emit("close") },
   );
 }
 
@@ -64,8 +54,8 @@ const chartList = useId();
 </script>
 
 <template>
-  <UiDialog :open="edited !== undefined" :title="signal ? 'Edit signal' : 'Rename node'" @update:open="edited = undefined">
-    <form class="grid grid-cols-1 gap-5" @submit.prevent="submit">
+  <UiDialog open :title="signal ? 'Edit signal' : 'Rename node'" @update:open="emit('close')">
+    <UiForm :saving="save" @save="submit" @cancel="emit('close')">
       <UiFormRow label="Name">
         <UiTextField v-model="draft.label" :placeholder="builtIn.label" take-focus />
       </UiFormRow>
@@ -81,7 +71,6 @@ const chartList = useId();
           <UiSegmented v-model="draft.digits" label="Decimals" :options="['0', '1', '2', '3'].map((value) => ({ label: value, value }))" />
         </div>
       </div>
-      <UiFormActions :can-save="!save.isPending.value" :error="failure" @cancel="edited = undefined" />
-    </form>
+    </UiForm>
   </UiDialog>
 </template>

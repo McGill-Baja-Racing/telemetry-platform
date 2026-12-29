@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
+import { deleteRow, insertRow, updateRow } from "../db/rows.ts";
 import { cars } from "../db/schema.ts";
 import { idParam, validated } from "../requests.ts";
 
@@ -17,26 +17,15 @@ const carBody = validated(
 const noCar = { error: "No such car" };
 
 export const carRoutes = new Hono()
-  // Oldest first, and the same on both servers when two start on the same day.
   .get("/", async (c) =>
     c.json(await db.select().from(cars).orderBy(cars.since, cars.number, cars.name)),
   )
-  .post("/", carBody, async (c) => {
-    const [saved] = await db.insert(cars).values(c.req.valid("json")).returning();
-    return c.json(saved, 201);
-  })
+  .post("/", carBody, async (c) => c.json(await insertRow(cars, c.req.valid("json")), 201))
   .put("/:id", idParam, carBody, async (c) => {
-    const [saved] = await db
-      .update(cars)
-      .set(c.req.valid("json"))
-      .where(eq(cars.id, c.req.valid("param").id))
-      .returning();
+    const saved = await updateRow(cars, c.req.valid("param").id, c.req.valid("json"));
     return saved ? c.json(saved) : c.json(noCar, 404);
   })
   .delete("/:id", idParam, async (c) => {
-    const [deleted] = await db
-      .delete(cars)
-      .where(eq(cars.id, c.req.valid("param").id))
-      .returning({ id: cars.id });
+    const deleted = await deleteRow(cars, c.req.valid("param").id);
     return deleted ? c.body(null, 204) : c.json(noCar, 404);
   });

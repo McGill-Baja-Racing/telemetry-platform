@@ -9,9 +9,7 @@ export type TeamFigure = {
   digits: number;
   unit?: string;
   to?: RouteLocationRaw;
-  /**
-   * Set when two days can be compared: `from` names the sensor, `place` matters if the ground does.
-   */
+  /** Set if days compare: `from` names the sensor, `place` is set if the ground matters. */
   like?: { from?: string | null; place?: Place };
 };
 
@@ -33,10 +31,7 @@ function alike(figure: TeamFigure, before: TeamFigure) {
 
 export type Past = { value: number; day: string };
 
-/**
- * For each figure that can be compared, by label, its value on the last of `days` with a figure
- * like it. `days` come newest first and are read one at a time, until every figure has one.
- */
+/** `days` come newest first, and are read one at a time until every figure has a value. */
 export async function lastAlike<Day extends { day: string }>(
   figures: TeamFigure[],
   days: Day[],
@@ -56,10 +51,6 @@ export async function lastAlike<Day extends { day: string }>(
   return found;
 }
 
-/**
- * Such as "−0.2 vs Nov 1", from the values as shown so that it agrees with them, or "" without an
- * earlier value.
- */
 export function sinceText({ value, digits }: TeamFigure, past: Past | undefined) {
   if (value == null || !past) return "";
   // Rounded as `formatValue` rounds, which `toFixed` does not: 2.55 shows as 2.6.
@@ -76,23 +67,18 @@ type Sources<Data> = {
   earlier: Ref<{ day: string; ids: string }[]>;
 };
 
-/**
- * The day's figures as the page shows them, each compared one with how it changed. The earlier days
- * are read once the day itself is there, so that the page does not wait for them.
- */
 export function useFigures<Data>({ key, read, figuresOf, data, earlier }: Sources<Data>) {
   const figures = computed(() => (data.value === undefined ? [] : figuresOf(data.value as Data)));
   const compared = computed(() =>
     figures.value.map(({ label, value, like }) => [label, value != null, like]),
   );
   const queryClient = useQueryClient();
-  /** Cached under the key the day has when it is shown, so that picking it then takes no time. */
+  /** Same key as `useTeamDay`'s, so that picking that day later takes no time. */
   const readDay = async ({ ids }: { ids: string }) =>
     figuresOf(
       await queryClient.fetchQuery({
         queryKey: ["team-day", key, ids],
         queryFn: () => read({ runs: ids }),
-        staleTime: Number.POSITIVE_INFINITY,
       }),
     );
   const { data: past } = useQuery({

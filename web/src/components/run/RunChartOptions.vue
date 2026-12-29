@@ -8,10 +8,6 @@ import UiIconButton from "../ui/UiIconButton.vue";
 import UiSetting from "../ui/UiSetting.vue";
 import UiTextField from "../ui/UiTextField.vue";
 
-/**
- * The options of a chart of `series`, opened from its header. Settings apply as they change. With
- * `timeOnly`, the chart has no frequencies to show.
- */
 const { series, timeOnly } = defineProps<{ series: ChartSeries[]; timeOnly?: boolean }>();
 const settings = defineModel<ChartSettings>({ required: true });
 const emit = defineEmits<{ remove: [] }>();

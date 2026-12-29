@@ -6,10 +6,9 @@ function fraction(element: HTMLElement, clientX: number) {
   return (clientX - box.left) / box.width;
 }
 
-/** Binds `wheelView` to `element`, whose width shows `axis`. */
 export function bindWheel(element: HTMLElement, view: ChartView, axis: () => Range) {
-  // Safari sends a trackpad pinch as gesture events rather than as Ctrl scroll. On a touch screen
-  // it sends them too, but there `bindTouch` already follows the fingers.
+  // Safari sends a trackpad pinch as gesture events, not as Ctrl scroll. A touch screen gets them
+  // too, but there `bindTouch` already follows the fingers.
   const trackpad = matchMedia("(pointer: fine)").matches;
   let pinch: { view: Range; at: number } | undefined;
 
@@ -46,7 +45,6 @@ export function bindWheel(element: HTMLElement, view: ChartView, axis: () => Ran
   });
 }
 
-/** On a touch screen, one finger pans and two pinch. A vertical swipe still scrolls the page. */
 export function bindTouch(element: HTMLElement, view: ChartView) {
   element.style.touchAction = "pan-y";
   const fingers = new Map<number, number>();

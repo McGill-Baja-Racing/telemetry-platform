@@ -3,13 +3,11 @@ import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE, CAN_ID_SPEED } from "../master/log-f
 import { addFix, emptyTrack, gateAt, type Point } from "../recordings/track.ts";
 import { physical } from "./car.ts";
 
-/** The GPS can fall back to one fix a second: up to twice that, the car was followed all along. */
+/** The GPS can fall back to 1 Hz: a gap of up to twice that is not a hole. */
 export const HOLE_SECONDS = 2;
-/** With a hole in it, a lap this many times the best one may be several: a crossing was missed. */
 const SEVERAL_LAPS = 1.5;
-/** Before a first lap tells how long they are, a longer hole may hide one. */
 export const SHORTEST_LAP_SECONDS = 30;
-/** Finding the crossings takes 2 ms per track the team knows, after four hours. */
+/** A search takes 2 ms per known track after four hours: not one at every row. */
 const SEARCH_MS = 1000;
 
 /** Times in seconds, null when the car was out of range as it crossed the line. */
@@ -26,14 +24,13 @@ export type LiveLaps = {
 /** `time` in seconds on the car's clock, `speed` in km/h. */
 export type Fix = Point & { time: number; speed: number };
 
-/** The last fix in what the car just sent, or null without a whole one. */
 export function fixIn(samples: LiveSample[]): Fix | null {
   const [speed, lat, lon] = [CAN_ID_SPEED, CAN_ID_LATITUDE, CAN_ID_LONGITUDE].map((canId) =>
     samples.find((sample) => sample.canId === canId),
   );
   // An older firmware sends 0, 0 without a fix.
   if (!speed || !lat?.value || !lon?.value) return null;
-  // Read between the three samples of a fix, it is whole the next time.
+  // Read while the car wrote the fix: it is whole the next time.
   if ([lat, lon].some(({ timestampMs }) => timestampMs !== speed.timestampMs)) return null;
   return {
     time: speed.timestampMs / 1000,
@@ -43,10 +40,7 @@ export function fixIn(samples: LiveSample[]): Fix | null {
   };
 }
 
-/**
- * Times the laps of the recording in progress as the run will, once imported: from the same fixes
- * and the same start line. What the car did out of range is left out rather than guessed.
- */
+/** Must give the same lap times as the run once imported. */
 export class LapTimer {
   readonly #tracks: () => { lines: Point[] }[];
   #log: string | null = null;
@@ -60,7 +54,7 @@ export class LapTimer {
     this.#tracks = tracks;
   }
 
-  /** Adds what was read at `carMs`. Another log starts over: `seenStart` is whether it just did. */
+  /** `seenStart`: the log just began, so nothing before `carMs` was missed. */
   take(log: string | null, seenStart: boolean, carMs: number, fix: Fix | null) {
     if (log !== this.#log) {
       this.#log = log;
@@ -75,7 +69,6 @@ export class LapTimer {
     if (fix && fix.time > (this.#track.time.at(-1) ?? 0)) addFix(this.#track, fix);
   }
 
-  /** The laps when the car's clock says `carMs`, or nothing on a track without a start line. */
   at(carMs: number): LiveLaps | undefined {
     const found = this.#findStart(carMs);
     if (!found) return undefined;

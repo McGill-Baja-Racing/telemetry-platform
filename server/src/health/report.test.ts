@@ -22,7 +22,6 @@ test("decodes a status", () => {
     health: 0,
     sensors: [0, 0, 0, 0, 0, 0],
   });
-  // CAN bus error and SD write, error, first sensor failed to start, second without readings.
   expect(decodeStatus(FRAMES.statusBad)).toEqual({
     faults: (1 << 7) | (1 << 10),
     health: 2,
@@ -32,7 +31,6 @@ test("decodes a status", () => {
 });
 
 test("decodes each kind of event, whatever the sign of its int32", () => {
-  // Stored as -73215: its count of 511 sets the top bit.
   expect(decodeEvent(-73215 >>> 0)).toEqual({
     code: "samples_dropped",
     error: 0,

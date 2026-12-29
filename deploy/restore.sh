@@ -14,11 +14,9 @@ query telemetry_restored -c "create extension timescaledb" -c "select timescaled
 in_db pg_restore -U baja --dbname telemetry_restored --exit-on-error <"$dump"
 query telemetry_restored -c "select timescaledb_post_restore()"
 
-# Back online whatever happens next.
 trap 'docker compose up -d --wait || exit 1' EXIT
 docker compose stop app backup
 in_db dropdb -U baja --if-exists --force telemetry_replaced
-# In one transaction: both databases change names, or neither.
 query postgres -c "alter database telemetry rename to telemetry_replaced;
   alter database telemetry_restored rename to telemetry"
 # The rename stops TimescaleDB's scheduler, which compresses old days, and nothing starts it again

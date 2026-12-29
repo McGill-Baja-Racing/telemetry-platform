@@ -33,7 +33,6 @@ import { useDecimal } from "../composables/useDecimal.ts";
 import { formatValue } from "../format.ts";
 import { isReadable } from "../signals.ts";
 
-/** `?runs=20,21`, or `?runs=20&from=512&to=601` in seconds. */
 const route = useRoute("/export");
 const ids = computed(() => listParam(route.query.runs).filter(Boolean));
 const { data: recordings, error, refetch } = useRecordings();
@@ -142,7 +141,7 @@ const noRows = computed(() => {
 
 const choosing = ref(false);
 
-/** Why there is nothing to export: undefined when there is, and while the runs load. */
+/** Undefined when there is something to export, and while the runs load. */
 const emptyText = computed(() => {
   if (ids.value.length === 0) return "No run picked";
   if (!recordings.value || chosen.value.length) return undefined;
@@ -197,7 +196,6 @@ const back = computed(() => {
           </p>
           <p v-else-if="preview.error.value" class="px-4.5 py-4 text-crit sm:px-10">{{ preview.error.value.message }}</p>
           <p v-else-if="lines.length === 0" class="px-4.5 py-4 text-faint sm:px-10">Reading the first rows…</p>
-          <!-- Dimmed only when the rows take long to come: a blink at each click would tire. -->
           <div
             v-else
             class="transition-opacity"

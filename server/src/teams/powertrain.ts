@@ -40,7 +40,6 @@ function summaryOf(seconds: Second[]) {
   return { ...engine, ratios: ratiosOf(seconds, engine.engineFrom) };
 }
 
-/** How the engine and the CVT ran while driving, in each run and over the day. */
 export function gearingOf(seconds: Second[]) {
   const runs = [...Map.groupBy(seconds.filter(isDriving), ({ run }) => run)]
     .map(([run, list]) => ({ run, ...summaryOf(list) }))

@@ -7,10 +7,6 @@ import { previewKey } from "../export/formats.ts";
 import { logTitle } from "../live/logName.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
 
-/**
- * A run's name as a heading that can be edited. It renames the run here only, not the file on the
- * car, so nothing is downloaded again.
- */
 const { run, tag } = defineProps<{ run: { id: number; name: string }; tag: "h1" | "h2" }>();
 
 const editing = ref(false);

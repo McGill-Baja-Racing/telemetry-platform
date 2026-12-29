@@ -58,13 +58,11 @@ const rows = computed(() =>
 );
 type Row = (typeof rows.value)[number];
 
-/** A lap time, a dash when there is none, or dots while the laps are still read. */
 function clock(seconds: number | undefined, isRead: boolean) {
   if (seconds !== undefined) return formatLap(seconds);
   return isRead ? "–" : "…";
 }
 const fastest = computed(() => rows.value.toSorted((a, b) => b.top.speed - a.top.speed)[0]?.top);
-// No best until every run is read, or it would jump from one to another as laps arrive.
 const allRead = computed(() => rows.value.every((row) => row.isRead));
 const best = computed(() => {
   if (!allRead.value) return;
@@ -129,14 +127,12 @@ async function save(run: number, driver: string) {
   }
 }
 
-/** Selects the name in the field at `place`, so that typing replaces it. */
 function edit(place: Element) {
   const input = place.querySelector("input");
   input?.focus();
   input?.select();
 }
 
-/** Enter goes down the column, as in a spreadsheet, and leaving a field saves it. */
 function editNext(event: KeyboardEvent) {
   const input = event.target as HTMLInputElement;
   const next = input.closest("tr")?.nextElementSibling;

@@ -1,11 +1,6 @@
 <script setup lang="ts" generic="T extends string">
 import { TabsContent, TabsIndicator, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 
-/**
- * Views of one thing, such as a run's charts, laps and notes. Each tab's content goes in a slot
- * named after its value: `<template #laps>…</template>`. Controls in the `controls` slot sit at the
- * end of the tabs' line, or under it on a phone.
- */
 const { tabs } = defineProps<{ tabs: { label: string; value: T; count?: number }[] }>();
 const model = defineModel<T>({ required: true });
 </script>

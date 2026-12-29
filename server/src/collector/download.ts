@@ -11,11 +11,6 @@ const debug = debuglog("collector");
 
 export type Download = { sampleCount: number; utcBytes: number };
 
-/**
- * Saves the `.utc` companion, which has the GPS time, then the `.bin` log to `path`: together 5×
- * smaller than the master's CSV export, which also has it format every row. Gives up when `signal`
- * aborts or the master goes silent (`idleWatch`).
- */
 export async function downloadLog(
   master: Master,
   log: MasterLog,

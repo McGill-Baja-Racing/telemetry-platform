@@ -52,7 +52,6 @@ test("there is nothing to set it against without a day with a figure like it", a
 
 test("the change is the one between the two values as shown", () => {
   const past = { value: 2.57, day: "2000-11-01" };
-  // 5.5 and 2.6 are what the pages show, though 5.46 - 2.57 is 2.89.
   expect(sinceText(start(5.46), past)).toBe("+2.9 vs Nov 1, 2000");
   expect(sinceText(start(2.55), past)).toBe("0.0 vs Nov 1, 2000");
 });

@@ -1,8 +1,3 @@
-/**
- * A calculated signal's formula, such as `engine_rpm / bearing_rpm`: the car's signals by the name
- * they have in the files, numbers, + - * / ^, comparisons < <= > >= worth 1 or 0, parentheses and
- * `functions`. `if(gps_speed > 3, x)` keeps `x` only while its condition holds.
- */
 export type Node =
   | { kind: "number"; value: number }
   | { kind: "signal"; name: string }
@@ -12,7 +7,7 @@ export type Node =
 
 type Operator = "<" | "<=" | ">" | ">=" | "+" | "-" | "*" | "/" | "^";
 
-/** The fewest and most arguments of each function. `smooth` takes a signal and seconds. */
+/** The fewest and most arguments. */
 const functions = {
   abs: [1, 1],
   sqrt: [1, 1],
@@ -80,7 +75,6 @@ function call(name: string, args: Node[]): Node {
   return { kind: "call", fn, args };
 }
 
-/** Reads a formula as typed. Throws a `FormulaError`, to be shown as it is, when it cannot. */
 export function parseFormula(text: string): Node {
   const tokens = tokenize(text);
   let index = 0;
@@ -145,26 +139,22 @@ function children(node: Node) {
   return node.kind === "call" ? node.args : [];
 }
 
-/** The signals a formula reads, each once. */
 export function signalsIn(node: Node): string[] {
   if (node.kind === "signal") return [node.name];
   return [...new Set(children(node).flatMap(signalsIn))];
 }
 
-/** How many operations a formula does for each sample it reads. */
 export function operationsIn(node: Node): number {
   const own = node.kind === "number" || node.kind === "signal" ? 0 : 1;
   return children(node).reduce((sum, child) => sum + operationsIn(child), own);
 }
 
-/** How far around a time a formula reads samples: `smooth` averages around it. */
 export function reachMs(node: Node): number {
   const window = node.kind === "call" && node.fn === "smooth" ? node.args[1] : undefined;
   const own = window?.kind === "number" ? window.value * 500 : 0;
   return own + Math.max(0, ...children(node).map(reachMs));
 }
 
-/** Whether one sample of each signal is enough: `derivative` and `smooth` read the ones around. */
 export function isInstant(node: Node): boolean {
   const readsAround = node.kind === "call" && (node.fn === "derivative" || node.fn === "smooth");
   return !readsAround && children(node).every(isInstant);

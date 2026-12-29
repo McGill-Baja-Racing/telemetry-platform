@@ -20,13 +20,12 @@ export type Step = {
 
 export type Start = Moment & { to20: number; to30: number };
 
-/** Takes the speed-up between the two fixes as steady. */
+/** As if the speed-up between the two fixes was steady. */
 function crossing({ at, speed, atBefore, speedBefore }: Step, limit: number) {
   if (speedBefore >= limit || speed < limit) return undefined;
   return atBefore + ((limit - speedBefore) / (speed - speedBefore)) * (at - atBefore);
 }
 
-/** The standing starts in the steps that go through one of the speeds, in time order. */
 export function startsOf(steps: Step[]) {
   const starts: Start[] = [];
   let start: { run: number; from: number; halfway?: number } | undefined;
@@ -93,7 +92,6 @@ async function readDuring({ run, from, to }: Start) {
   };
 }
 
-/** The quickest standing starts of `runs`, the best first. */
 export async function readStarts(runs: number[]) {
   const best = largest(startsOf(await readSteps(runs)), 10, ({ to30 }) => -to30);
   return Promise.all(best.map(async (start) => ({ ...start, ...(await readDuring(start)) })));

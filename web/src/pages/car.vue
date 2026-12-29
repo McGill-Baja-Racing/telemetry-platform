@@ -78,7 +78,7 @@ const nodes = computed(() =>
             <UiButton variant="quiet" :to="`/runs/${run.id}`"><ChartLine />Open run</UiButton>
           </template>
           <p v-if="report.problems.length === 0" class="text-muted">No problem reported</p>
-          <CarProblems v-else :run-id="report.run.id" :problems="report.problems" />
+          <CarProblems v-else :run-id="report.id" :problems="report.problems" />
         </UiSection>
       </div>
       <UiSection v-if="report && !reportError" title="Nodes in this run"><NodeGrid :nodes /></UiSection>

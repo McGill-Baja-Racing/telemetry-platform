@@ -6,10 +6,6 @@ import type { Lap, Outline, Track } from "../run/run.ts";
 import TrackMap from "../run/TrackMap.vue";
 import { type Axis, secondsAt } from "./align.ts";
 
-/**
- * The track of the first lap, with where the cars are at the position `at` of the charts' axis: one
- * place by distance, one per lap by time. `gates` are the lines on the first lap's track.
- */
 const { sides, gates, axis, at } = defineProps<{
   sides: readonly [{ lap: Lap; track: Track }, { lap: Lap; track: Track }];
   gates: Gate[];
@@ -38,7 +34,7 @@ const dots = computed(() => {
 </script>
 
 <template>
-  <!-- Keyed by lap, or the map would leave room around the next one, as it does for a growing track. -->
+  <!-- Keyed by lap: a filled map keeps its frame, as it does for a growing track. -->
   <div class="h-48 @4xl:h-64">
     <TrackMap :key="sides[0].lap.start" :track="outline" :gates :dots fill />
   </div>

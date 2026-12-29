@@ -28,7 +28,7 @@ const sentBody = z.array(
 );
 
 export const savedWorkRoutes = new Hono()
-  .get("/", etag(), async (c) => c.json(await readSavedWork()))
+  .get("/", async (c) => c.json(await readSavedWork()))
   .post("/", validated("json", sentBody), async (c) => c.json(await accept(c.req.valid("json"))));
 
 const sentRun = z.object({ ...sentLog, importedAt: z.coerce.date() });

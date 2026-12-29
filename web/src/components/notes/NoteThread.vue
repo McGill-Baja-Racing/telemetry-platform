@@ -9,10 +9,6 @@ import UiTag from "../ui/UiTag.vue";
 import NoteForm from "./NoteForm.vue";
 import type { Note, Reply } from "./notes.ts";
 
-/**
- * A note with its author, team and `when`. `open` shows its replies and takes one; `pickable` makes
- * it a button that emits `pick`.
- */
 const { note, when, open, pickable } = defineProps<{
   note: Note;
   when: string;
@@ -30,7 +26,6 @@ async function reply({ currentTarget }: MouseEvent) {
   replyButton = currentTarget as HTMLElement;
   replying.value = true;
   await nextTick();
-  // It opens under the last reply, which can be below the screen.
   replyForm.value?.$el.scrollIntoView({ block: "nearest" });
 }
 
@@ -72,9 +67,7 @@ const messages = computed(() => [
         <span v-if="!open && note.replies.length" class="text-sm text-faint">{{ countOf(note.replies.length, "reply", "replies") }}</span>
         <slot v-if="index === 0" />
       </component>
-      <!-- Where it is narrow Reply goes under Edit, so that the text keeps its width. -->
       <div v-if="open" class="-mt-0.5 -mr-1.5 flex flex-col-reverse @md:flex-row">
-        <!-- A reply keeps the place of this button, unseen, so that the times stay in one column. -->
         <UiIconButton
           label="Reply"
           size="sm"

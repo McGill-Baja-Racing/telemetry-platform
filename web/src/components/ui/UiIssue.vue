@@ -2,10 +2,6 @@
 import type { Tone } from "./types.ts";
 import UiStatus from "./UiStatus.vue";
 
-/**
- * Something that needs attention: what is wrong and where, what it means for the data, its likely
- * cause, what to check, and an action in the default slot.
- */
 const {
   tone = "warn",
   title,

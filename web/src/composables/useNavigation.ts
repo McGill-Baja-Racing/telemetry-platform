@@ -3,7 +3,6 @@ import { useRoute, useRouter } from "vue-router";
 import { useCar } from "../components/shell/car.ts";
 import { mainNav, type NavItem, teamNav } from "../navigation.ts";
 
-/** The navigation entries that have something to show, and whether an entry is the current page. */
 export function useNavigation() {
   const router = useRouter();
   const route = useRoute();

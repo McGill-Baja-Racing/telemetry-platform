@@ -8,7 +8,6 @@ import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts
 const START_MS = Date.parse("2026-11-08T17:00:00.000Z");
 const runs: number[] = [];
 
-/** A run of ten minutes that starts `late` seconds after its first sample. */
 async function addRun(name: string, late = 0) {
   const id = await addRecording({
     name,

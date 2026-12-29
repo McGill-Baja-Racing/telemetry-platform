@@ -17,7 +17,6 @@ async function backupAged(days: number, name = `${days}.dump`) {
   await utimes(path, time, time);
 }
 
-// No disk limit here, so that a machine with little room does not fail these.
 const alert = () => upkeepAlert(folder, 0);
 
 test("says when backups stop, going by the newest one", async () => {

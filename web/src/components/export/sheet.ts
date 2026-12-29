@@ -6,20 +6,15 @@ import { type Draft, newColumn, rawLog, times, useFormats } from "./formats.ts";
 
 type Recorded = { name: string; node: string; units: string };
 
-/**
- * What the file is made of: its columns, and when it has a row. It has the `id` and the team of the
- * saved format it comes from. A `raw` one has every reading as logged, whatever its columns.
- */
+/** A `raw` sheet has every reading as logged, whatever its columns. */
 export type Sheet = Pick<Draft, "id" | "name" | "columns" | "rows"> & {
   key: string;
   team?: string;
   raw?: boolean;
 };
 
-/** Whether the file has a signal to show, more than the time. */
 export const hasSignal = ({ columns }: Sheet) => columns.some(({ signal }) => !times[signal]);
 
-/** The sheets that need no saved format, from the signals of a run and those on its charts. */
 export function builtInSheets(recorded: Recorded[], charted: string[]) {
   const signals = recorded.filter(isReadable);
   const columnsOf = (list: Recorded[]) => list.map(({ name, units }) => newColumn(name, units));
@@ -43,11 +38,7 @@ export function builtInSheets(recorded: Recorded[], charted: string[]) {
 
 const EDITED = "edited";
 
-/**
- * The sheet of the Export page: the one this browser picked last, until `edit` changes it. A saved
- * format changes for the team only once saved again. `sheet` is undefined until `recorded`, the
- * signals of the run, and the saved formats are read.
- */
+/** `sheet` is undefined until `recorded` and the saved formats are read. */
 export function useSheet(recorded: MaybeRefOrGetter<Recorded[] | undefined>) {
   const { view } = useRunViews();
   const formats = useFormats();

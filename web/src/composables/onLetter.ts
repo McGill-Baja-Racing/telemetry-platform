@@ -1,10 +1,5 @@
 import { isFocusedElementEditable, onKeyStroke } from "@vueuse/core";
 
-/**
- * Calls `press` when the letter is typed on the page itself, as a shortcut: not in a field or a
- * dialog, nor in a menu or a list, where letters jump to an entry. While `when` is false there is
- * nothing to do, and the key is left to others.
- */
 export function onLetter(letter: string, press: () => void, when: () => boolean = () => true) {
   onKeyStroke([letter, letter.toUpperCase()], (event) => {
     if (event.defaultPrevented || event.repeat) return;

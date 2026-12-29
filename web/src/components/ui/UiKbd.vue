@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** A keyboard shortcut, such as "⌘K". `inverse` is for coloured buttons. */
 const { inverse = false } = defineProps<{ inverse?: boolean }>();
 </script>
 

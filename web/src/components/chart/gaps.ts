@@ -1,9 +1,6 @@
 export const MAX_SPAN_SECONDS = 2;
 
-/**
- * Turns the nulls between another signal's samples into `undefined`, which uPlot draws across: only
- * a silence over `maxSpan`, in the units of `time`, stays a gap.
- */
+/** uPlot draws across `undefined` and leaves a gap at `null`. */
 export function withGaps(time: number[], values: (number | null)[], maxSpan = MAX_SPAN_SECONDS) {
   const drawn: (number | null | undefined)[] = [...values];
   let previous = -1;
@@ -17,10 +14,7 @@ export function withGaps(time: number[], values: (number | null)[], maxSpan = MA
   return drawn;
 }
 
-/**
- * The value at `index`, or the last one before it as long as its line is drawn there: null after a
- * silence longer than `maxSpan`, so a slower signal shows where it is between its samples.
- */
+/** Null after a silence longer than `maxSpan`. */
 export function lastValue(
   time: number[],
   values: (number | null)[],

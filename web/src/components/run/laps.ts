@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/vue-query";
 import { parseResponse } from "hono/client";
 import { type ComputedRef, computed, type Ref } from "vue";
-import { client, useSend } from "../../api.ts";
+import { client, useSave, useSend, useShared } from "../../api.ts";
 import { bringOver, keptInBrowser } from "./bringOver.ts";
 import {
   bestLap,
@@ -19,10 +19,7 @@ const tracksApi = client.api.tracks;
 
 type Param = { id: string };
 
-/**
- * The laps of a run between `lines`: the start line, then the sector lines. Without one on its
- * track, they start at a line found there, if the run is made of laps.
- */
+/** `lines` are the start line, then the sector lines; empty lets the server find a start line. */
 export function readLaps(param: Param, lines: Point[]) {
   const query = { lines: lines.map(({ lat, lon }) => `${lat},${lon}`).join(";") };
   return parseResponse(lapsApi.$get({ param, query }));
@@ -41,18 +38,10 @@ async function readSharedLaps() {
   return parseResponse(tracksApi.$get());
 }
 
-/**
- * The lines of each track and the skipped laps of each run, as a moment in each, which the team
- * shares, and the ways to change them. `shared` is undefined until read.
- */
+/** `skipped` has a moment, in seconds, inside each skipped lap of each run. */
 export function useSharedLaps() {
   const key = "shared-laps";
-  const { data, error } = useQuery({
-    queryKey: [key],
-    queryFn: readSharedLaps,
-    staleTime: 0,
-    retry: 1,
-  });
+  const { data, error } = useShared(key, readSharedLaps);
   const shared = computed((): SharedLaps | undefined => {
     if (data.value) return data.value;
     if (!error.value) return undefined;
@@ -60,13 +49,7 @@ export function useSharedLaps() {
     const { tracks, skipped } = keptInBrowser(localStorage);
     return { tracks: tracks.map((lines) => ({ lines })), skipped };
   });
-  const saveLines = useSend(
-    async ({ id, lines }: { id?: number; lines: Point[] }) => {
-      if (id === undefined) return parseResponse(tracksApi.$post({ json: { lines } }));
-      return parseResponse(tracksApi[":id"].$put({ param: { id: String(id) }, json: { lines } }));
-    },
-    [key],
-  );
+  const saveLines = useSave(tracksApi, [key]);
   const saveSkip = useSend(
     ({ id, ...json }: { id: string; from: number; to: number; skipped: boolean }) =>
       parseResponse(tracksApi.skipped[":id"].$put({ param: { id }, json })),
@@ -80,16 +63,12 @@ export function useSharedLaps() {
   return { shared, saveLines, saveSkip, failure };
 }
 
-/** The laps, with whether each has one of the `skips` moments. */
 export function markSkipped(laps: Omit<Lap, "skipped">[], skips: number[]): Lap[] {
   const indexes = skips.map((at) => lapAt(laps, at));
   return laps.map((lap, i) => ({ ...lap, skipped: indexes.includes(i) }));
 }
 
-/**
- * `line` is its place among the lines of `useLaps`, `distance` is in metres into the lap, and
- * `auto` says that nobody placed it.
- */
+/** `distance` is in metres into the lap; `auto` says that nobody placed the line. */
 export type Gate = {
   line: number;
   sector: number;
@@ -120,7 +99,6 @@ function usePlacedLines(
   });
 }
 
-/** How many sectors a lap has, as text for a picker: setting it cuts the best lap evenly. */
 function useSectors(
   track: ComputedRef<Track | undefined>,
   run: { laps: Ref<Lap[]>; gates: Ref<Gate[]>; lines: Ref<Point[]> },
@@ -135,10 +113,6 @@ function useSectors(
   });
 }
 
-/**
- * The laps of a run between the lines placed on its track, or else from the start line found there,
- * and the ones left out of the bests.
- */
 export function useLaps(param: ComputedRef<Param>, track: ComputedRef<Track | undefined>) {
   const team = useSharedLaps();
   const placed = usePlacedLines(track, team);

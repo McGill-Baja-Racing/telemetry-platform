@@ -1,9 +1,3 @@
-/**
- * Every run goes to both the laptop and the online server, whichever got it first. The laptop does
- * the work, as only it can reach the other one: it compares the runs each has, sends the ones missing
- * there and fetches the ones missing here, as logs rebuilt from their samples. After a cut, the next
- * round goes on from what has arrived.
- */
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { desc, eq, not } from "drizzle-orm";
@@ -21,7 +15,6 @@ const PATH = "/api/shared-runs";
 type SharedRuns = Awaited<ReturnType<typeof readSharedRuns>>;
 type SharedRun = SharedRuns["runs"][number];
 
-/** The runs of this server, the last imported first, and its signals. */
 export async function readSharedRuns() {
   const runs = await db
     .select({
@@ -36,13 +29,11 @@ export async function readSharedRuns() {
 
 let toFetch = 0;
 
-/** How many runs the online server does not have yet, and how many it has that are not here yet. */
 export async function waitingRuns() {
   if (!env.CLOUD_URL) return { toSend: 0, toFetch: 0 };
   return { toSend: await db.$count(recordings, not(recordings.online)), toFetch };
 }
 
-/** Ends with the same runs on both servers. One that fails does not hold the others. */
 export async function exchangeRuns(cloud: Cloud) {
   if (cloud.isCarBusy()) return;
   const cookie = await signIn(cloud);

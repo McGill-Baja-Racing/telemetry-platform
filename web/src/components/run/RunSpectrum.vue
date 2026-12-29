@@ -10,10 +10,7 @@ import type { ChartSeries } from "../chart/types.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
 import { readSamples } from "./queries.ts";
 
-/**
- * The frequencies of a chart's signals over the range shown, read sample by sample: the lowest and
- * highest values of chart buckets would lose them.
- */
+/** Read sample by sample: the lows and highs of chart buckets would lose the frequencies. */
 const { runId, names, title, unit, series } = defineProps<{
   runId: string;
   names: string[];

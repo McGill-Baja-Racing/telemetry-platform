@@ -2,9 +2,8 @@
 import { type RouteLocationRaw, RouterLink } from "vue-router";
 import UiValue from "./UiValue.vue";
 
-/** Up to four key values side by side, such as a run's best lap and top speed. */
 const { items } = defineProps<{
-  /** A line under the value, such as "−0.2 vs Nov 1": empty, it keeps its place. */
+  /** An empty `change` keeps its line, blank. */
   items: {
     label: string;
     value: string;
@@ -31,7 +30,6 @@ const { items } = defineProps<{
         'md:border-t-0': index > 1,
       }"
     >
-      <!-- On a phone a long label may use the padding before the rule. -->
       <dt class="truncate text-sm text-muted max-md:-mr-2">{{ item.label }}</dt>
       <dd>
         <component :is="item.to ? RouterLink : 'span'" :to="item.to" :class="{ 'hover:underline': item.to }">

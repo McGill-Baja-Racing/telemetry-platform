@@ -5,7 +5,6 @@ import { recordings, signals } from "../db/schema.ts";
 
 export const notFound = { error: "No such run" };
 
-/** `importedAt` is the only date of a run without GPS time. */
 export const dated = {
   name: recordings.name,
   startedAt: recordings.startedAt,
@@ -16,12 +15,10 @@ export const dated = {
 
 export type Times = { startMs: number; endMs: number };
 
-/** The `Times` of a run as the database gives it. */
 export function timesOf(run: { startedAt: Date; endedAt: Date }): Times {
   return { startMs: run.startedAt.getTime(), endMs: run.endedAt.getTime() };
 }
 
-/** When a run starts and ends, or undefined if there is none with this `id`. */
 export async function recordingTimes(id: number) {
   const [run] = await db
     .select({ startedAt: recordings.startedAt, endedAt: recordings.endedAt })
@@ -30,7 +27,7 @@ export async function recordingTimes(id: number) {
   return run && timesOf(run);
 }
 
-/** After `idParam`: a 404 for a run that does not exist, else its times in `c.var.times`. */
+/** Goes after `idParam`, which checks the id. */
 export const withTimes = createMiddleware<{ Variables: { times: Times } }>(async (c, next) => {
   const times = await recordingTimes(Number(c.req.param("id")));
   if (!times) return c.json(notFound, 404);
@@ -38,7 +35,7 @@ export const withTimes = createMiddleware<{ Variables: { times: Times } }>(async
   await next();
 });
 
-/** A part of a run asked for in seconds from its start, in milliseconds since 1970. */
+/** `from` and `to` are in seconds from the start of the run. */
 export function msRange(times: Times, from: number, to: number | undefined) {
   return {
     fromMs: Math.floor(times.startMs + from * 1000),
@@ -46,7 +43,6 @@ export function msRange(times: Times, from: number, to: number | undefined) {
   };
 }
 
-/** The CAN ID of each signal name, or an error naming the unknown ones. */
 export async function canIdsOf(names: string[]) {
   const rows = await db
     .select({ canId: signals.canId, name: signals.name })
@@ -57,10 +53,8 @@ export async function canIdsOf(names: string[]) {
   return { canIds, error: unknown.length > 0 ? `Unknown signals: ${unknown.join(", ")}` : null };
 }
 
-/** A moment as SQL. */
 export const instant = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`;
 
-/** The condition for a run's samples between two times, of every signal when `canIds` is null. */
 export function samplesBetween(
   recordingId: number,
   canIds: number[] | null,

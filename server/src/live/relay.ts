@@ -17,11 +17,7 @@ const CLOCK_WAIT_MS = 2_000;
 const FOLLOW_HZ = 5;
 const KEPT_MS = 5_000;
 
-/**
- * What arrived since the viewer's row before, `at` a time in ms: the values by signal, and the
- * ground the car had not driven on yet, all of it for a new viewer. The laps are for a track that
- * has a start line, and the place for a car that had a GPS fix.
- */
+/** `at` in ms. `values` and `track` hold only what is new since the viewer's last row. */
 export type LiveRow = {
   at: number;
   values: Record<string, number>;
@@ -30,7 +26,7 @@ export type LiveRow = {
   track?: TrackPart;
 };
 
-/** The calculated signals that the latest sample of each signal gives: a run has the others. */
+/** Only these can be worked out from each signal's latest sample. */
 export const readLiveFormulas = async () =>
   (await readCalculated()).filter(({ node }) => isInstant(node));
 
@@ -68,10 +64,6 @@ function trackSince({ ground: sent, points }: Progress, ground: Ground): TrackPa
   return { from, lat: lat.slice(from), lon: lon.slice(from), starts: starts.slice(from) };
 }
 
-/**
- * Gives the car's live data to every viewer. The master takes one: this reads it once, as often as
- * the fastest viewer asks. A log being collected goes first.
- */
 export class Relay {
   #refusal: string | null = null;
   readonly car: Car;
@@ -192,7 +184,7 @@ export class Relay {
     const { place } = this;
     const { ground } = this.#whereabouts;
     for (const [viewer, progress] of this.#viewers) {
-      // Reads are never exactly on time: a row due in less than half a read goes now.
+      // Reads are never exactly on time: a row due within `PAUSE_MS` goes now.
       const isDue = now - progress.sentAt >= 1000 / viewer.rate - PAUSE_MS;
       if (!isDue || progress.sending) continue;
       const arrived = [...this.#latest].filter(([, { at }]) => at > progress.sentAt);

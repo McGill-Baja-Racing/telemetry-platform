@@ -44,11 +44,9 @@ test("a stop is a car that stays under 3 km/h for 5 s, until it drives off", () 
     { until: 190, speed: 1 },
   ];
   expect(placeAfter(...parked)).toMatchObject(stoppedFor(130));
-  // The speed of a parked car wanders over 3 km/h, and jumps now and then.
   const wandering = [...parked, { until: 195, speed: 4 }, { until: 196, speed: 9 }];
   expect(placeAfter(...wandering, { until: 200, speed: 1 })).toMatchObject(stoppedFor(140));
   expect(placeAfter(...parked, { until: 193, speed: 9 })).toMatchObject(driving);
-  // Nobody saw it come to its stop.
   expect(placeAfter({ until: 30, speed: 0 })).toMatchObject(stoppedFor(30, true));
 });
 
@@ -61,7 +59,6 @@ test("a car out of range is not a stopped car", () => {
     stopped: null,
   });
   expect(placeAfter(drove, { ...away, unread: "gps" })).toMatchObject({ lost: "gps" });
-  // Back and stopped: since when, nobody knows.
   expect(placeAfter(drove, away, { until: 115, speed: 0 })).toMatchObject(stoppedFor(10, true));
   expect(placeAfter(drove, away, { until: 115, speed: 30 })).toMatchObject(driving);
 });
@@ -75,7 +72,6 @@ test("a stop goes on through a short silence, if the car is still there", () => 
   expect(seen).toMatchObject({ lost: "car", stopped: { seconds: expect.closeTo(40, 0) } });
   const after = (hole: Leg) => placeAfter(...stopped, hole, { until: hole.until + 10, speed: 0 });
   expect(after({ until: 120, speed: 0, unread: "car" })).toMatchObject(stoppedFor(70));
-  // It moved, or had the time for a lap.
   expect(after({ until: 120, speed: 9, unread: "car" })).toMatchObject(stoppedFor(10, true));
   expect(after({ until: 180, speed: 0, unread: "car" })).toMatchObject(stoppedFor(10, true));
 });
@@ -94,7 +90,6 @@ test("nothing is said of a car without a fix", () => {
   expect(fixIn([speed, lat, lon])).toEqual({ time: 5, speed: 30, lat: 45.4, lon: -73.9 });
   expect(fixIn([])).toBeNull();
   expect(fixIn([speed, sampled(0x701, 0), sampled(0x702, 0)])).toBeNull();
-  // Read while the car was writing it.
   expect(fixIn([sampled(0x700, 3000, 5200), lat, lon])).toBeNull();
   expect(new Whereabouts().at(10)).toBeUndefined();
 });

@@ -11,16 +11,11 @@ import { columnLabel, newColumn, type SheetColumn, times } from "./formats.ts";
 import SaveFormat from "./SaveFormat.vue";
 import { hasSignal, type Sheet } from "./sheet.ts";
 
-/**
- * Picks the columns of the file: a set of them from `options`, then each of the run's `signals` by
- * its box, and keeps them as a format for the team.
- */
 const { sheet, options, signals } = defineProps<{
   sheet: Sheet;
   options: Option[];
   signals: { name: string; units: string }[];
 }>();
-/** The value of the option picked. */
 const picked = defineModel<string>("picked", { required: true });
 const emit = defineEmits<{ columns: [columns: SheetColumn[]] }>();
 
@@ -49,11 +44,10 @@ function tick(name: string, on: boolean) {
 }
 
 const savable = computed(() => !sheet.raw && hasSignal(sheet));
-const saving = ref(false);
-const updated = ref<number>();
-function save(id?: number) {
-  updated.value = id;
-  saving.value = true;
+const saving = ref<{ id?: number }>();
+function show(format: string) {
+  picked.value = format;
+  saving.value = undefined;
 }
 </script>
 
@@ -76,17 +70,18 @@ function save(id?: number) {
       <li v-if="found.length === 0" class="px-2 pt-2 text-sm text-faint">No signal matches</li>
     </ul>
     <div class="flex gap-2">
-      <UiButton v-if="sheet.id !== undefined" class="flex-1 justify-center" :disabled="!savable" @click="save(sheet.id)">Update format</UiButton>
-      <UiButton class="flex-1 justify-center" :disabled="!savable" @click="save()">
+      <UiButton v-if="sheet.id !== undefined" class="flex-1 justify-center" :disabled="!savable" @click="saving = { id: sheet.id }">Update format</UiButton>
+      <UiButton class="flex-1 justify-center" :disabled="!savable" @click="saving = {}">
         {{ sheet.id === undefined ? "Save as a format" : "Save as new" }}
       </UiButton>
     </div>
     <SaveFormat
-      :id="updated"
-      v-model:open="saving"
+      v-if="saving"
+      :id="saving.id"
       :sheet
-      @saved="picked = String($event)"
-      @deleted="picked = options[0].value"
+      @close="saving = undefined"
+      @saved="show(String($event))"
+      @deleted="show(options[0].value)"
     />
   </div>
 </template>

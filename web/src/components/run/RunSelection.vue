@@ -8,14 +8,9 @@ import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
 import { useArchive } from "./queries.ts";
 
-/**
- * Compares, exports, archives (A) or restores the ticked runs, over the bottom of the page, then
- * offers to undo (Z).
- */
 const { list } = defineProps<{ list: "current" | "short" | "archived" }>();
 const selected = defineModel<number[]>({ required: true });
 
-/** With one run, the page asks for the second. */
 const compareLink = computed(() =>
   selected.value.length <= 2 ? `/compare?runs=${selected.value.join(",")}` : undefined,
 );

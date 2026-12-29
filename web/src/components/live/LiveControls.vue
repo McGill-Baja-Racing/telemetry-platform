@@ -7,16 +7,11 @@ import UiButton from "../ui/UiButton.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
 
-/**
- * What changes the live page: the view and its signals, the history, the rate and pause. A narrow
- * page leaves out the word "Rate" and the key of pause, and on the title row the word "Pause" too.
- */
 const { groups } = defineProps<{ groups: Map<string, Signal[]> }>();
-/** The seconds the charts go back. */
+/** In seconds. */
 const history = defineModel<string>("history", { required: true });
 /** Rows a second. */
 const rate = defineModel<string>("rate", { required: true });
-/** Freezes what the page shows. */
 const paused = defineModel<boolean>("paused", { required: true });
 
 const { name: viewName, view } = useRunViews();
@@ -34,7 +29,6 @@ const hertz = (value: string) => ({ label: `${value} Hz`, value });
       <UiSelect v-model="rate" label="Rate" :options="['1', '5', '10', '20'].map(hertz)" class="@max-4xl:*:first:sr-only" />
       <UiButton shortcut="Space" class="@max-4xl:*:last:hidden" @click="paused = !paused">
         <component :is="paused ? Play : Pause" />
-        <!-- Both words in one place: the button keeps its width. -->
         <span class="grid max-sm:sr-only lg:@max-4xl:sr-only">
           <span class="col-start-1 row-start-1" :class="{ invisible: paused }">Pause</span>
           <span class="col-start-1 row-start-1" :class="{ invisible: !paused }">Resume</span>

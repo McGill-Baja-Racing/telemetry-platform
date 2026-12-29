@@ -1,21 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useFailure } from "../../api.ts";
 import { useMyName } from "../../composables/useMyName.ts";
 import { countOf, formatClock } from "../../format.ts";
-import { teamOptions } from "../../navigation.ts";
 import { useRunViews } from "../run/views.ts";
-import UiFormActions from "../ui/UiFormActions.vue";
+import TeamField from "../teams/TeamField.vue";
+import UiForm from "../ui/UiForm.vue";
 import UiFormRow from "../ui/UiFormRow.vue";
 import UiSegmented from "../ui/UiSegmented.vue";
-import UiSelect from "../ui/UiSelect.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import { type NoteDraft, type Reply, useDeleteNote, useSaveNote } from "./notes.ts";
 
-/**
- * Writes or edits a note or a reply, or says something about a moment marked on the car. Emits
- * `done` with the id saved, or none once deleted or given up.
- */
+/** `done` has no id once deleted or given up. */
 const { target } = defineProps<{
   target:
     | { runId: number; at: number }
@@ -31,7 +26,6 @@ const edited = "edit" in target ? target.edit : undefined;
 const moment = "runId" in target ? target.at || null : (edited?.at ?? null);
 const replies = "edit" in target ? target.replies : undefined;
 const isReply = "replyTo" in target;
-// A marked moment is already saved, like a note being edited: "Save", the default.
 const saveLabel = "runId" in target ? "Add note" : isReply ? "Reply" : undefined;
 const myName = useMyName();
 const { team: myTeam } = useRunViews();
@@ -42,7 +36,6 @@ const about = ref<"moment" | "run">("moment");
 
 const save = useSaveNote();
 const remove = useDeleteNote();
-const error = useFailure(save.error, remove.error);
 const isMark = "mark" in target;
 const complete = computed(
   () => author.value.trim() !== "" && (isMark || text.value.trim() !== ""),
@@ -58,7 +51,6 @@ function draft(): NoteDraft {
 }
 
 function submit() {
-  if (!complete.value || save.isPending.value) return;
   save.mutate(draft(), {
     onSuccess: (saved) => {
       if (!edited) myName.value = saved.author;
@@ -70,7 +62,7 @@ function submit() {
 function onEnter(event: KeyboardEvent) {
   if (matchMedia("(pointer: coarse)").matches) return;
   event.preventDefault();
-  submit();
+  (event.target as HTMLTextAreaElement).form?.requestSubmit();
 }
 
 function deleteEdited() {
@@ -79,7 +71,18 @@ function deleteEdited() {
 </script>
 
 <template>
-  <form class="grid grid-cols-1 gap-4" @submit.prevent="submit">
+  <UiForm
+    :saving="save"
+    :removing="remove"
+    :complete
+    :save-label="saveLabel"
+    :cancel-label="isMark ? 'Skip' : undefined"
+    :deletable="edited !== undefined"
+    :delete-label="replies ? `Delete with ${countOf(replies, 'reply', 'replies')}` : undefined"
+    @save="submit"
+    @cancel="emit('done')"
+    @delete="deleteEdited"
+  >
     <UiSegmented
       v-if="moment !== null"
       v-model="about"
@@ -100,17 +103,7 @@ function deleteEdited() {
     />
     <div class="grid grid-cols-2 gap-3">
       <UiFormRow label="Your name"><UiTextField v-model="author" /></UiFormRow>
-      <UiFormRow label="Team"><UiSelect v-model="team" :options="teamOptions" /></UiFormRow>
+      <TeamField v-model="team" />
     </div>
-    <UiFormActions
-      :can-save="complete && !save.isPending.value"
-      :save-label="saveLabel"
-      :cancel-label="isMark ? 'Skip' : undefined"
-      :deletable="edited !== undefined"
-      :delete-label="replies ? `Delete with ${countOf(replies, 'reply', 'replies')}` : undefined"
-      :error
-      @cancel="emit('done')"
-      @delete="deleteEdited"
-    />
-  </form>
+  </UiForm>
 </template>

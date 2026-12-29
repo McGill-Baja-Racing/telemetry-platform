@@ -6,7 +6,6 @@ import { exchangeRuns } from "./runs.ts";
 
 const INTERVAL_MS = 30_000;
 
-/** Keeps the laptop and the online server the same, whenever the online one answers. */
 export function runExchange(cloud: Cloud) {
   console.info(`Exchanging runs and notes with ${cloud.url}`);
   // Side by side: a long run must not hold the notes, nor a refused note the runs.

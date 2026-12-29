@@ -10,17 +10,12 @@ import UiPickerButton from "../ui/UiPickerButton.vue";
 import UiSignalToggle from "../ui/UiSignalToggle.vue";
 import UiTextField from "../ui/UiTextField.vue";
 
-/** The "Signals" button and its list, to search the signals and pick the ones to show. */
 const { groups } = defineProps<{ groups: Map<string, Signal[]> }>();
-/** The names of the signals shown. */
 const shown = defineModel<string[]>("shown", { required: true });
 const open = defineModel<boolean>("open", { default: false });
 defineSlots<{
-  /** Beside a node's heading, given its listed signals. The heading's row is a `group`. */
   node?: (props: { list: Signal[] }) => unknown;
-  /** Beside a signal's toggle, in a `group` too. */
   signal?: (props: { signal: Signal }) => unknown;
-  /** Under the list. */
   footer?: () => unknown;
 }>();
 

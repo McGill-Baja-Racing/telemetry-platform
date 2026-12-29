@@ -60,7 +60,6 @@ function shockOf(readings: Reading[]) {
       readings.map(({ range }) => middle(range)),
       0.5,
     ),
-    // The share of the seconds driven in which it moved.
     moving: readings.filter(({ range }) => range.max - range.min >= MOVED).length / readings.length,
   };
 }

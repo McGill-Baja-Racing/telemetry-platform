@@ -7,10 +7,7 @@ export const themes = [
   { label: "Dark", value: "dark", icon: Moon },
 ] as const;
 
-/**
- * The colour theme, one for the whole app. `store` is the choice, saved in the browser, and `state`
- * the theme in use. The script in index.html applies the same choice before the app loads.
- */
+/** The script in index.html applies the same `theme` choice before the app loads. */
 export const useTheme = createSharedComposable(() =>
   useColorMode({ attribute: "data-theme", storageKey: "theme" }),
 );

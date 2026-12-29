@@ -22,6 +22,7 @@ import {
   speedScale,
   stoppedTime,
   trackOf,
+  unpackTrack,
 } from "./run.ts";
 
 test("finds the lap of a moment and the fastest lap", () => {
@@ -212,4 +213,19 @@ test("nobody would miss a short run in which the car stood still, unless someone
   expect(isForgettable({ ...run, topSpeed: 6 })).toBe(false);
   expect(isForgettable({ ...run, name: "brake_test.bin" })).toBe(false);
   expect(isForgettable({ ...run, driver: "Remy" })).toBe(false);
+});
+
+test("reads a track sent as steps back to the same numbers", () => {
+  const still = { per: 100, steps: [0, 0, 0] };
+  const track = unpackTrack({
+    time: { per: 1000, steps: [250, 200, 200] },
+    lat: { per: 1e7, steps: [455048123, 12, -7] },
+    lon: { per: 1e7, steps: [-735772001, 0, 9] },
+    speed: still,
+    distance: still,
+  });
+  expect(track.time).toEqual([0.25, 0.45, 0.65]);
+  expect(track.lat).toEqual([45.5048123, 45.5048135, 45.5048128]);
+  expect(track.lon).toEqual([-73.5772001, -73.5772001, -73.5771992]);
+  expect(track.speed).toEqual([0, 0, 0]);
 });
