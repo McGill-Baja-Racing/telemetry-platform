@@ -8,11 +8,13 @@ import { useCar } from "./components/shell/car.ts";
 import PhoneTabBar from "./components/shell/PhoneTabBar.vue";
 import PhoneTopBar from "./components/shell/PhoneTopBar.vue";
 import SignIn from "./components/shell/SignIn.vue";
+import { useUpdate } from "./composables/useUpdate.ts";
 
 const { hasCar } = useCar();
 
 useFormulas();
 useSharedViews();
+useUpdate();
 </script>
 
 <template>

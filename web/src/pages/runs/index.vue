@@ -4,7 +4,7 @@ import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router";
 import { logTitle } from "../../components/live/logName.ts";
-import { useLogImport } from "../../components/run/logImport.ts";
+import { isImporting, useLogImport } from "../../components/run/logImport.ts";
 import { useRecordings } from "../../components/run/queries.ts";
 import RunImportStatus from "../../components/run/RunImportStatus.vue";
 import RunPreview from "../../components/run/RunPreview.vue";
@@ -195,7 +195,6 @@ const picker = useTemplateRef("picker");
 const logImport = useLogImport((id) => {
   picked.value = id;
 });
-const importing = computed(() => ["uploading", "waiting", "importing"].includes(logImport.state.value?.step ?? ""));
 
 function importFiles(input: HTMLInputElement) {
   logImport.start([...(input.files ?? [])]);
@@ -208,7 +207,7 @@ function importFiles(input: HTMLInputElement) {
   <div class="flex min-h-full flex-col">
     <UiPage :title="lists[list].title" :back="list === 'current' ? undefined : { label: 'Runs', to: listLink() }" class="flex-1">
       <template v-if="list === 'current'" #actions>
-        <UiButton :disabled="importing" @click="picker?.click()"><Upload />Import a log file</UiButton>
+        <UiButton :disabled="isImporting" @click="picker?.click()"><Upload />Import a log file</UiButton>
         <input
           ref="picker"
           type="file"

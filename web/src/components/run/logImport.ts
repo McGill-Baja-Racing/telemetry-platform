@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import { type InferResponseType, parseResponse } from "hono/client";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { client } from "../../api.ts";
 
 export type LogImport =
@@ -75,6 +75,10 @@ async function receivedOf(key: string, signal: AbortSignal) {
 
 const state = ref<LogImport | null>(null);
 let upload = new AbortController();
+
+export const isImporting = computed(() =>
+  ["uploading", "waiting", "importing"].includes(state.value?.step ?? ""),
+);
 
 export function useLogImport(onImported: (id: number) => void) {
   const queryClient = useQueryClient();
