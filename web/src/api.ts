@@ -9,8 +9,11 @@ export const signedOut = ref(false);
 const TIMEOUT_MS = 30_000;
 
 export async function ask(url: RequestInfo | URL, init?: RequestInit) {
-  const signals = [AbortSignal.timeout(TIMEOUT_MS), init?.signal ?? []].flat();
-  const response = await fetch(url, { ...init, signal: AbortSignal.any(signals) });
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const given = init?.signal ?? timeout;
+  // iPhones older than iOS 17.4 have no `AbortSignal.any`.
+  const signal = AbortSignal.any?.([given, timeout]) ?? given;
+  const response = await fetch(url, { ...init, signal });
   if (response.status === 401) signedOut.value = true;
   return response;
 }

@@ -1,6 +1,6 @@
 import { DetailedError } from "hono/client";
-import { expect, test } from "vitest";
-import { errorText, isRefused } from "./api.ts";
+import { expect, test, vi } from "vitest";
+import { ask, errorText, isRefused } from "./api.ts";
 
 const answer = (statusCode: number, error: string) =>
   new DetailedError("HTTP error", { statusCode, detail: { data: { error } } });
@@ -16,4 +16,11 @@ test("says in plain words that the server is out of reach", async () => {
   expect(errorText(reason)).toBe("The server cannot be reached");
   expect(errorText(new TypeError("Load failed"))).toBe("The server cannot be reached");
   expect(errorText(answer(409, "The car is busy"))).toBe("The car is busy");
+});
+
+test("asks from an iPhone that has no AbortSignal.any", async () => {
+  vi.stubGlobal("AbortSignal", { timeout: AbortSignal.timeout });
+  vi.stubGlobal("fetch", async () => new Response("[]"));
+  expect((await ask("/api/cars")).ok).toBe(true);
+  vi.unstubAllGlobals();
 });

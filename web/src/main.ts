@@ -5,8 +5,9 @@ import { createApp } from "vue";
 import { createRouter, createWebHistory, START_LOCATION } from "vue-router";
 import { handleHotUpdate, routes } from "vue-router/auto-routes";
 import App from "./App.vue";
-import { isRefused } from "./api.ts";
+import { ask, isRefused } from "./api.ts";
 import { loadSession } from "./composables/useSession.ts";
+import "./oldPhones.ts";
 import { keepPlace, scrollBehavior } from "./pageScroll.ts";
 import "./style.css";
 
@@ -16,9 +17,14 @@ const router = createRouter({
   scrollBehavior,
 });
 router.beforeEach((_to, from) => keepPlace(from));
-// The code of the page did not arrive: a whole new load asks for it again.
+// The code of the page did not arrive: a whole new load asks for it again, unless the server is out
+// of reach, where it would replace the app with the browser's error page.
 router.onError((_error, to, from) => {
-  if (from !== START_LOCATION) location.assign(to.fullPath);
+  if (from === START_LOCATION) return;
+  ask(to.fullPath).then(
+    () => location.assign(to.fullPath),
+    () => {},
+  );
 });
 if (import.meta.hot) handleHotUpdate(router);
 if (import.meta.env.DEV) import("./overflow.ts");
