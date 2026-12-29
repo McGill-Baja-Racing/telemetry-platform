@@ -6,11 +6,7 @@ import UiMenu from "../ui/UiMenu.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import type { SheetColumn } from "./formats.ts";
 
-/**
- * The first rows of a file as a spreadsheet: `lines` as read from it, the headings first. A heading
- * opens a menu that renames, moves or removes its column, unless `fixed`. The first column of a
- * file of `several` runs is their names.
- */
+/** With `several` runs, the first column of `lines` is their names, not one of `columns`. */
 const { lines, fixed, several } = defineProps<{
   lines: string[][];
   fixed?: boolean;
@@ -42,7 +38,6 @@ function rename() {
   columns.value = columns.value.with(index, { ...columns.value[index], heading });
 }
 
-/** Gives the focus back to the heading, where the keyboard left it. */
 async function leave(event: KeyboardEvent) {
   const heading = (event.target as Element).closest("th");
   if (event.key === "Enter") rename();

@@ -1,7 +1,6 @@
 #!/bin/sh
-# The app on the race computer. BajaApp.command and BajaApp.cmd, at the top of the repository, run it
-# by double-click: it starts the app, then offers the rest in a menu.
-# In a terminal: sh laptop/laptop.sh [backup | restore | update]
+# BajaApp.command and BajaApp.cmd run it by double-click. In a terminal: sh laptop/laptop.sh [backup
+# | restore | update]
 set -eu
 
 # Git Bash on Windows: what docker.exe gets must stay as written here, /backup.sh and COMPOSE_FILE.
@@ -49,7 +48,6 @@ start_docker() {
   done
 }
 
-# The name of the app's image, with the tag given.
 image() {
   APP_TAG=${1-latest} docker compose config --images app | grep -- -app:
 }
@@ -58,8 +56,7 @@ backup() {
   docker compose run --rm -T backup sh /backup.sh
 }
 
-# Builds this version, saves the data, then applies the migrations. Until the last line, the app that
-# is there is untouched, and stays the one `start` brings back.
+# Until the last line, the app that is there is untouched, and stays the one `start` brings back.
 install() {
   echo "Building the app. This takes a few minutes and needs internet."
   APP_TAG=next docker compose build app
@@ -70,7 +67,6 @@ install() {
   docker tag "$(image next)" "$(image)"
 }
 
-# Opens a page or a folder with whatever this system has.
 show() {
   xdg-open "$1" 2>/dev/null || open "$1" 2>/dev/null || explorer.exe "$1" 2>/dev/null || true
 }
@@ -125,7 +121,6 @@ MENU
   done
 }
 
-# Lists the backups, newest first, and prints the one picked.
 pick() {
   files=$(ls -t ../deploy/backups/*.dump 2>/dev/null | head -n 20)
   [ -n "$files" ] || fail "There is no backup yet."

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/vue-query";
 import { type InferResponseType, parseResponse } from "hono/client";
 import { computed, reactive } from "vue";
-import { client } from "../../api.ts";
+import { client, useShared } from "../../api.ts";
 import { carOf, useCars } from "../../composables/useCars.ts";
 import { useQueryParam } from "../../composables/useQueryParam.ts";
 import { countOf, formatDays, localDay, testDay } from "../../format.ts";
@@ -39,13 +39,8 @@ function daysBefore(
     .map(([day, runs]) => ({ day, ids: idsOf(runs) }));
 }
 
-/** The runs of the cars shown by test day, newest first, and the request that reads them. */
 function useTeamDays(isShown: (run: TeamRun) => boolean) {
-  const runs = useQuery({
-    queryKey: ["team-runs"],
-    queryFn: () => parseResponse(api.runs.$get()),
-    staleTime: 0,
-  });
+  const runs = useShared("team-runs", () => parseResponse(api.runs.$get()));
   const days = computed(() =>
     [
       ...Map.groupBy((runs.data.value ?? []).filter(isShown), (run) => localDay(run.startedAt)),
@@ -54,10 +49,6 @@ function useTeamDays(isShown: (run: TeamRun) => boolean) {
   return { runs, days };
 }
 
-/**
- * A test day, kept in the address, with what `read` gives for its runs; by default the last day
- * with data from the `sensor`. `figuresOf` gives the top figures, compared with an earlier day.
- */
 export function useTeamDay<Data>(
   key: string,
   read: (query: { runs: string }) => Promise<Data>,
@@ -108,7 +99,6 @@ export function useTeamDay<Data>(
     data,
     figures,
     error: computed(() => runs.error.value ?? error.value),
-    /** Reads again what failed. */
     retry: () => {
       if (runs.error.value) runs.refetch();
       else refetch();
@@ -120,10 +110,6 @@ export type TeamDay = Omit<ReturnType<typeof useTeamDay>, "data">;
 /** In seconds from the start of the run. */
 export type Moment = { run: number; from: number; to: number };
 
-/**
- * A cell shows `value` with `digits` decimals, or `text`. `parts` are its spreadsheet columns,
- * `moment` what it opens.
- */
 export type TeamColumn<Row> = Column & {
   value?: (row: Row) => number | string | null | undefined;
   digits?: number;

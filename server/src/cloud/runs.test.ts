@@ -29,7 +29,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   connection.restore();
-  // The laptop's names come from the car: they replace the ones online, never the reverse.
   for (const { sql } of [laptop, online]) {
     for (const table of ["samples", "sample_seconds"]) await sql`truncate ${sql(table)}`;
     for (const table of ["recordings", "signals"]) await sql`delete from ${sql(table)}`;
@@ -83,7 +82,6 @@ async function expectSame() {
 }
 
 test("every run reaches the other server whole, once", async () => {
-  // Health events from before the run, hundredths of km/h, a negative value, a time that goes back.
   const collected = await collect(
     laptop,
     "track.bin",
@@ -135,7 +133,7 @@ test("every run reaches the other server whole, once", async () => {
     return response;
   };
   await exchange();
-  // The sign-in, then nothing new to read: a phone's connection must not carry the list each time.
+  // The sign-in, then nothing new to read.
   expect(answers).toEqual([204, 304]);
 });
 

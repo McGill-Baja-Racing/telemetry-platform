@@ -8,7 +8,7 @@ const FEW_BYTES = 10e9;
 
 async function freeBytes(folder: string) {
   const disk = await statfs(folder).catch(() => null);
-  // Not `bsize`: on the folder Docker shares from a Mac it is 256 times the block the disk counts in.
+  // Not `bsize`: on a folder Docker shares from a Mac, it is 256 times the disk's block.
   return disk ? disk.bavail * disk.frsize : Number.POSITIVE_INFINITY;
 }
 
@@ -21,12 +21,8 @@ async function lastBackupMs(folder: string) {
   return times.length ? Math.max(...times) : null;
 }
 
-/**
- * What whoever looks after this computer has to know, in the words the car bar shows, or `null`
- * while all is well. `backups` is the folder the daily backups go to, when there are any.
- */
 export async function upkeepAlert(backups = env.BACKUP_DIR, fewBytes = FEW_BYTES) {
-  // In a container, these are the disk Docker keeps the database on, and the computer's own.
+  // In a container, "." is the disk Docker keeps the database on.
   const disks = backups ? [".", backups] : ["."];
   const free = Math.min(...(await Promise.all(disks.map(freeBytes))));
   if (free < fewBytes) return `Disk almost full: ${Math.floor(free / 1e9)} GB left`;

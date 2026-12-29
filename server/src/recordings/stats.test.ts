@@ -11,10 +11,6 @@ const ACCEL_Z = 181;
 
 let recordingId: number;
 
-/**
- * 60 s at 10 Hz: engine speed steady at 3000 rpm except 6000 at 20 s and 1000 at 40 s, and
- * acceleration Z at 1 g (logged in mg) except a 4.1 g landing at 30 s. No GPS speed.
- */
 beforeAll(async () => {
   const samples: Logged[] = [];
   for (let ms = 0; ms <= 60_000; ms += 100) {

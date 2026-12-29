@@ -6,7 +6,7 @@ README.md has the setup, every command and where things go. The code standard is
 
 ## Check a change
 
-- `pnpm check` takes a few seconds: lint, format, unused code, shared code without a doc, types. `pnpm fix` repairs the format.
+- `pnpm check` takes a few seconds: lint, format, unused code, copied code, types. `pnpm fix` repairs the format.
 - One test file: `pnpm --filter web exec vitest run src/format.test.ts`, or `pnpm --filter server exec vitest run src/recordings/import.test.ts` with the database started (`pnpm db`).
 - Two sessions testing at the same time each need a database: `TEST_DATABASE_URL=postgres://baja:baja@localhost:5432/<name>_test`. Drop the ones you made, `<name>_laptop_test` and `<name>_online_test` included.
 - `pnpm demo` runs the app with a fake car, for anything seen on a page. The `verify` skill has the steps.

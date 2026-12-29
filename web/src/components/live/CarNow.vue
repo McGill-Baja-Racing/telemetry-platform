@@ -10,7 +10,6 @@ import UiSection from "../ui/UiSection.vue";
 import { useLiveSignals } from "./liveSignals.ts";
 import { problemOf } from "./problem.ts";
 
-/** What the car says of itself right now: its problems, and its nodes while it records. */
 const { car } = useCar();
 const { data: signals } = useLiveSignals();
 

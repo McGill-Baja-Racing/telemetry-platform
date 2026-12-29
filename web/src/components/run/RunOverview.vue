@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useQuery } from "@tanstack/vue-query";
 import { useElementSize } from "@vueuse/core";
 import { computed, onMounted, ref, useTemplateRef } from "vue";
 import { formatClock, formatLap } from "../../format.ts";
@@ -6,20 +7,22 @@ import { bindWheel } from "../chart/gestures.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
 import { panBy, type Range } from "../chart/view.ts";
 import type { Note } from "../notes/notes.ts";
+import { readSamples } from "./queries.ts";
 import { type Lap, lapAt, lapOf } from "./run.ts";
 
-/**
- * The whole run as a strip with its laps and notes, where the range the charts show is dragged,
- * resized or drawn. A note's dot emits `note`.
- */
-const { time, values, duration, laps, notes } = defineProps<{
-  time: number[];
-  values: (number | null)[];
+const { runId, signal, duration, laps, notes } = defineProps<{
+  runId: string;
+  signal: string;
   duration: number;
   laps: Lap[];
   notes: Note[];
 }>();
 const emit = defineEmits<{ note: [note: Note] }>();
+
+const { data: samples } = useQuery({
+  queryKey: ["overview", computed(() => runId), computed(() => signal)],
+  queryFn: () => readSamples({ id: runId }, [signal], 500, null),
+});
 
 const pins = computed(() => notes.flatMap((note) => (note.at === null ? [] : [{ note, at: note.at }])));
 
@@ -52,19 +55,20 @@ const HEIGHT = 40;
 
 const widthOf = (lap: Lap) => ((lap.end - lap.start) / duration) * width.value;
 
-/** What `px` has room for: 2 for a lap's number and time, 1 for its number, 0 for nothing. */
+/** 2 for a lap's number and time, 1 for its number, 0 for nothing. */
 function roomIn(px: number) {
   if (px > 56) return 2;
   return px >= 18 ? 1 : 0;
 }
 
-/** What most laps have room for: a long one gets no more, or it would stand out. */
 const usualRoom = computed(() => {
   const widths = laps.map(widthOf).sort((a, b) => a - b);
   return roomIn(widths[Math.floor(widths.length / 2)] ?? 0);
 });
 
 const area = computed(() => {
+  const time = samples.value?.time ?? [];
+  const values = samples.value?.values[signal] ?? [];
   const headroom = usualRoom.value ? 14 : 4;
   const max = values.reduce<number>((top, value) => Math.max(top, value ?? 0), 0);
   const min = values.reduce<number>((low, value) => Math.min(low, value ?? 0), 0);

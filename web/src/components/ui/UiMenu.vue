@@ -12,9 +12,8 @@ import {
 } from "reka-ui";
 import type { MenuItem } from "./types.ts";
 
-/** A list of actions that opens from the button in the default slot, such as a chart's options. */
 const { items, align = "end" } = defineProps<{ items: MenuItem[]; align?: "start" | "end" }>();
-/** Closing gives the focus back to the button; prevent the event to move it elsewhere. */
+/** Closing refocuses the button, unless the event is prevented. */
 const emit = defineEmits<{ closed: [event: Event] }>();
 </script>
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown } from "@lucide/vue";
 
-/** The button that opens a list or a calendar: what it picks, then the value in the default slot. */
 const { label } = defineProps<{ label?: string }>();
 </script>
 

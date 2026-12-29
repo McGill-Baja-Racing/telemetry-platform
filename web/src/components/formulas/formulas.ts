@@ -1,12 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { type InferRequestType, type InferResponseType, parseResponse } from "hono/client";
 import { computed, type MaybeRefOrGetter, toValue, watch } from "vue";
-import { client, useDelete, useFailure, useSend } from "../../api.ts";
+import { client, useDelete, useFailure, useSave, useShared } from "../../api.ts";
 import { nameCalculated } from "../../signals.ts";
 
 const api = client.api.formulas;
-/** Runs and the car list the calculated signals they can show, so they are read again too. */
-const changed = ["formulas", "recording", "live-signals"];
 
 export type Formula = InferResponseType<typeof api.$get>[number];
 export type FormulaDraft = InferRequestType<typeof api.$post>["json"] & { id?: number };
@@ -21,31 +19,21 @@ export const formulaFunctions = [
   { call: "if(a > b, x)", help: "x only while a > b", insert: "if(, )" },
 ];
 
-/** Every formula, and their names wherever the app names a signal. */
 export function useFormulas() {
-  const query = useQuery({ queryKey: ["formulas"], queryFn: () => parseResponse(api.$get()) });
+  const query = useShared("formulas", () => parseResponse(api.$get()));
   watch(query.data, (list) => list && nameCalculated(list), { immediate: true });
   return query;
 }
 
-/** Saves a new formula, or over the one with the draft's `id`. Resolves to the formula saved. */
+// A calculated signal can be in all that was read: charts, statistics, exports.
 export function useSaveFormula() {
-  return useSend(
-    ({ id, ...json }: FormulaDraft) =>
-      parseResponse(
-        id === undefined
-          ? api.$post({ json })
-          : api[":id"].$put({ param: { id: String(id) }, json }),
-      ),
-    changed,
-  );
+  return useSave(api);
 }
 
 export function useDeleteFormula() {
-  return useDelete(api[":id"], changed);
+  return useDelete(api[":id"]);
 }
 
-/** A formula as typed, over a run from `from` to `to` seconds, or why it cannot be calculated. */
 export function useFormulaPreview(options: {
   run: MaybeRefOrGetter<string>;
   expression: MaybeRefOrGetter<string>;
@@ -65,7 +53,6 @@ export function useFormulaPreview(options: {
     queryFn: () => parseResponse(api.preview.$get({ query: query.value })),
     enabled: computed(() => query.value.expression !== ""),
     placeholderData: keepPreviousData,
-    retry: false,
   });
   return { preview, error: useFailure(preview.error) };
 }

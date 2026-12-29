@@ -1,7 +1,3 @@
-/**
- * How fast a long run is stored and shown: `pnpm bench 20` for 20 million samples, 5 by default.
- * It fills the CAN bus with 20 signals, in a database made for it and dropped at the end.
- */
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,7 +14,6 @@ import { importRecording } from "./recordings/import.ts";
 
 const MILLION = 1_000_000;
 const SIGNALS = 20;
-/** About what a CAN bus at 1 Mbit/s carries. */
 const SAMPLES_PER_SECOND = 8_000;
 const RECORDS_PER_WRITE = 100_000;
 

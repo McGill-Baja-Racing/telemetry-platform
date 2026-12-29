@@ -58,7 +58,6 @@ const list = computed(() => {
   const { show } = route.query;
   return show === "short" || show === "archived" ? show : "current";
 });
-/** Without the sort, since each list has its own default. */
 const listLink = (show?: "short" | "archived") => ({
   path: "/runs",
   query: { ...route.query, show, sort: undefined },
@@ -87,7 +86,7 @@ const sort = computed({
 
 const { shown: car, isNarrowed, isOfCar } = useCars();
 
-/** The logger's number, which orders the runs without GPS time; named and dated ones come first. */
+/** Orders runs without GPS time by the logger's number; named ones come first. */
 function logNumber(name: string) {
   return Number(/^log_(\d+)\.bin$/.exec(name)?.[1] ?? 1e6);
 }
@@ -144,9 +143,7 @@ const dayNames = computed(() => [...new Set(runs.value.map(runDay))]);
 const allCollapsed = computed(() => dayNames.value.every((name) => collapsed.value.includes(name)));
 
 const hasPreview = useMediaQuery("(min-width: 80rem)");
-/** Kept with this entry of the history, so that Back shows the same run. */
 const picked = ref<number | undefined>(history.state.picked);
-/** The runs in sight, in the table's order: the first one is previewed until another is picked. */
 const listed = computed(() =>
   groupRows(runs.value, sort.value, byDay.value ? runDay : undefined).flatMap((day) =>
     collapsed.value.includes(day.name) ? [] : day.rows,
@@ -183,10 +180,8 @@ function select(id: number, on: boolean) {
 watch(list, () => {
   selected.value = [];
 });
-/**
- * A search ticks the short runs again, so that nothing out of sight is archived. It watches the
- * dates in the address: `days` is a new array on every change of it, a sort included.
- */
+/** A search ticks the short runs again, so that nothing out of sight is archived. Watches the
+    address's dates: `days` is a new array on every change of it, a sort included. */
 watch(
   [list, search, () => route.query.from, () => route.query.to, car, () => recordings.value !== undefined],
   () => {

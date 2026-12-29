@@ -1,12 +1,9 @@
 import type { Node } from "./expression.ts";
 
-/** `ms` since 1970, in time order; values in physical units. */
+/** `ms` since 1970, in time order. */
 export type Series = { ms: Float64Array; values: Float64Array };
 
-/**
- * A value older than this is left empty rather than repeated, so a node that stopped sending does
- * not look steady. GPS fixes come five times a second.
- */
+/** A node that stopped sending must not look steady. GPS fixes come five times a second. */
 export const HOLD_MS = 1000;
 
 type Value = Series | number;
@@ -44,10 +41,7 @@ function each(value: Value, f: (value: number) => number): Value {
   return out.series();
 }
 
-/**
- * `f` of two signals at every time either has a sample, each holding its last value up to
- * `HOLD_MS`.
- */
+/** Where either has a sample, the other one holds its last value. */
 function align(a: Series, b: Series, f: (a: number, b: number) => number): Series {
   const out = gather(a.ms.length + b.ms.length);
   let [i, j, lastA, lastB] = [0, 0, -1, -1];
@@ -92,7 +86,7 @@ function smooth(series: Series, windowMs: number): Series {
   return { ms: series.ms, values };
 }
 
-/** A formula's value: a number when it reads no signal, else a series. */
+/** A number only when the formula reads no signal. */
 export function evaluate(node: Node, signals: Map<string, Series>): Value {
   if (node.kind === "number") return node.value;
   if (node.kind === "signal") {
@@ -125,7 +119,6 @@ export function evaluate(node: Node, signals: Map<string, Series>): Value {
   }
 }
 
-/** The samples from `fromMs` to `toMs`. */
 export function clip(series: Series, fromMs: number, toMs: number): Series {
   const start = series.ms.findIndex((ms) => ms >= fromMs);
   if (start < 0) return { ms: new Float64Array(), values: new Float64Array() };

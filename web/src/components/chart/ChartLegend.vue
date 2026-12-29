@@ -4,10 +4,6 @@ import { formatValue } from "../../format.ts";
 import { lastValue } from "./gaps.ts";
 import type { ChartSeries } from "./types.ts";
 
-/**
- * Each line of a chart with its value at `index` of `time`, or else the lowest and highest values
- * between the two `shown` indexes, such as "14 to 77". A line without a label shows its value alone.
- */
 const { series, lines, time, index, shown, digits, maxSpan } = defineProps<{
   series: ChartSeries[];
   lines: (number | null)[][];

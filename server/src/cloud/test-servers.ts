@@ -25,17 +25,13 @@ async function startServer(name: string) {
 
 export type Server = Awaited<ReturnType<typeof startServer>>;
 
-/** `answer` does the online server's work, for that request or the one given. */
 type Connection = (
   answer: (instead?: Request) => Promise<Response>,
   bindings: HttpBindings,
   request: Request,
 ) => Promise<Response>;
 
-/**
- * A laptop and an online server, each with its own database, named after `prefix` so that two test
- * files can run at once. Set `connection.current` to cut or watch what passes between them.
- */
+/** `prefix` keeps the databases of two test files apart. */
 export async function startServers(prefix = "") {
   const laptop = await startServer(`${prefix}laptop`);
   const online = await startServer(`${prefix}online`);

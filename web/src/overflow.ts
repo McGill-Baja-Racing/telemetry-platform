@@ -1,10 +1,5 @@
 import { useDebounceFn, useMutationObserver, useResizeObserver } from "@vueuse/core";
 
-/**
- * In development, outlines in red and logs every element that spills sideways out of its parent. A
- * positioned element, a negative margin, or a parent that clips or scrolls may go past the parent's
- * edges.
- */
 const reported = new WeakSet<Element>();
 
 function spill(element: HTMLElement, parent: HTMLElement) {

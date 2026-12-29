@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** A measured value and its unit, such as 48.4 km/h. Give it its size: `class="text-2xl"`. */
 const { value, unit } = defineProps<{ value: string; unit?: string }>();
 </script>
 

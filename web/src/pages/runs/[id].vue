@@ -23,6 +23,7 @@ import RunLaps from "../../components/run/RunLaps.vue";
 import RunMap from "../../components/run/RunMap.vue";
 import RunName from "../../components/run/RunName.vue";
 import RunNotes from "../../components/run/RunNotes.vue";
+import RunOverview from "../../components/run/RunOverview.vue";
 import RunRangeBar from "../../components/run/RunRangeBar.vue";
 import RunSignals from "../../components/run/RunSignals.vue";
 import { bestLap, durationOf, type Highlight, runFacts } from "../../components/run/run.ts";
@@ -50,7 +51,6 @@ const { data: run, error: runError, refetch: readRun } = loaded.run;
 const { data: track, error: trackError, refetch: readTrack } = loaded.track;
 const { error: lapsError, refetch: readLaps } = loaded.lapQuery;
 
-/** Back to the runs as they were searched and sorted, when this page was opened from them. */
 const from = history.state.back;
 const back = { label: "Runs", to: /^\/runs(\?|$)/.test(from) ? from : "/runs" };
 
@@ -88,7 +88,6 @@ const notes = useRunNotes({
   cursor: () => cursor.value,
 });
 const { opened, writing } = notes;
-/** The moment pointed at, if any. */
 const pointed = computed(() => hovered.value ?? notes.linked.value?.at ?? null);
 const cursor = computed(() => pointed.value ?? chartView.view.value?.[0] ?? 0);
 const { data: health } = useRunHealth(() => route.params.id);
@@ -100,7 +99,6 @@ const tab = computed<"charts" | "laps" | "car">({
   },
 });
 const tabs = useTemplateRef<ComponentPublicInstance>("tabs");
-// Opened from far down the laps or the problems, the charts would be above the screen.
 watch(tab, () => tabs.value?.$el.firstElementChild.scrollIntoView({ block: "nearest" }));
 watch(param, () => {
   hovered.value = null;
@@ -155,7 +153,6 @@ async function written(id?: number) {
   writing.value = undefined;
   if (id === undefined) return;
   notes.picked.value = id;
-  // The person reading a curve or the laps sees the note there, and stays in place.
   if (tab.value !== "car") return;
   await router.replace({ query: { ...route.query, tab: undefined } });
   scrollToNote(id);
@@ -239,7 +236,17 @@ function onCursor(index: number | null) {
             :moment="opened?.at ?? undefined"
             @cursor="onCursor"
           >
-            <RunRangeBar :run-id="route.params.id" :signal="overviewSignal?.name" :laps :duration :notes="notes.notes.value" @note="showNote" />
+            <RunRangeBar :laps>
+              <RunOverview
+                v-if="overviewSignal"
+                :run-id="route.params.id"
+                :signal="overviewSignal.name"
+                :duration
+                :laps
+                :notes="notes.notes.value"
+                @note="showNote"
+              />
+            </RunRangeBar>
             <p v-if="failure" role="alert" class="text-crit">{{ failure }}</p>
           </RunCharts>
           <aside :class="parked ? 'contents' : 'grid grid-cols-1 items-start gap-4 @2xl:@max-4xl:grid-cols-2 @2xl:@max-4xl:gap-x-8 @4xl:sticky @4xl:top-4 @4xl:w-80 @4xl:flex-none'">

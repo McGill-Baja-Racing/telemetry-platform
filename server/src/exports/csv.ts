@@ -1,6 +1,6 @@
 import { HOLD_MS } from "../formulas/evaluate.ts";
 
-/** A sample as exports read it: milliseconds since 1970, CAN ID, and the value as logged. */
+/** Milliseconds since 1970, CAN ID, and the value as logged. */
 export type Sample = [ms: number, canId: number, value: number];
 
 export type ExportRun = { name: string; startMs: number; gpsTime: boolean };
@@ -9,7 +9,7 @@ export type Cell = "run" | "time" | "utc" | { canId: number; divisor: number };
 
 export type Rows = { stepMs: number } | { canId: number };
 
-/** The decimal mark of the computer that opens the file. With a comma, its Excel parts fields with ";". */
+/** With a comma, Excel parts the fields with ";". */
 export type Decimal = "." | ",";
 
 function csvOf(decimal: Decimal) {
@@ -58,7 +58,7 @@ function rowWriter(run: ExportRun, cells: Cell[], latest: Map<number, Sample>, d
   return (ms: number) => `${write.map((cell) => cell(ms)).join(separator)}\r\n`;
 }
 
-/** Each time is computed from the start, so that steps such as 1000 / 3 ms do not drift. */
+/** From the start each time, so that steps such as 1000 / 3 ms do not drift. */
 function gridTimes(stepMs: number, { fromMs, toMs }: Span) {
   let step = 0;
   return function* (beforeMs: number) {
@@ -80,9 +80,8 @@ async function* withEnd(batches: AsyncIterable<Sample[]> | Iterable<Sample[]>) {
 }
 
 /**
- * One row per time with a column per cell, from a run's samples in time order; those before
- * `fromMs` only fill the first rows. A row per sample of a signal waits for every sample of its
- * millisecond.
+ * `batches` come in time order; what is before `fromMs` only fills the first rows. A row per sample
+ * of a signal waits for every sample of its millisecond.
  */
 export async function* wideRows(
   batches: AsyncIterable<Sample[]> | Iterable<Sample[]>,
@@ -96,7 +95,7 @@ export async function* wideRows(
   const row = rowWriter(run, cells, latest, decimal);
   const before = "stepMs" in rows ? gridTimes(rows.stepMs, span) : () => [];
   let pending: number | null = null;
-  /** `latest` moves on only once the row of the time given is written. */
+  // `latest` moves on only once the row of the time given is written.
   function* rowTimes(batch: Sample[]) {
     for (const sample of batch) {
       const [ms, canId] = sample;
@@ -125,7 +124,6 @@ export type SignalInfo = { name: string; node: string; units: string; divisor: n
 
 export const longHeadings = ["time_s", "absolute_time_utc", "signal", "node", "value", "units"];
 
-/** One row per sample, as the logger's own CSV: `longHeadings`, after the run's name if `withRun`. */
 export async function* longRows(
   batches: AsyncIterable<Sample[]>,
   run: ExportRun,

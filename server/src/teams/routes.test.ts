@@ -11,10 +11,6 @@ const START_MS = Date.parse("2026-11-09T15:00:00.250Z");
 const client = testClient(app);
 let id: number;
 
-/**
- * 10 s at 5 Hz: stopped for 2 s, then up to 32 km/h by 8 km/h a second, with the engine on. At 8 s,
- * a braking and a landing.
- */
 beforeAll(async () => {
   const samples = Array.from({ length: 51 }, (_, i) => i * 200).flatMap((ms) => [
     { ms, canId: CAN_IDS.speed, value: Math.min(32, Math.max(0, ms - 2000) / 125) },

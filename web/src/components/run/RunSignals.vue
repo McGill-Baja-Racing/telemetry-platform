@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Pencil, Plus } from "@lucide/vue";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useFailure } from "../../api.ts";
 import { withItem } from "../../lists.ts";
 import { allOf, builtInBoard, calculatedOf, type Signal } from "../../signals.ts";
@@ -14,10 +14,6 @@ import SignalPicker from "./SignalPicker.vue";
 import { useSharedViews } from "./sharedViews.ts";
 import { useRunViews, viewNames } from "./views.ts";
 
-/**
- * Picks the view, and the signals to show among the run's. Formulas, names and a team's view are
- * edited from here.
- */
 const { groups } = defineProps<{ groups: Map<string, Signal[]>; runId?: string }>();
 const view = defineModel<string>("view", { required: true });
 const shown = defineModel<string[]>("shown", { required: true });
@@ -55,9 +51,15 @@ function openNaming(target: Signal | string) {
   open.value = false;
   naming.value = target;
 }
-watch(naming, (target) => {
-  if (!target) open.value = true;
-});
+function closeNaming() {
+  naming.value = undefined;
+  open.value = true;
+}
+
+function showFormula(key: string) {
+  shown.value = withItem(shown.value, key, true);
+  writing.value = false;
+}
 
 const editButtonClass = "hidden group-focus-within:grid group-hover:grid pointer-coarse:grid";
 </script>
@@ -102,12 +104,12 @@ const editButtonClass = "hidden group-focus-within:grid group-hover:grid pointer
   </SignalPicker>
   <!-- Outside the list, which closes when an editor opens. -->
   <FormulaEditor
-    v-if="runId"
-    v-model:open="writing"
+    v-if="runId && writing"
     :run-id
     :signals="carSignals"
     :formula="editing"
-    @saved="shown = withItem(shown, $event, true)"
+    @close="writing = false"
+    @saved="showFormula"
   />
-  <NameEditor v-model="naming" :signals="carSignals" />
+  <NameEditor v-if="naming" :named="naming" :signals="carSignals" @close="closeNaming" />
 </template>

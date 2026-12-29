@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { Plus } from "@lucide/vue";
 import { refDebounced } from "@vueuse/core";
-import { computed, ref, useId, useTemplateRef, watch } from "vue";
-import { useFailure } from "../../api.ts";
-import { teamNamed, teamOptions } from "../../navigation.ts";
+import { computed, ref, useId, useTemplateRef } from "vue";
+import { teamNamed } from "../../navigation.ts";
 import type { Signal } from "../../signals.ts";
 import LineChart from "../chart/LineChart.vue";
 import { useChartView } from "../chart/useChartView.ts";
 import { useRunViews } from "../run/views.ts";
+import TeamField from "../teams/TeamField.vue";
 import type { MenuItem } from "../ui/types.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiDialog from "../ui/UiDialog.vue";
-import UiFormActions from "../ui/UiFormActions.vue";
+import UiForm from "../ui/UiForm.vue";
 import UiFormRow from "../ui/UiFormRow.vue";
 import UiMenu from "../ui/UiMenu.vue";
-import UiSelect from "../ui/UiSelect.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import {
   type Formula,
@@ -25,34 +24,26 @@ import {
   useSaveFormula,
 } from "./formulas.ts";
 
-/** Writes or edits a calculated signal, with a preview. Emits `saved` with its key. */
 const { runId, signals, formula } = defineProps<{
   runId: string;
   signals: Signal[];
   formula?: Formula;
 }>();
-const open = defineModel<boolean>("open", { required: true });
-const emit = defineEmits<{ saved: [key: string] }>();
+const emit = defineEmits<{ close: []; saved: [key: string] }>();
 
 const { team } = useRunViews();
-function draftOf(edited?: Formula): FormulaDraft {
-  if (!edited) return { name: "", expression: "", units: "", team: team.value };
-  const { id, name, expression, units } = edited;
-  return { id, name, expression, units, team: edited.team };
+function draftOf({ id, name, expression, units, team }: Formula): FormulaDraft {
+  return { id, name, expression, units, team };
 }
 
-const draft = ref(draftOf());
+const draft = ref<FormulaDraft>(
+  formula ? draftOf(formula) : { name: "", expression: "", units: "", team: team.value },
+);
 const save = useSaveFormula();
 const remove = useDeleteFormula();
-watch(open, (opening) => {
-  if (!opening) return;
-  save.reset();
-  remove.reset();
-  draft.value = draftOf(formula);
-});
 
 const input = useTemplateRef("input");
-/** Set by an insertion until its menu has closed, since a closing menu moves the focus. */
+/** The caret waits for the menu to close, as a closing menu moves the focus. */
 let caret: number | undefined;
 
 function insert(text: string) {
@@ -107,26 +98,24 @@ const missing = computed(() => {
   return undefined;
 });
 
-const error = useFailure(save.error, remove.error);
 const complete = computed(
   () => draft.value.name.trim() !== "" && draft.value.expression.trim() !== "" && !previewError.value,
 );
-function submit() {
-  if (!complete.value || save.isPending.value) return;
-  save.mutate(draft.value, {
-    onSuccess: (saved) => {
-      emit("saved", saved.key);
-      open.value = false;
-    },
-  });
-}
 
 const formulaId = useId();
 </script>
 
 <template>
-  <UiDialog v-model:open="open" :title="formula ? 'Edit formula' : 'New formula'">
-    <form class="grid grid-cols-1 gap-5" @submit.prevent="submit">
+  <UiDialog open :title="formula ? 'Edit formula' : 'New formula'" @update:open="emit('close')">
+    <UiForm
+      :saving="save"
+      :removing="remove"
+      :complete
+      :deletable="formula !== undefined"
+      @save="save.mutate(draft, { onSuccess: ({ key }) => emit('saved', key) })"
+      @cancel="emit('close')"
+      @delete="remove.mutate(formula?.id as number, { onSuccess: () => emit('close') })"
+    >
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
         <UiFormRow label="Name" class="sm:col-span-3">
           <UiTextField v-model="draft.name" placeholder="CVT ratio" :take-focus="!formula" />
@@ -134,9 +123,7 @@ const formulaId = useId();
         <UiFormRow label="Unit" class="sm:col-span-1">
           <UiTextField v-model="draft.units" placeholder="mm/s" />
         </UiFormRow>
-        <UiFormRow label="Team" class="sm:col-span-2">
-          <UiSelect v-model="draft.team" :options="teamOptions" />
-        </UiFormRow>
+        <TeamField v-model="draft.team" class="sm:col-span-2" />
       </div>
 
       <div class="grid grid-cols-1 gap-1.5">
@@ -149,7 +136,7 @@ const formulaId = useId();
           spellcheck="false"
           placeholder="engine_rpm / bearing_rpm"
           class="field-sizing-content min-h-16 resize-none rounded-md bg-hover px-2.75 py-2 font-mono text-sm outline-none placeholder:text-faint focus-visible:bg-selected focus-visible:inset-ring focus-visible:inset-ring-faint pointer-coarse:text-lg"
-          @keydown.enter.exact.prevent="submit"
+          @keydown.enter.exact.prevent="input?.form?.requestSubmit()"
         />
         <div class="flex flex-wrap items-center gap-x-1 gap-y-1.5">
           <UiMenu v-for="menu in inserts" :key="menu.label" :items="menu.items" align="start" @closed="backToFormula">
@@ -174,14 +161,6 @@ const formulaId = useId();
           :height="150"
         />
       </div>
-
-      <UiFormActions
-        :can-save="complete && !save.isPending.value"
-        :deletable="formula !== undefined"
-        :error
-        @cancel="open = false"
-        @delete="remove.mutate(formula?.id as number, { onSuccess: () => (open = false) })"
-      />
-    </form>
+    </UiForm>
   </UiDialog>
 </template>

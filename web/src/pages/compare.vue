@@ -26,12 +26,11 @@ import { allOf, chartableSignals, pickedOf } from "../signals.ts";
 const route = useRoute("/compare");
 const router = useRouter();
 
-/** `?runs=20,21&laps=6,5&signals=gps_speed&axis=time`, laps counted from 1. */
+/** `laps` in the address are counted from 1. */
 const ids = computed(() => listParam(route.query.runs).map((id) => id || undefined));
 const numbers = computed(() => listParam(route.query.laps).map((n) => Number(n) || undefined));
 
 const ownNames = useLocalStorage("compare-signals", ["gps_speed", "engine_rpm", "mpu_accel_z"]);
-/** Those of the address, else the reader's own, which only a pick of theirs changes. */
 const shownNames = computed({
   get: () =>
     "signals" in route.query ? listParam(route.query.signals).filter(Boolean) : ownNames.value,
@@ -106,10 +105,8 @@ function timeOf({ lap, run }: (typeof sides)[number]) {
   return lap && formatLap(lap.end - lap.start);
 }
 
-/** A run without laps leaves nothing to pick on either side. */
 const lapless = computed(() => sides.some((side) => side.ready && side.laps.length === 0));
 const stale = computed(() => !sides.every((side) => side.data));
-/** Those shown before stay while the next ones load. */
 const laps = computed<[LapData, LapData] | undefined>((previous) => {
   if (!comparable.value) return undefined;
   const [a, b] = sides.map((side) => side.data);
@@ -139,7 +136,6 @@ const chartView = provideChartView(
   () => (laps.value ? [0, axisEnd(axis.value, laps.value)] : [0, 0]),
   0.02,
 );
-/** Where the cursor was last, on the axis. */
 const hovered = ref<number>();
 watch([axis, () => first.id, () => first.number, () => second.id, () => second.number], () => {
   chartView.show(null);

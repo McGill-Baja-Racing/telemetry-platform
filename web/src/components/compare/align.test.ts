@@ -35,7 +35,6 @@ test("aligns two laps by time, the shorter one ending first", () => {
   expect(x.at(-1)).toBe(12);
   expect(values[0].s.at(-1)).toBeNull();
   expect(values[1].s.at(-1)).toBe(2);
-  // Where the first lap is after `t` seconds, the second lap gets after 1.2 t.
   expect(delta[19]).toBeCloseTo(-0.2 * x[19]);
   expect(delta.at(-1)).toBeNull();
 });

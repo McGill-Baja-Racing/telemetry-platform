@@ -1,9 +1,9 @@
-import { and, between, eq, inArray, sql as raw } from "drizzle-orm";
+import { and, between, inArray, sql as raw } from "drizzle-orm";
 import { Hono } from "hono";
 import { db, sql } from "../db/index.ts";
 import { recordings, sampleSeconds, signals } from "../db/schema.ts";
 import { readArchived } from "../recordings/archive.ts";
-import { notFound, timesOf } from "../recordings/lookup.ts";
+import { notFound, timesOf, withTimes } from "../recordings/lookup.ts";
 import { idParam } from "../requests.ts";
 import {
   CURRENT_STATUS,
@@ -21,7 +21,7 @@ import { buildReport, type Frame, timelineStepMs } from "./report.ts";
 const LOOK_BACK = 10;
 const DAY_MS = 86_400_000;
 
-/** Events are few, and when each happened matters: their bucket is a second. */
+/** Events are bucketed by the second, as when each happened matters. */
 function readFrames(recordingIds: number[], bucketMs: number) {
   const isEvent = sql`can_id between ${EVENT_ID} and ${DIAGNOSTICS_ID - 1}`;
   return sql<(Frame & { recordingId: number })[]>`
@@ -78,11 +78,9 @@ async function signalNames() {
 
 export const diagnosticsRoutes = new Hono()
   .get("/", async (c) => c.json(await readableRuns()))
-  .get("/:id", idParam, async (c) => {
+  .get("/:id", idParam, withTimes, async (c) => {
     const { id } = c.req.valid("param");
-    const [run] = await db.select().from(recordings).where(eq(recordings.id, id));
-    if (!run) return c.json(notFound, 404);
-    const times = timesOf(run);
+    const { times } = c.var;
     const [frames, names, recorded] = await Promise.all([
       readFrames([id], timelineStepMs(times)),
       signalNames(),
@@ -91,7 +89,8 @@ export const diagnosticsRoutes = new Hono()
       `,
     ]);
     const canIds = recorded.map((row) => row.canId);
-    return c.json({ run, ...buildReport(frames, times, names, canIds) });
+    const durationSeconds = (times.endMs - times.startMs) / 1000;
+    return c.json({ id, durationSeconds, ...buildReport(frames, times, names, canIds) });
   })
   .get("/:id/streaks", idParam, async (c) => {
     const { id } = c.req.valid("param");

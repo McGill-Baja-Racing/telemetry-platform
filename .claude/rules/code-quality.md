@@ -15,7 +15,7 @@ The bar: the smallest, clearest code that does the job, with nothing written twi
 - A function does one thing, which its name says. Names are full words, with the unit where there is one: `durationSeconds`, `startMs`.
 - Plain code over clever code: early returns rather than nested conditions, a few named steps rather than one dense expression, a simple type rather than a generic one that has a single use.
 - The same problem is solved the same way everywhere. A new pattern needs a reason that the old one cannot meet.
-- Speed is the one reason for harder code, where `pnpm bench` shows that it pays. Keep it in one function, with a doc that says why.
+- Speed is the one reason for harder code, where `pnpm bench` shows that it pays. Keep it in one function, with a comment that gives the measure.
 
 ## Keep it small
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Tone } from "./types.ts";
 
-/** A status lamp, followed by the word it stands for. A lamp is never shown without its word. */
 const { tone = "ok" } = defineProps<{ tone?: Tone }>();
 
 const lamps: Record<Tone, string> = {

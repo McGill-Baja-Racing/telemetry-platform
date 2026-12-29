@@ -8,7 +8,6 @@ import UiMenu from "../ui/UiMenu.vue";
 import CarEditor from "./CarEditor.vue";
 import CarNumber from "./CarNumber.vue";
 
-/** The car whose runs the app shows. It opens to pick another one, edit it or start the next. */
 const { size } = defineProps<{ size?: "sm" | "md" }>();
 
 const { cars, picked, shown, isSaved } = useCars();
@@ -71,5 +70,5 @@ function onClosed(event: Event) {
       <ChevronDown v-if="isSaved" class="ml-auto size-3.5 flex-none text-faint" />
     </button>
   </UiMenu>
-  <CarEditor v-model="editing" />
+  <CarEditor v-if="editing" :car="editing" @close="editing = undefined" />
 </template>

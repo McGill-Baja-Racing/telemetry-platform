@@ -1,11 +1,11 @@
 import { type Fixes, type Point, trackExtent } from "./run.ts";
 
-/** Map units across: a track is drawn in these, whatever the size of the map on screen. */
+/** In map units, not screen pixels. */
 export const WIDTH = 1000;
 const PAD = 40;
 const FILL_HEIGHT = 620;
 const ROOM = 1.5;
-/** Another recording starts over: its track is not drawn at the scale of the last one. */
+/** A new recording must not keep the scale of a much larger track. */
 const TOO_WIDE = 3;
 const SMALLEST_DEGREES = 0.0009;
 
@@ -20,7 +20,6 @@ export function fromMap({ north, west, shrink, scale }: Frame, x: number, y: num
   return { lat: north - (y - PAD) / scale, lon: west + (x - PAD) / (shrink * scale) };
 }
 
-/** The map of a whole track, as high as the track asks for. */
 export function fittedFrame(fixes: Fixes): Frame {
   const { south, north, west, shrink, size } = trackExtent(fixes);
   const scale = (WIDTH - 2 * PAD) / size;
@@ -28,10 +27,6 @@ export function fittedFrame(fixes: Fixes): Frame {
   return { north, west, shrink, scale, height };
 }
 
-/**
- * The map of a track that grows: `held`, the one before, for as long as the track stays on it, then
- * one with room around the track. It is always as high.
- */
 export function heldFrame(fixes: Fixes, held?: Frame): Frame {
   const { south, north, west, east, shrink } = trackExtent(fixes);
   const across = Math.max((east - west) * shrink, SMALLEST_DEGREES);

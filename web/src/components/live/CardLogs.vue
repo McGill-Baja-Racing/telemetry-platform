@@ -7,14 +7,14 @@ import { nameStyle } from "../run/run.ts";
 import type { Column } from "../ui/types.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
+import UiLoading from "../ui/UiLoading.vue";
 import UiStatus from "../ui/UiStatus.vue";
 import UiTable from "../ui/UiTable.vue";
 import { logStates, useCardLogs } from "./cardLogs.ts";
 import { logTitle } from "./logName.ts";
 import RenameLog from "./RenameLog.vue";
 
-/** The finished logs on the car's SD card, whether each one is here, and their names to change. */
-const { logs } = useCardLogs();
+const { logs, error, refetch } = useCardLogs();
 
 const columns: Column[] = [
   { key: "name", label: "Log", fill: true },
@@ -26,11 +26,12 @@ const columns: Column[] = [
 const FIRST = 5;
 const all = ref(false);
 const rows = computed(() => (all.value ? logs.value : logs.value?.slice(0, FIRST)) ?? []);
-const renaming = ref<string | null>(null);
+const renaming = ref<string>();
 </script>
 
 <template>
-  <p v-if="logs?.length === 0" class="text-faint">No finished log on the card</p>
+  <UiLoading v-if="!logs" what="the logs on the car" :error @retry="refetch()" />
+  <p v-else-if="logs.length === 0" class="text-faint">No finished log on the card</p>
   <template v-else>
     <UiTable :columns :rows :row-key="(log) => log.name">
       <template #cell-name="{ row }">
@@ -49,9 +50,9 @@ const renaming = ref<string | null>(null);
         </UiIconButton>
       </template>
     </UiTable>
-    <UiButton v-if="logs && logs.length > FIRST && !all" variant="quiet" size="sm" class="-ml-2.5 justify-self-start" @click="all = true">
+    <UiButton v-if="logs.length > FIRST && !all" variant="quiet" size="sm" class="-ml-2.5 justify-self-start" @click="all = true">
       Show all {{ logs.length }}
     </UiButton>
   </template>
-  <RenameLog v-model:file="renaming" />
+  <RenameLog v-if="renaming" :file="renaming" @close="renaming = undefined" />
 </template>

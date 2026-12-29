@@ -1,6 +1,6 @@
 /**
- * Logs on their way from one computer to another. What has arrived of one stays for a day, so that
- * after a cut only the rest is sent, and a sender that missed the answer sends nothing again.
+ * What has arrived of a log stays for a day: after a cut only the rest is sent, and a sender that
+ * missed the answer sends nothing again.
  */
 import { constants } from "node:fs";
 import { mkdir, open, readdir, rm, stat } from "node:fs/promises";
@@ -23,23 +23,17 @@ async function sweep() {
   }
 }
 
-/** The file called `name` among the logs in transit, which goes a day after its last change. */
 export async function transitFile(name: string) {
   await mkdir(FOLDER, { recursive: true });
   await sweep();
   return join(FOLDER, basename(name));
 }
 
-/** How many bytes of the log called `key` have arrived. */
 export async function received(key: string) {
   const file = await stat(await transitFile(key)).catch(() => null);
   return file?.size ?? 0;
 }
 
-/**
- * Writes the bytes `from` and on of the log called `key`, and gives its path once they end, so once
- * it is whole. Throws when the connection is lost, or on a gap after what has arrived.
- */
 export async function receive(
   key: string,
   from: number,

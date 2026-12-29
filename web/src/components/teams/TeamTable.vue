@@ -14,16 +14,11 @@ import UiTable from "../ui/UiTable.vue";
 import { copyFormats, tableCopy } from "./copyTable.ts";
 import type { Moment, TeamColumn, TeamDay } from "./teamDay.ts";
 
-/**
- * A table of a team's page, a row per run or moment, which opens it. A slot named after a column
- * draws its cells, and the table copies into a spreadsheet.
- */
 const { title, day, columns, rows, crowded } = defineProps<{
   title: string;
   day: TeamDay;
   columns: TeamColumn<Row>[];
   rows: Row[];
-  /** Many columns: the run's name shows only where there is room. */
   crowded?: boolean;
 }>();
 defineSlots<Record<string, (props: { row: Row }) => unknown>>();

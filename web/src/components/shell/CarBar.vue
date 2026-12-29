@@ -20,13 +20,11 @@ import CarBarFull from "./CarBarFull.vue";
 import CarBarSmall from "./CarBarSmall.vue";
 import { useCar, useMark, useStop } from "./car.ts";
 
-/** The car at the bottom of every page: its state, the logs coming off it, and its commands. */
-const { car, state } = useCar();
+const { car, state, silentSeconds } = useCar();
 const { inUse } = useCars();
 const { lastRun } = useCardLogs();
 const router = useRouter();
 const route = useRoute();
-/** The Live page starts and renames runs and opens the last one itself. */
 const onLive = computed(() => route.path === "/live");
 
 const { collecting, alert: computerAlert } = useCollector();
@@ -34,23 +32,23 @@ const { collecting, alert: computerAlert } = useCollector();
 const file = computed(() => car.value?.status?.file ?? null);
 
 const situation = computed(() => {
-  const { silentSeconds = null, recordingSeconds = null, place } = car.value ?? {};
+  const { recordingSeconds = null, place } = car.value ?? {};
+  const silence = silentSeconds.value;
   const name = file.value && logTitle(file.value);
   switch (state.value) {
     case "starting":
       return "Waiting for GPS time, up to 3 s";
     case "recording":
-      // The Live page says it on its map.
       if (place?.stopped && !place.lost && !onLive.value) return whereabouts(place).words;
       return recordingSeconds === null ? name : `${name}, ${formatClock(recordingSeconds, false)}`;
     case "reconnecting":
-      return silentSeconds === null
+      return silence === null
         ? "Still recording"
-        : `No data for ${formatClock(silentSeconds, false)}, still recording`;
+        : `No data for ${formatClock(silence, false)}, still recording`;
     case "offline":
-      return silentSeconds === null
+      return silence === null
         ? undefined
-        : `Last seen at ${timeFormat.format(Date.now() - silentSeconds * 1000)}`;
+        : `Last seen at ${timeFormat.format(Date.now() - silence * 1000)}`;
     case "idle":
       return name && !onLive.value ? `Last run: ${name}` : undefined;
     default:
@@ -84,7 +82,7 @@ function markMoment() {
   );
 }
 const starting = ref(false);
-const renaming = ref<string | null>(null);
+const renaming = ref<string | null>();
 const idleActions = computed(() =>
   onLive.value
     ? {}
@@ -124,7 +122,7 @@ const shared = computed(() => ({
   <UiDialog v-model:open="starting" title="New run">
     <StartRecording take-focus @started="starting = false" />
   </UiDialog>
-  <RenameLog v-model:file="renaming" />
+  <RenameLog v-if="renaming" :file="renaming" @close="renaming = undefined" />
   <UiDialog v-if="marked" open :title="marked.title" @update:open="marked = null">
     <NoteForm :target="{ mark: marked.id }" @done="marked = null" />
   </UiDialog>

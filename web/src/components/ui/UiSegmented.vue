@@ -4,11 +4,10 @@ import { ToggleGroupItem, ToggleGroupRoot } from "reka-ui";
 import { type ComponentPublicInstance, ref, useTemplateRef, watch } from "vue";
 import type { Option } from "./types.ts";
 
-/** A choice between a few options, all visible, such as a 10, 30 or 60 s window. */
 const { options, label } = defineProps<{ options: readonly Option<T>[]; label: string }>();
 const model = defineModel<T>({ required: true });
 
-/** Clicking the selected option again would clear it: keep one selected. */
+/** Reka clears the choice on a second click: keep one selected. */
 function select(value: unknown) {
   if (typeof value === "string" && value) model.value = value as T;
 }

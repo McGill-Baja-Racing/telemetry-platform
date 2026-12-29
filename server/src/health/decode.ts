@@ -1,7 +1,4 @@
-/**
- * The node health frames of ESP32DataLogger `protocol/app_protocol.h`, as on its `main`. A log
- * keeps a frame's 4-byte payload as the sample's value, a signed int32: `word` is those 32 bits.
- */
+/** `word`: a frame's 4-byte payload, which a log keeps as a signed int32. */
 
 export const STATUS_ID = 0x0d0;
 export const EVENT_ID = 0x0e0;
@@ -20,10 +17,7 @@ export const NODES = [
   "rear_shock_node_8",
 ];
 
-/**
- * The car keeps the events made while idle and writes them in the next log with the time they
- * happened, so they can be older than the run.
- */
+/** The car logs events from while it was idle, so they can be older than the run. */
 export const isEventOrDiagnostics = (canId: number) =>
   canId >= EVENT_ID && canId < DIAGNOSTICS_ID + NODES.length;
 
@@ -54,7 +48,6 @@ export type Code = (typeof CODES)[number];
 
 export const FAULTS = CODES.slice(0, CODES.indexOf("boot"));
 
-/** `health_error_t`, by the ESP-IDF names the firmware prints. */
 export const ERRORS = [
   "ESP_OK",
   "ESP_FAIL",
@@ -67,7 +60,7 @@ export const ERRORS = [
   "another error",
 ];
 
-/** The sample IDs behind a node's sensor slots, as `protocol_slot_sensor_id()` lists them. */
+/** By node number, the sample ID of each sensor slot. */
 export const SENSOR_IDS: Record<number, number[]> = {
   1: [0x0b1, 0x0b2],
   3: [0x0b3, 0x0b4, 0x0b5, 0x0b6, 0x0b7, 0x0b8],
@@ -78,11 +71,9 @@ export const SENSOR_IDS: Record<number, number[]> = {
   8: [0x0bf, 0x0c9],
 };
 
-/** Of an event: the bits that say what happened, and the ones above them, how many times. */
 export const EVENT_KIND_BITS = 0x1ffff;
 export const EVENT_COUNT_SHIFT = 23;
 export const EVENT_COUNT_MAX = 0x1ff;
-/** Of diagnostics, the bits about resets: the others count CAN errors. */
 export const RESET_BITS = 0xffff0000;
 
 export function decodeStatus(word: number) {
@@ -95,10 +86,7 @@ export function decodeStatus(word: number) {
   };
 }
 
-/**
- * Set in a status packed by today's firmware: a log only holds frames sent while recording, and the
- * versions of October 2026 put that bit elsewhere.
- */
+/** The "recording" bit, so always set in a log. October 2026 firmware had it elsewhere. */
 export const CURRENT_STATUS = 1 << 19;
 
 export function decodeEvent(word: number) {

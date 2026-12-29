@@ -1,10 +1,9 @@
 import type { Point } from "./run.ts";
 
-/** Where a browser kept the lines of its tracks and its skipped laps before the server did. */
 const TRACKS = "track-lines";
 const SKIPPED = "skipped-laps";
 
-/** The lines of each track, and the skipped moments of each run in seconds from its start. */
+/** Skipped moments are in seconds from the start of their run. */
 export function keptInBrowser(storage: Pick<Storage, "getItem">) {
   const tracks: Point[][] = JSON.parse(storage.getItem(TRACKS) ?? "[]");
   const skipped: Record<string, number[]> = JSON.parse(storage.getItem(SKIPPED) ?? "{}");
@@ -13,7 +12,7 @@ export function keptInBrowser(storage: Pick<Storage, "getItem">) {
 
 type Sent = { tracks: Point[][]; skipped: { run: number; at: number[] }[] };
 
-/** Gives the server what the browser kept. The browser forgets it only once the server has it. */
+/** The browser forgets what it kept only once the server has it. */
 export async function bringOver(
   storage: Pick<Storage, "getItem" | "removeItem">,
   send: (kept: Sent) => Promise<unknown>,

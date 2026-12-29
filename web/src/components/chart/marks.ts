@@ -54,7 +54,6 @@ function momentLine(chart: uPlot, at: number, color: string) {
   ctx.restore();
 }
 
-/** A y axis set by hand, or one that fits the data and the reference line. */
 export function yScale(range?: [number, number], reference?: number): uPlot.Scale {
   if (range) return { range };
   if (reference === undefined) return {};
@@ -69,11 +68,6 @@ export function yScale(range?: [number, number], reference?: number): uPlot.Scal
   };
 }
 
-/**
- * Hooks that shade the marks under the lines and draw the reference and the moment over them.
- * `read` gives the current ones, so a redraw is enough when they change. `token` turns a colour token
- * into a colour.
- */
 export function markHooks(
   read: () => { marks?: ChartMarks; reference?: number; moment?: number },
   token: (name: string) => string,

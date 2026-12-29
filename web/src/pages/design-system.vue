@@ -14,7 +14,7 @@ import UiDateRange from "../components/ui/UiDateRange.vue";
 import UiDialog from "../components/ui/UiDialog.vue";
 import UiFacts from "../components/ui/UiFacts.vue";
 import UiFigures from "../components/ui/UiFigures.vue";
-import UiFormActions from "../components/ui/UiFormActions.vue";
+import UiForm from "../components/ui/UiForm.vue";
 import UiFormRow from "../components/ui/UiFormRow.vue";
 import UiIconButton from "../components/ui/UiIconButton.vue";
 import UiIssue from "../components/ui/UiIssue.vue";
@@ -56,6 +56,7 @@ const signal = ref("");
 const days = ref<DayRange | null>(null);
 const ticked = ref(true);
 const dialog = ref(false);
+const unsent = { isPending: ref(false), error: ref(null) };
 const tab = ref("nodes");
 const nodeSort = ref<Sort>({ key: "name", descending: false });
 const shown = ref({ x: true, y: true, z: true, speed: false });
@@ -183,10 +184,9 @@ const speed = [
       <div>
         <UiButton @click="dialog = true">Open a dialog</UiButton>
         <UiDialog v-model:open="dialog" title="New formula">
-          <form class="grid gap-5" @submit.prevent="dialog = false">
+          <UiForm :saving="unsent" deletable @save="dialog = false" @cancel="dialog = false" @delete="dialog = false">
             <UiFormRow label="Name"><UiTextField placeholder="CVT ratio" /></UiFormRow>
-            <UiFormActions can-save deletable @cancel="dialog = false" @delete="dialog = false" />
-          </form>
+          </UiForm>
         </UiDialog>
       </div>
     </UiSection>

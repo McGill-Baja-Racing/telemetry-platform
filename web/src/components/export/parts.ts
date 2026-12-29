@@ -13,18 +13,13 @@ type Run = {
   archived: boolean;
 };
 
-/** What a file can hold: whole `runs`, or a `range` of one, in seconds from its start. */
+/** `range` is in seconds from the start of the run. */
 export type Part = Option & { group?: string; runs: Run[]; range: Range | null };
 
-/** The value of the part of a run that `range` is, the same for a lap picked or zoomed on. */
 export function partKey(range: Range | null) {
   return range ? Object.values(rangeQuery(range)).join("-") : "whole";
 }
 
-/**
- * The parts of `run` to choose from: all of it, the range its page `shown`, the day it was driven,
- * and its laps.
- */
 export function partsOf(run: Run, others: Run[], laps: Lap[], shown: Range | null): Part[] {
   const partOf = (label: string, range: Range | null, aside?: string): Part => ({
     label,
@@ -53,7 +48,7 @@ export function partsOf(run: Run, others: Run[], laps: Lap[], shown: Range | nul
   return [...parts, ...lapParts];
 }
 
-/** How many rows a file has with `hz` of them a second: one at the start of each part, then on. */
+/** As the server writes them: a row at the start of each run, then one every 1/`hz` s. */
 export function rowsAt(hz: number, { runs, range }: Pick<Part, "runs" | "range">) {
   return runs.reduce((sum, run) => {
     const seconds = range ? range[1] - range[0] : durationOf(run);
@@ -61,7 +56,6 @@ export function rowsAt(hz: number, { runs, range }: Pick<Part, "runs" | "range">
   }, 0);
 }
 
-/** Several runs in a few words, such as "3, Nov 1 – 8, 2026", or without the days nobody knows. */
 export function runsText(runs: Run[]) {
   if (!runs.every((run) => run.gpsTime)) return String(runs.length);
   const days = runs.map((run) => localDay(run.startedAt)).sort();

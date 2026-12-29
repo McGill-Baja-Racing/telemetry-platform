@@ -8,10 +8,6 @@ import UiButton from "../ui/UiButton.vue";
 import UiIssue from "../ui/UiIssue.vue";
 import { howOften, nodeList, type Problem } from "./health.ts";
 
-/**
- * What failed in a run, each with a link to its first moment on the run page. In a long list the
- * warnings wait behind a button.
- */
 const { runId, problems } = defineProps<{ runId: number | string; problems: Problem[] }>();
 
 const LONG = 5;

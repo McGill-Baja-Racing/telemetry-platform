@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** A part of a page with its own heading, such as "Today's runs". Links like "All runs" go in `actions`. */
 const { title } = defineProps<{ title: string }>();
 </script>
 

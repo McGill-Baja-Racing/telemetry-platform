@@ -28,7 +28,6 @@ export type Second = { run: number; at: number } & { [Key in SignalKey]?: Range 
 /** A part of a run, in seconds from its start. */
 export type Moment = { run: number; from: number; to: number };
 
-/** Every second of `runs`, in time order, from `sample_seconds`. */
 export async function readSeconds(runs: number[], keys: SignalKey[]) {
   const byCanId = new Map(keys.map((key) => [CAN_IDS[key], key]));
   const rows = await sql<(Range & { run: number; at: number; canId: number })[]>`
@@ -50,15 +49,12 @@ export async function readSeconds(runs: number[], keys: SignalKey[]) {
   return seconds;
 }
 
-/** Whether the car was driving in that second. */
 export function isDriving({ speed }: Second) {
   return speed !== undefined && speed.max >= DRIVING_SPEED;
 }
 
-/** Halfway between the lowest and highest value of a second, which stands for that second. */
 export const middle = ({ min, max }: Range) => (min + max) / 2;
 
-/** The `count` largest of `list`, largest first. */
 export function largest<T>(list: T[], count: number, sizeOf: (item: T) => number) {
   return list.toSorted((a, b) => sizeOf(b) - sizeOf(a)).slice(0, count);
 }

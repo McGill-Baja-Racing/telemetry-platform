@@ -8,10 +8,6 @@ import UiButton from "../ui/UiButton.vue";
 import LogNameField from "./LogNameField.vue";
 import { logName } from "./logName.ts";
 
-/**
- * Starts a recording on the car, with a name or without, and says why the car refused. R puts the
- * cursor in the name.
- */
 const { takeFocus } = defineProps<{ takeFocus?: boolean }>();
 const emit = defineEmits<{ started: [] }>();
 const name = ref("");

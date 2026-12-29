@@ -14,11 +14,6 @@ import type { ChartSeries } from "./types.ts";
 import { useChartView } from "./useChartView.ts";
 import { indexAt, zoomAround } from "./view.ts";
 
-/**
- * A uPlot chart over time, distance or frequency, one unit each; charts with the same `sync` share
- * a cursor. On a page with a chart view it shows and moves its range. The default slot goes under
- * the title, `options` at its end.
- */
 const {
   title,
   unit,
@@ -39,7 +34,7 @@ const {
 } = defineProps<{
   title: string;
   unit?: string;
-  /** Seconds since the start of the run, or before now (`ago`, negative), metres or hertz. */
+  /** Seconds from the run's start, seconds before now (`ago`, negative), metres or hertz. */
   time: number[];
   axis?: "time" | "ago" | "distance" | "frequency";
   series: ChartSeries[];
@@ -54,7 +49,6 @@ const {
   reference?: number;
   moment?: number;
   at?: number;
-  /** Draws the first series over the others, not under them. */
   firstOnTop?: boolean;
 }>();
 
@@ -89,7 +83,6 @@ function formatX(value: number, precise = true) {
   return axis === "distance" ? `${Math.round(value)} m` : formatClock(value, precise);
 }
 
-/** On a distance axis, in metres: about 2 s at 40 km/h. */
 const maxSpan = () =>
   ({
     time: MAX_SPAN_SECONDS,
@@ -98,13 +91,10 @@ const maxSpan = () =>
     frequency: Number.POSITIVE_INFINITY,
   })[axis];
 
-/** A finger leaves its last place on the chart: a tap elsewhere takes it away. */
+/** A finger leaves the cursor on the chart: a tap elsewhere removes it. */
 onClickOutside(frame, () => chart?.setCursor({ left: -10, top: -10 }));
 
-/**
- * Down to 10,000 times less than the strongest: lower is noise. uPlot leaves some ticks of a log
- * scale null.
- */
+/** uPlot leaves some ticks of a log scale null. */
 const amplitudeScale: uPlot.Scale = {
   distr: 3,
   range: (_, min, max) => uPlot.rangeLog(Math.max(min, max / 10_000), max, 10, true),
@@ -113,7 +103,6 @@ const amplitudeScale: uPlot.Scale = {
 const decades: uPlot.Axis.Filter = (_, splits) =>
   splits.map((value) => (Number.isInteger(Math.log10(value)) ? value : null));
 
-/** From the bottom up, as uPlot draws them. */
 const stacked = <T,>(list: T[]) => (firstOnTop ? list.toReversed() : list);
 
 function data(): uPlot.AlignedData {
@@ -170,7 +159,7 @@ function draw() {
       width: plot.value.clientWidth,
       height: fill ? plot.value.clientHeight : height,
       legend: { show: false },
-      // On the right, half the width of the last label, which would be cut otherwise.
+      // 16 on the right: the last x label is cut otherwise.
       padding: [8, 16, 0, 0],
       scales: {
         x: { time: false, range: (_, min, max) => view?.shown.value ?? [min, max] },
@@ -206,7 +195,7 @@ function draw() {
 
 onMounted(draw);
 onBeforeUnmount(() => chart?.destroy());
-// After the theme is applied to the page, or the chart reads the old theme's colours.
+// Post flush: the theme must be on the page before the chart reads its colours.
 watch(() => theme.state.value, draw, { flush: "post" });
 watch([() => yRange, () => reference], draw);
 watch([() => marks, () => moment], () => chart?.redraw(false));
@@ -246,7 +235,6 @@ useResizeObserver(plot, ([entry]) => {
     </figcaption>
     <slot />
     <div ref="plot" class="chart-plot" :class="{ 'min-h-0 flex-1': fill }" />
-    <!-- Kept inside the chart: half of it sticking out would scroll a phone sideways. -->
     <span
       v-if="cursor"
       class="num pointer-events-none absolute -translate-x-1/2 rounded-sm bg-live px-1.5 py-1 text-2xs leading-none font-semibold whitespace-nowrap text-on-live"
@@ -258,7 +246,6 @@ useResizeObserver(plot, ([entry]) => {
 </template>
 
 <style scoped>
-/* uPlot draws its cursor line in the page, outside the canvas. */
 .chart-plot :deep(.u-cursor-x) {
   border-right: 1.5px solid var(--color-live);
 }

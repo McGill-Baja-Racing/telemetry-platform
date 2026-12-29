@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** Shows or hides a signal on the charts. `color` is the signal's colour token, such as "axis-z". */
 const { color, name, unit } = defineProps<{ color: string; name: string; unit?: string }>();
 const shown = defineModel<boolean>({ default: false });
 </script>

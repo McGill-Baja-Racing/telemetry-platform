@@ -1,10 +1,5 @@
 const IDLE_TIMEOUT_MS = 15_000;
 
-/**
- * Ends a transfer when nothing passes for 15 s: that is how a lost Wi-Fi or phone link shows up. Give
- * `signal` to the request, call `expect` when an answer should come, and pass the bytes through
- * `watch`, which stops waiting after the last one.
- */
 export function idleWatch() {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;

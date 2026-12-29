@@ -15,7 +15,6 @@ const LOG = "live_laps.bin";
 const LAP_SECONDS = 60;
 const line = { lat: 45.4, lon: -73.9 };
 
-/** Where the car is `seconds` after it drove over the line: the last fix, five a second. */
 function fixAt(seconds: number): Fix {
   const time = Math.floor(seconds * 5) / 5;
   const angle = (2 * Math.PI * time) / LAP_SECONDS;
@@ -60,22 +59,17 @@ test("times the laps as the car crosses the line", () => {
 });
 
 test("gives no time for what the car did out of range", () => {
-  // Out of range away from the line, as on most laps of a race: the times are right.
   expect(lapsAfter(200, [[140, 170]])).toMatchObject({ count: 2, atLeast: false, last: about(60) });
-  // On the line: the lap counts, and its time is not known, nor the time since.
   expect(lapsAfter(200, [[178, 183]])).toMatchObject({
     count: 2,
     last: null,
     best: about(60),
     current: null,
   });
-  // For more than a lap: some may be missing.
   expect(lapsAfter(320, [[130, 290]])).toMatchObject({ atLeast: true, last: null });
-  // On the line for the first time: until another lap tells, it may be one lap or two.
   const first: [number, number][] = [[108, 132]];
   expect(lapsAfter(190, first)).toMatchObject({ count: 1, atLeast: true, last: null, best: null });
   expect(lapsAfter(250, first)).toMatchObject({ count: 2, atLeast: true, best: about(60) });
-  // Out of range for good, once it should have been back.
   expect(lapsAfter(300, [[185, 400]])).toMatchObject({ atLeast: true, current: null });
 });
 
@@ -117,7 +111,6 @@ async function saveWork({ onTestFinished }: TestContext) {
 
 test("laps and calculated signals are those of the run once imported", async (context) => {
   const [ratio, slope] = await saveWork(context);
-  // Fast enough for a few laps: 400 m in 2.5 s.
   const car = await connectCar(context, { lapSeconds: 2.5 });
   await car.until("idle");
   await car.send("POST", "/start", { name: LOG.replace(".bin", "") });

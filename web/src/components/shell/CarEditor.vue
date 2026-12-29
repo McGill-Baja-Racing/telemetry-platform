@@ -1,47 +1,41 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useFailure } from "../../api.ts";
+import { ref } from "vue";
 import { type Car, useCars, useDeleteCar, useSaveCar } from "../../composables/useCars.ts";
 import UiDialog from "../ui/UiDialog.vue";
-import UiFormActions from "../ui/UiFormActions.vue";
+import UiForm from "../ui/UiForm.vue";
 import UiFormRow from "../ui/UiFormRow.vue";
 import UiTextField from "../ui/UiTextField.vue";
 
-/** Changes the car it is given, or saves it as a new one without an `id`. Closed without a car. */
-const car = defineModel<Car>();
-const draft = ref<Car>({ number: "", name: "", since: "" });
+const { car } = defineProps<{ car: Car }>();
+const emit = defineEmits<{ close: [] }>();
 
 const { cars, picked } = useCars();
+const draft = ref({ ...car });
+const isNew = car.id === undefined;
 const save = useSaveCar();
 const remove = useDeleteCar();
-const failure = useFailure(save.error, remove.error);
 
-watch(car, (opened) => {
-  if (!opened) return;
-  draft.value = { ...opened };
-  save.reset();
-  remove.reset();
-});
-
-const canSave = computed(
-  () => draft.value.name.trim() !== "" && draft.value.since !== "" && !save.isPending.value,
-);
-
-function done() {
+function showCarInUse() {
   picked.value = undefined;
-  car.value = undefined;
+  emit("close");
 }
 
 function submit() {
-  if (!canSave.value) return;
-  const isNew = draft.value.id === undefined;
-  save.mutate(draft.value, { onSuccess: isNew ? done : () => (car.value = undefined) });
+  save.mutate(draft.value, { onSuccess: isNew ? showCarInUse : () => emit("close") });
 }
 </script>
 
 <template>
-  <UiDialog :open="car !== undefined" :title="draft.id === undefined ? 'New car' : 'Edit car'" @update:open="car = undefined">
-    <form class="grid grid-cols-1 gap-5" @submit.prevent="submit">
+  <UiDialog open :title="isNew ? 'New car' : 'Edit car'" @update:open="emit('close')">
+    <UiForm
+      :saving="save"
+      :removing="remove"
+      :complete="draft.name.trim() !== '' && draft.since !== ''"
+      :deletable="!isNew && cars.length > 1"
+      @save="submit"
+      @cancel="emit('close')"
+      @delete="remove.mutate(car.id as number, { onSuccess: showCarInUse })"
+    >
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
         <UiFormRow label="Name" class="sm:col-span-3">
           <UiTextField v-model="draft.name" take-focus />
@@ -53,13 +47,6 @@ function submit() {
           <UiTextField v-model="draft.since" type="date" />
         </UiFormRow>
       </div>
-      <UiFormActions
-        :can-save="canSave"
-        :deletable="draft.id !== undefined && cars.length > 1"
-        :error="failure"
-        @cancel="car = undefined"
-        @delete="remove.mutate(draft.id as number, { onSuccess: done })"
-      />
-    </form>
+    </UiForm>
   </UiDialog>
 </template>

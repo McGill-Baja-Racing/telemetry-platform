@@ -5,7 +5,6 @@ import { formatChange, formatClock, formatLap } from "../../format.ts";
 import { lapGap } from "../run/run.ts";
 import UiFigures from "../ui/UiFigures.vue";
 
-/** The laps of the recording in progress, as the car drives them. */
 const { laps } = defineProps<{ laps: LiveLaps }>();
 
 const shown = (seconds: number | null, format = formatLap) =>

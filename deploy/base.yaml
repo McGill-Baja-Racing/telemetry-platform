@@ -1,4 +1,3 @@
-# What the online server (compose.yaml) and the laptop (../laptop/compose.yaml) share.
 services:
   app:
     build:
@@ -26,8 +25,7 @@ services:
       interval: 5s
     restart: unless-stopped
 
-  # Saves the database every day. It looks every hour, as a sleeping laptop counts no time. A failure
-  # stops it, and it starts again.
+  # Every hour, as a sleeping laptop counts no time. A failure stops it, and it starts again.
   backup:
     extends:
       file: ../compose.yaml

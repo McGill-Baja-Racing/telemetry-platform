@@ -23,7 +23,6 @@ export type NoteDraft =
       ))
   | (Omit<Written, "text"> & { text?: string; mark: number });
 
-/** The notes of a run, of a team or with some words, newest first. */
 export function useNotes(query: MaybeRefOrGetter<InferRequestType<typeof api.$get>["query"]>) {
   const params = computed(() => toValue(query));
   return useQuery({
@@ -60,18 +59,15 @@ export function useDeleteNote() {
   return useDelete(api[":id"], [notesKey]);
 }
 
-/** Where a note is in its run, such as "at 8:38". */
 export function momentLabel(at: number | null) {
   return at === null ? "Whole run" : `at ${formatClock(at, false)}`;
 }
 
-/** The part of a run that shows the moment `at`: 10 s on each side, less in a short run. */
 export function momentRange(at: number, duration: number): Range {
   const around = Math.min(10, duration / 4);
   return [Math.max(at - around, 0), Math.min(at + around, duration)];
 }
 
-/** The run page at a note's moment. */
 export function noteLink({ recordingId, at, run }: Note) {
   return runLink(recordingId, at === null ? null : momentRange(at, durationOf(run)));
 }

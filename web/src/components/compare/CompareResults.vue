@@ -11,11 +11,6 @@ import UiValue from "../ui/UiValue.vue";
 
 type Stats = InferResponseType<(typeof client.api.recordings)[":id"]["stats"]["$get"], 200>;
 
-/**
- * Both laps' time and sectors, or the duration and distance of two whole runs, then each signal's
- * peak and mean, and the lowest value of a signal that goes below zero. The difference is the first
- * minus the second.
- */
 const { laps, runs, stats, signals, labels } = defineProps<{
   laps?: [Lap, Lap];
   runs?: { seconds: number; metres?: number }[];
@@ -37,13 +32,12 @@ type Row = {
   second: string;
   difference: string;
   unit?: string;
-  /** Only where the row's own values have another unit, or none to say. */
   differenceUnit?: string;
 };
 
 type Value = number | null | undefined;
 
-/** The difference is between the values as shown: 18.1 against 18.1 is none. */
+/** Between the values as shown: 18.1 against 18.1 is no difference. */
 function measure(
   label: string,
   [first, second]: Value[],
@@ -83,7 +77,6 @@ function lapRows(laps: [Lap, Lap]): Row[] {
     differenceUnit: "s",
   };
   const [own, other] = laps.map(sectorTimes);
-  // Without a sector line on one of the tracks, the others would not cut both laps alike.
   const sectors =
     own.length === other.length
       ? own.map((time, i) => measure(`Sector ${i + 1}`, [time, other[i]], { digits: 1, unit: "s" }))

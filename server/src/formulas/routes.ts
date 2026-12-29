@@ -1,7 +1,8 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db/index.ts";
+import { deleteRow, insertRow, updateRow } from "../db/rows.ts";
 import { exportFormats, formulas } from "../db/schema.ts";
 import { msRange, notFound, recordingTimes } from "../recordings/lookup.ts";
 import { readSeries } from "../recordings/series.ts";
@@ -43,15 +44,11 @@ export const formulaRoutes = new Hono()
     return c.json(rows.map(withKey));
   })
   .post("/", formulaJson, async (c) => {
-    const [saved] = await db.insert(formulas).values(c.req.valid("json")).returning();
+    const saved = await insertRow(formulas, c.req.valid("json"));
     return c.json(withKey(saved), 201);
   })
   .put("/:id", idParam, formulaJson, async (c) => {
-    const [saved] = await db
-      .update(formulas)
-      .set(c.req.valid("json"))
-      .where(eq(formulas.id, c.req.valid("param").id))
-      .returning();
+    const saved = await updateRow(formulas, c.req.valid("param").id, c.req.valid("json"));
     return saved ? c.json(withKey(saved)) : c.json(noFormula, 404);
   })
   .delete("/:id", idParam, async (c) => {
@@ -64,10 +61,7 @@ export const formulaRoutes = new Hono()
           or ${exportFormats.rows}->>'signal' = ${key}`,
       );
     if (format) return c.json({ error: `The export format ${format.name} uses it` }, 409);
-    const [deleted] = await db
-      .delete(formulas)
-      .where(eq(formulas.id, c.req.valid("param").id))
-      .returning({ id: formulas.id });
+    const deleted = await deleteRow(formulas, c.req.valid("param").id);
     return deleted ? c.body(null, 204) : c.json(noFormula, 404);
   })
   .get("/preview", validated("query", previewQuery), async (c) => {

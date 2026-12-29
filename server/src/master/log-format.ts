@@ -1,44 +1,40 @@
-/** The master's log files, as described in ESP32DataLogger `docs/LOG_FORMAT.md`. */
 import { isEventOrDiagnostics } from "../health/decode.ts";
 
 export const RECORD_BYTES = 16;
 export const UTC_BYTES = 8;
 
-/** Logged together: a GPS fix is one of each, at the same time. The master logs km/h × 100. */
+/** A GPS fix logs all three at one time. The speed is in km/h × 100. */
 export const CAN_ID_SPEED = 0x700;
 export const CAN_ID_LATITUDE = 0x701;
 export const CAN_ID_LONGITUDE = 0x702;
 
 export type Sample = {
-  /** Position in the file, which the `.utc` companion follows. */
+  /** Position in the file: the `.utc` companion has its entry at the same one. */
   index: number;
   canId: number;
   value: number;
-  /** Master clock: milliseconds since it powered on. */
+  /** Milliseconds since the master powered on. */
   timestampMs: number;
 };
 
-/** The entries of a `.utc` before the GPS fix are 0. */
+/** A `.utc` entry is 0 until the GPS has a fix. */
 export type FirstUtc = { index: number; utcMs: number };
 
 type Summary = {
   sampleCount: number;
-  /** Of what was recorded: health events can be older, and count only in a log of nothing else. */
+  /** Health events can be older than the run: they count only in a log of nothing else. */
   firstTimestampMs: number;
   lastTimestampMs: number;
-  /** GPS time minus master clock: constant within a log, it also dates samples before the fix. */
+  /** GPS time minus master clock, constant within a log. */
   clockOffsetMs: number | null;
   canIds: Set<number>;
-  /** Whether the samples of each signal, taken alone, came in time order. */
+  /** In time order within each signal, not across them. */
   inOrder: boolean;
 };
 
 /**
- * Gives the samples many at a time, as one by one is 10 times slower. They come in the order the
- * master received them, not in time order. Skips records without a master time: until July 2026 the
- * master logged every CAN frame, such as state reports (time 0) and eCVT drive frames, and until late
- * September engine frames with a negative time. No session lasts the 2³¹ ms (24.8 days) the firmware
- * allows.
+ * Batched, as one sample at a time is 10 times slower; in arrival order, not time order. Times of 0
+ * or from 2³¹ are skipped: older firmware logged frames without a real time.
  */
 export async function* readSamples(input: AsyncIterable<Uint8Array>): AsyncGenerator<Sample[]> {
   let index = 0;
@@ -59,7 +55,6 @@ export function decodedValue(canId: number, value: number) {
   return canId === CAN_ID_SPEED ? value / 100 : value;
 }
 
-/** Writes at `offset` the record that `readSamples` reads as this sample. */
 export function writeRecord(
   records: Buffer,
   offset: number,
@@ -71,15 +66,10 @@ export function writeRecord(
   records.writeUInt32LE(timestampMs, offset + 12);
 }
 
-/** The unit of `decodedValue`: the one the car names, except for the GPS speed. */
 export function decodedUnits(canId: number, units: string): string {
   return canId === CAN_ID_SPEED ? "km/h" : units;
 }
 
-/**
- * The first GPS time of a `.utc` companion, and the `index` of the sample it was taken with, or null
- * when the GPS never had a fix. Reads no further than that one.
- */
 export async function firstUtc(input: AsyncIterable<Uint8Array>): Promise<FirstUtc | null> {
   let index = 0;
   for await (const entries of wholeRecords(input, UTC_BYTES)) {

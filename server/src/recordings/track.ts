@@ -4,7 +4,7 @@ import { divisorOf } from "./units.ts";
 
 /** km/h. Slower than this, the car is pushed, parked or on stands. */
 export const DRIVING_SPEED = 10;
-/** km/h, as the run page counts a stop: a parked car's GPS speed is not quite zero. */
+/** km/h. A parked car's GPS speed is not quite zero. */
 export const STOPPED_SPEED = 3;
 
 const METRES_PER_DEGREE = 111_195;
@@ -18,9 +18,28 @@ export type Track = {
   lon: number[];
   /** km/h. */
   speed: number[];
-  /** Metres driven since the first fix. */
+  /** Metres since the first fix. */
   distance: number[];
 };
+
+/** Whole steps from one number to the next, `per` of them in 1: half the bytes once compressed. */
+function stepsOf(values: number[], per: number) {
+  let last = 0;
+  const steps = values.map((value) => {
+    const step = Math.round(value * per) - last;
+    last += step;
+    return step;
+  });
+  return { per, steps };
+}
+
+export const packTrack = ({ time, lat, lon, speed, distance }: Track) => ({
+  time: stepsOf(time, 1000),
+  lat: stepsOf(lat, 1e7),
+  lon: stepsOf(lon, 1e7),
+  speed: stepsOf(speed, 100),
+  distance: stepsOf(distance, 100),
+});
 
 export type Point = { lat: number; lon: number };
 
@@ -32,7 +51,6 @@ type Lap = {
   splits: (number | null)[];
 };
 
-/** Every GPS fix of a run, five a second: 250,000 over 14 h. */
 export async function readTrack(recordingId: number, startMs: number): Promise<Track> {
   const rows: number[][] = await sql`
     select round(date_part('epoch', time) * 1000), can_id, value from samples
@@ -72,7 +90,7 @@ export function addFix(track: Track, fix: Point & { time: number; speed: number 
   track.distance.push((track.distance[last] ?? 0) + step);
 }
 
-/** The ground around `origin` as a plane: metres east and north of it. */
+/** `east` and `north` give metres from `origin`. */
 export function planeAt(origin: Point) {
   const perLon = METRES_PER_DEGREE * Math.cos((origin.lat * Math.PI) / 180);
   return {
@@ -85,7 +103,6 @@ export function planeAt(origin: Point) {
   };
 }
 
-/** How far points are from `origin`, in metres. */
 export function metresFrom(origin: Point) {
   const { east, north } = planeAt(origin);
   return ({ lat, lon }: Point) => Math.hypot(east(lon), north(lat));
@@ -94,9 +111,8 @@ export function metresFrom(origin: Point) {
 type Crossing = { time: number; distance: number };
 
 /**
- * A gate across the track at the fix closest to `line`, and when the car crossed it in the
- * direction it drove there, or null when `line` is not on the track. `usable` limits the fixes the
- * gate can go on.
+ * Null when `line` is not on the track. A crossing counts only in the direction the car drove
+ * there.
  */
 export function gateAt(track: Track, line: Point, usable: (fix: number) => boolean = () => true) {
   const { east, north, toPoint } = planeAt(line);
@@ -149,9 +165,8 @@ export function gateAt(track: Track, line: Point, usable: (fix: number) => boole
 }
 
 /**
- * Laps between crossings of the start line, the first of `lines`, split by the other ones: the
- * sector lines, listed in the order the car meets them. `gate` is null when the start line is not
- * on the track, and a sector line that is not on a lap is left out.
+ * The start line, then the sector lines in the order the car meets them. `gate` is null when the
+ * start line is not on the track, and a sector line that is not on a lap is left out.
  */
 export function findLaps(track: Track, [start, ...sectorLines]: Point[]) {
   const gate = gateAt(track, start);

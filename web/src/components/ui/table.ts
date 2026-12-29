@@ -2,7 +2,6 @@ import type { Sort } from "./types.ts";
 
 export const ROWS_AT_ONCE = 100;
 
-/** The value of a row under the column `key`, for tables whose rows can be of any type. */
 export function cellOf(row: object, key: string) {
   return (row as Record<string, unknown>)[key];
 }
@@ -14,10 +13,6 @@ function compare(a: unknown, b: unknown) {
   return collator.compare(String(a ?? ""), String(b ?? ""));
 }
 
-/**
- * Sorted by `row[sort.key]`, numbers by value and text as people read it ("log_9" before
- * "log_10"), then cut into groups of neighbours that `group` names the same.
- */
 export function groupRows<Row extends object>(
   rows: Row[],
   sort: Sort | undefined,

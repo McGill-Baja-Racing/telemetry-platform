@@ -22,10 +22,6 @@ import { useLiveSignals } from "./liveSignals.ts";
 import { liveSamples } from "./rows.ts";
 import { useLiveRows } from "./useLiveRows.ts";
 
-/**
- * The Live page while the car records: the signals of a team's view as the car sends them. They run
- * on while the connection is lost.
- */
 const { car, state } = useCar();
 
 const history = useLocalStorage("live-history", "30");
@@ -93,8 +89,6 @@ onKeyStroke(" ", (event) => {
 <template>
   <UiPage title="Live" fill>
     <template #title>
-      <!-- It takes what the controls leave: a notice then wraps before it pushes them down. Where they
-           leave nothing, it goes on one line under the title, out of the flow. -->
       <div class="relative flex flex-1 items-center gap-3">
         <h1>Live</h1>
         <div class="-my-0.5 max-w-32 text-sm leading-4 sm:max-w-40 lg:@max-4xl:absolute lg:@max-4xl:top-full lg:@max-4xl:w-max lg:@max-4xl:max-w-none">

@@ -7,24 +7,24 @@ import { client, signedOut } from "../../api.ts";
 const api = client.api.live;
 const carKey = ["car"];
 const REFUSAL_MS = 8000;
+const SILENT_MS = 5000;
 
 type Car = NonNullable<InferResponseType<typeof api.$get>>;
 
-/** `connected` is for when the app reaches the car without knowing whether it records. */
+/** `connected`: the app reaches the car without knowing whether it records. */
 export type CarState = Car["state"];
 
-/** While it records, in range or not: a moment can be marked. */
 export const isMarkable = (state: CarState) => state === "recording" || state === "reconnecting";
 
-/**
- * The car as the server last heard it, read every 2 s for the whole app. `hasCar` is false on the
- * online server, and until the first answer.
- */
+/** `hasCar` is false on the online server, and until the first answer. */
 export const useCar = createSharedComposable(() => {
-  const { data, isError } = useQuery({
+  const { data, isError, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: carKey,
-    queryFn: () => parseResponse(api.$get()),
-    refetchInterval: 2000,
+    queryFn: () => {
+      const signal = AbortSignal.timeout(SILENT_MS);
+      return parseResponse(api.$get({}, { init: { signal } }));
+    },
+    refetchInterval: ({ state }) => (state.data === null ? false : 2000),
     // The next reading is the retry: this one already says that the server is out of reach.
     retry: false,
     enabled: () => !signedOut.value,
@@ -34,7 +34,13 @@ export const useCar = createSharedComposable(() => {
     if (!isError.value) return data.value.state;
     return data.value.status?.logger === "running" ? "reconnecting" : "offline";
   });
-  return { car: data, hasCar: computed(() => Boolean(data.value)), state };
+  /** Null when the server never heard the car. */
+  const silentSeconds = computed(() => {
+    const heard = data.value?.silentSeconds ?? null;
+    if (heard === null || !isError.value) return heard;
+    return heard + (errorUpdatedAt.value - dataUpdatedAt.value) / 1000;
+  });
+  return { car: data, hasCar: computed(() => Boolean(data.value)), state, silentSeconds };
 });
 
 function useCommand<T>(send: (input: T) => Promise<Car | null>, during?: CarState) {
@@ -60,25 +66,24 @@ export function useStart() {
 function passing<Command extends { error: Ref<Error | null>; reset: () => void }>(
   command: Command,
 ) {
-  watch(command.error, (error) => {
-    if (error) setTimeout(command.reset, REFUSAL_MS);
+  watch(command.error, (error, _, onCleanup) => {
+    if (!error) return;
+    const timer = setTimeout(command.reset, REFUSAL_MS);
+    onCleanup(() => clearTimeout(timer));
   });
   return command;
 }
 
-/** Stops the car's recording. The page shows "stopping" at once, before the car answers. */
 export function useStop() {
   return passing(useCommand(() => parseResponse(api.stop.$post()), "stopping"));
 }
 
-/** Marks this instant of the recording: a note of its run, once the log is imported. */
 export function useMark() {
   type Mark = InferRequestType<typeof api.marks.$post>["json"];
   const send = (json: Mark) => parseResponse(api.marks.$post({ json }));
   return passing(useMutation({ mutationFn: send }));
 }
 
-/** Renames a finished log on the car, and the run it became here. */
 export function useRenameLog() {
   const queryClient = useQueryClient();
   return useCommand(async ({ file, name }: { file: string; name: string }) => {

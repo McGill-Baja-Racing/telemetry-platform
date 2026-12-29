@@ -7,10 +7,6 @@ import { type Frame, fittedFrame, fromMap, heldFrame, toMap, WIDTH } from "./fra
 import type { Gate } from "./laps.ts";
 import { type Outline, type Point, speedByPlace, speedScale, type Track } from "./run.ts";
 
-/**
- * The GPS track of a run, north up, with the shown range coloured by speed, the car and the lines
- * that cut its laps. With `@place`, a click or the arrow keys move those lines.
- */
 const {
   track,
   range = null,
@@ -27,7 +23,7 @@ const {
   cursor?: number | null;
   car?: Point & { isOld: boolean };
   gates?: Gate[];
-  /** Places to mark, each in a colour token, the last one on top. */
+  /** `color` is a colour token; the last dot is on top. */
   dots?: (Point & { color: string })[];
   fill?: boolean;
   onPlace?: (line: number, point: Point) => void;
@@ -121,7 +117,7 @@ function drop() {
   dragged.value = undefined;
 }
 
-/** About 5 m at a time, along the way the car drives. */
+/** 3 fixes are about 5 m of driving. */
 function step(event: KeyboardEvent, { line, gate: [a, b] }: Gate) {
   const by = { ArrowRight: 3, ArrowUp: 3, ArrowLeft: -3, ArrowDown: -3 }[event.key];
   if (!by) return;

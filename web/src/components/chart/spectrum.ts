@@ -1,6 +1,6 @@
 const MOST = 65_536;
 
-/** Fast Fourier transform of `re` and `im` in place; their length is a power of two. */
+/** In place; the length must be a power of two. */
 function fft(re: Float64Array, im: Float64Array) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
@@ -53,10 +53,6 @@ function evenly(
   return even;
 }
 
-/**
- * The amplitude of each frequency of each line, up to half the fastest sample rate. Lines are
- * resampled evenly, mean removed, under a Hann window.
- */
 export function spectrum(time: number[], lines: (number | null)[][]) {
   const samples = lines.map((values) => samplesOf(time, values));
   const steps = samples.map(({ at }) => {
@@ -78,7 +74,7 @@ export function spectrum(time: number[], lines: (number | null)[][]) {
     (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (count - 1)),
   );
   const gain = window.reduce((sum, w) => sum + w, 0) / 2;
-  // From the first frequency above 0 Hz: the mean is removed, and a log scale has no 0.
+  // No 0 Hz: a log scale has no 0.
   const hz = Array.from({ length: size / 2 }, (_, k) => (k + 1) / (size * step));
   const amplitudes = samples.map((line) => {
     const even = evenly(line, from, step, count);

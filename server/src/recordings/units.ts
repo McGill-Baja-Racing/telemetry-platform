@@ -1,9 +1,8 @@
 import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE } from "../master/log-format.ts";
 
 /**
- * Signals the master logs as scaled integers, by CAN ID: their value divided by `divisor` is in
- * `units`. Samples are stored as logged and converted when read. GPS speed is the exception: the
- * import already stores it in km/h, and changing that would mean rewriting every recording.
+ * Samples are stored as the master logs them, scaled integers, and divided when read. GPS speed is
+ * the exception: the import stores it in km/h, and changing that would rewrite every recording.
  */
 const conversions = new Map<number, { divisor: number; units: string }>([
   [0x0b3, { divisor: 1000, units: "g" }], // mpu_accel_x
@@ -16,7 +15,6 @@ const conversions = new Map<number, { divisor: number; units: string }>([
   [CAN_ID_LONGITUDE, { divisor: 1e7, units: "°" }],
 ]);
 
-/** What to divide a stored value of this signal by to get it in `unitsOf`, 1 for most signals. */
 export function divisorOf(canId: number) {
   return conversions.get(canId)?.divisor ?? 1;
 }

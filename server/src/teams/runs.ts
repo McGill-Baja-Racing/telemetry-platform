@@ -2,15 +2,12 @@ import { sql } from "../db/index.ts";
 import { readArchived } from "../recordings/archive.ts";
 import { DRIVING_SPEED, STOPPED_SPEED } from "../recordings/track.ts";
 import { PRESSED } from "./brakes.ts";
-import { CAN_IDS, isDriving, type Second, type SignalKey } from "./seconds.ts";
+import { CAN_IDS, isDriving, largest, type Second, type SignalKey } from "./seconds.ts";
 import { ACCELERATIONS, POT_TOP, SHOCKS } from "./suspension.ts";
 
 const idsOf = (keys: readonly SignalKey[]) => sql(keys.map((key) => CAN_IDS[key]));
 
-/**
- * The runs of every test day in which the car drove, oldest first, and which teams' sensors gave
- * something in each. A sensor that only ever read its resting value did not.
- */
+/** A sensor that only ever read its resting value gave nothing to its team. */
 export async function readTeamRuns() {
   const has = (keys: readonly SignalKey[], condition: ReturnType<typeof sql>) =>
     sql`coalesce(bool_or(${condition}) filter (where can_id in ${idsOf(keys)}), false)`;
@@ -50,13 +47,12 @@ export async function readTeamRuns() {
   }));
 }
 
-/** The top speed of each run, when, and the seconds the car was moving. */
 export function speedsOf(seconds: Second[]) {
   return [...Map.groupBy(seconds, ({ run }) => run)].flatMap(([run, list]) => {
     const moving = list.filter(({ speed }) => speed && speed.max >= STOPPED_SPEED);
-    if (!list.some(isDriving)) return [];
-    const topSpeed = Math.max(...moving.map(({ speed }) => speed?.max ?? 0));
-    const at = moving.find(({ speed }) => speed?.max === topSpeed)?.at ?? 0;
-    return [{ run, topSpeed, from: at, to: at + 1, moving: moving.length }];
+    const fastest = largest(moving, 1, ({ speed }) => speed?.max ?? 0).at(0);
+    if (!fastest?.speed || !isDriving(fastest)) return [];
+    const { at, speed } = fastest;
+    return [{ run, topSpeed: speed.max, from: at, to: at + 1, moving: moving.length }];
   });
 }

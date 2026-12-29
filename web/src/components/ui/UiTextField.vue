@@ -2,10 +2,6 @@
 import { inject, onMounted, useTemplateRef } from "vue";
 import { fieldId } from "./field.ts";
 
-/**
- * A text input, with an optional icon in the default slot; give a `label` when no UiFormRow names
- * it. `list` is the id of a `<datalist>`. `takeFocus` selects its text on appearing.
- */
 const {
   label,
   placeholder,
@@ -25,8 +21,7 @@ const model = defineModel<string>({ default: "" });
 const id = inject(fieldId, undefined);
 
 const input = useTemplateRef("input");
-// On mounting, before a dialog moves the focus to its close button: browsers ignore the
-// `autofocus` attribute on what appears after the page has loaded.
+// Browsers ignore `autofocus` on what appears after load, and a dialog focuses its close button.
 onMounted(() => {
   if (!takeFocus) return;
   input.value?.focus();
@@ -36,7 +31,6 @@ onMounted(() => {
 </script>
 
 <template>
-  <!-- A label, so that a press anywhere in the box, icon included, goes to the field. -->
   <!-- biome-ignore lint/a11y/noLabelWithoutControl: it wraps the field, which `label` or UiFormRow names -->
   <label
     class="flex min-w-0 cursor-text items-center gap-2 rounded-md bg-hover px-2.75 text-faint transition has-focus-visible:bg-selected has-focus-visible:inset-ring has-focus-visible:inset-ring-faint"

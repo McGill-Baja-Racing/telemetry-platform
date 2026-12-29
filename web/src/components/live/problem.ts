@@ -12,14 +12,12 @@ function read(line: string) {
   };
 }
 
-/** A line of the car's health report, such as "critical: engine_node_5: engine_rpm: no readings". */
 export function problemOf(line: string): { tone: Tone; title: string; effect?: string } {
   const { words, ...problem } = read(line);
   if (!words) return problem;
   return { ...problem, effect: words.replace(/^./, (first) => first.toUpperCase()) };
 }
 
-/** What stops data in that report, such as "Engine node: not responding, +2 more". */
 export function alertOf(lines: string[]) {
   const [first, ...others] = lines.map(read).filter(({ tone }) => tone === "crit");
   if (!first) return undefined;

@@ -13,7 +13,6 @@ const acceleration = ["mpu_accel_x", "mpu_accel_y", "mpu_accel_z"];
 const imu = [...acceleration, "mpu_gyro_x", "mpu_gyro_y", "mpu_gyro_z"];
 const shocks = ["front_lin_pot_1", "front_lin_pot_2", "rear_lin_pot_1", "rear_lin_pot_2"];
 
-/** What each view shows until its team shares another: only signals the car sends. */
 const firstShown: Record<string, string[]> = {
   "My view": ["gps_speed", "engine_rpm", ...brakes, ...acceleration],
   Suspension: [...shocks, ...imu, "gps_speed", ...brakes],
@@ -26,12 +25,10 @@ const firstShown: Record<string, string[]> = {
 export const viewNames = Object.keys(firstShown);
 const [MY_VIEW] = viewNames;
 
-/** Changes how the view draws the chart called `title`. */
 export function setChart(view: View, title: string, settings: ChartSettings) {
   view.charts[title] = settings;
 }
 
-/** Takes signals out of the view, such as those of a chart that is closed. */
 export function removeSignals(view: View, names: string[]) {
   view.signals = view.signals.filter((name) => !names.includes(name));
 }
@@ -39,10 +36,7 @@ export function removeSignals(view: View, names: string[]) {
 const firstView = (name: string): View => ({ signals: [...firstShown[name]], charts: {} });
 const same = (a: View, b: View) => hashKey([a]) === hashKey([b]);
 
-/**
- * A view per team and one of your own. What is changed here stays in this browser: a team's view
- * changes for everyone once shared, and what its team shares later replaces what was changed here.
- */
+/** What a team shares later replaces what was changed here, in this browser. */
 export const useRunViews = createSharedComposable(() => {
   const views = useLocalStorage<Record<string, View>>(
     "run-views",

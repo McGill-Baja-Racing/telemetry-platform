@@ -1,11 +1,6 @@
 /**
- * What people save (`kinds.ts`) goes both ways between the laptop and the online server, so that
- * both end up with the same. The laptop does the work, as only it can reach the other one.
- *
- * The later version of a thing stays. When both servers changed it since they last settled, nothing
- * typed is lost: a change wins over a deletion, and the earlier of two changes is kept as one more.
- *
- * Each round reads all that is saved, 35 ms with 5,000 notes, and one change sends it all again,
+ * Nothing typed is lost: a change wins over a deletion, and the earlier of two changes is kept as
+ * one more. Each round reads everything, 35 ms with 5,000 notes, and one change sends it all again,
  * 160 kB. Past that, ask only for what is above the last version seen.
  */
 import { isDeepStrictEqual } from "node:util";
@@ -120,10 +115,6 @@ function settle(online: Item[]): Promise<Sent[]> {
   }, isolated);
 }
 
-/**
- * On the online server: takes in what the laptop sends, except what changed since it looked, and the
- * deletion of a note that got a reply since.
- */
 export function accept(sent: Sent[]): Promise<Accepted[]> {
   return db.transaction(async (tx) => {
     const { items, ids } = await load(tx);
@@ -155,10 +146,8 @@ export const readSavedWork = () =>
   );
 
 let waiting = 0;
-/** How many changes made here the online server did not have after the last round. */
 export const waitingChanges = () => waiting;
 
-/** Ends with the same work saved on both servers. Cut anywhere, the next round does the rest. */
 export async function exchangeSavedWork(cloud: Cloud) {
   try {
     if (cloud.isCarBusy()) return;

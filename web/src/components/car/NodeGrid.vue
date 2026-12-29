@@ -3,7 +3,6 @@ import { computed } from "vue";
 import type { Tone } from "../ui/types.ts";
 import UiStatus from "../ui/UiStatus.vue";
 
-/** The car's nodes, the ones in trouble first and alone in having a lamp. */
 const { nodes } = defineProps<{
   nodes: { name: string; tone: Tone; word: string; detail?: string }[];
 }>();

@@ -19,7 +19,7 @@ export const sentLog = {
 const uploadQuery = z.object({
   ...sentLog,
   key: transitKey,
-  /** The size of the `.utc` companion sent before the `.bin`, or 0 without one. */
+  /** 0 without a `.utc`. */
   utcBytes: z.coerce.number().int().min(0).default(0),
 });
 
@@ -39,9 +39,8 @@ export const uploadRoutes = new Hono()
     c.json({ received: await received(c.req.valid("param").key) }),
   )
   /**
-   * The body is the `.utc` companion then the `.bin`, as the collector stores them, so that a log
-   * it collected is recognized. A 14 h log is about 220 MB, so it goes to a file and never sits in
-   * memory.
+   * The body is the `.utc` then the `.bin`, as the collector stores them: a log it collected is
+   * recognized.
    */
   .post("/", zValidator("query", uploadQuery), async (c) => {
     const { key, from, name, utcBytes } = c.req.valid("query");

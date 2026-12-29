@@ -2,7 +2,6 @@
 import { Check } from "@lucide/vue";
 import { CheckboxIndicator, CheckboxRoot } from "reka-ui";
 
-/** A box to tick, such as a run to compare. `label` is what screen readers say. */
 const { label } = defineProps<{ label: string }>();
 const model = defineModel<boolean>({ default: false });
 </script>

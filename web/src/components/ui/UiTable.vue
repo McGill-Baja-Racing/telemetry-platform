@@ -6,13 +6,6 @@ import { cellOf, groupRows, ROWS_AT_ONCE } from "./table.ts";
 import type { Column, Sort } from "./types.ts";
 import UiMore from "./UiMore.vue";
 
-/**
- * A table: a slot `cell-<key>` renders a column's cells, else they show `row[column.key]`. `group`
- * gives each row a heading, which stays in view while its rows scroll and that `v-model:collapsed`
- * closes, its rows staying `inert` so columns keep their widths. A grouped table does not scroll
- * sideways. `active` marks the row shown elsewhere and makes rows emit `pick`, and `point` when the
- * pointer or the focus comes to one.
- */
 const { columns, rows, rowKey, group, active } = defineProps<{
   columns: Column[];
   rows: Row[];
@@ -65,8 +58,8 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
 </script>
 
 <template>
-  <!-- Sideways only: a checkbox's touch area passes the last row by a pixel, which must not scroll.
-       Grouped, no scrolling box at all, which would keep the headings from sticking. -->
+  <!-- No scrolling box when grouped: the headings would not stick. overflow-y is hidden because a
+       checkbox's touch area passes the last row by a pixel. -->
   <div class="relative" :class="{ 'overflow-x-auto overflow-y-hidden': !group, '-mx-2.5': active }">
     <table class="w-full text-left whitespace-nowrap">
       <thead>
@@ -106,7 +99,6 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
       </thead>
       <tbody v-for="(part, index) in groups" :key="part.name" :class="{ '-scroll-mt-3.5': index > 0 }">
         <tr v-if="part.name">
-          <!-- A later heading sticks higher, over the one before, its words at the same height. -->
           <th
             :colspan="columns.length"
             scope="rowgroup"
@@ -157,7 +149,7 @@ const padding = computed(() => (active ? "pl-2.5 pr-3.5 last:pr-2.5" : "pr-6 las
               },
             ]"
           >
-            <!-- Cut text keeps room around it for the focus outline of a link. -->
+            <!-- The margin and padding keep a link's focus outline from being cut. -->
             <div :class="part.open ? { '-m-1 truncate p-1': column.fill } : 'h-0 overflow-hidden'">
               <slot :name="`cell-${column.key}`" :row>{{ cellOf(row, column.key) ?? "" }}</slot>
             </div>

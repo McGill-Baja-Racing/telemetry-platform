@@ -1,4 +1,3 @@
-/** Turns the health frames of a run into how each node did and what failed, when. */
 import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE, CAN_ID_SPEED } from "../master/log-format.ts";
 import type { Times } from "../recordings/lookup.ts";
 import {
@@ -91,9 +90,7 @@ const LASTING: ProblemCode[] = ["absent", "sensor_init", "adc_uncalibrated"];
 
 const isSensor = (code: ProblemCode) => code === "sensor_init" || code === "sensor_read";
 
-/**
- * Takes the latest first: once something happened during the run, what came before it is left out.
- */
+/** Give the latest first: what came before the run is dropped if it happened again in it. */
 function tallies({ startMs }: Times) {
   const found = new Map<string, Tally>();
   function add(node: number, code: Tally["code"], seen: Seen) {
@@ -278,7 +275,6 @@ function restartsOf(node: number, frames: Frame[], run: Times): Problem[] {
   return problems;
 }
 
-/** How long a step of a run's timeline is: frames closer than that need not be told apart. */
 export function timelineStepMs({ startMs, endMs }: Times) {
   return Math.max(STEP_LEAST_MS, (endMs - startMs) / TIMELINE_STEPS);
 }
@@ -320,10 +316,7 @@ function stateOf(statuses: Frame[], problems: Problem[]): NodeState {
   return LEVELS[Math.max(...reported, silent ? 2 : 0, restarted ? 1 : 0)];
 }
 
-/**
- * `signals` names the signals by CAN ID, and `recorded` lists the ones with samples in the run:
- * a node that sent some and no health frame is not reported as fine.
- */
+/** `recorded`: the CAN IDs that have samples in the run. */
 export function buildReport(
   frames: Frame[],
   run: Times,

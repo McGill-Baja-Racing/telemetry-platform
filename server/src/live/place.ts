@@ -5,14 +5,12 @@ import { type Fix, HOLE_SECONDS, SHORTEST_LAP_SECONDS } from "./laps.ts";
 const MOVING_KMH = 5;
 /** A parked car's GPS has spikes. */
 const RESTART_SECONDS = 2;
-/** Shorter ones are slow corners. In the team's real runs, a stop hardly ever lasts 3 to 10 s. */
+/** Shorter ones are slow corners: real runs hardly ever stop for 3 to 10 s. */
 const STOP_SECONDS = 5;
 /** Further than 99 % of the parked fixes drift in half a minute. */
 const SAME_PLACE_METRES = 10;
 
-/**
- * The longest real race takes 1,944 points of 2 m in its first hour, and 1,288 of 4 m after four.
- */
+/** The longest real race: 1,944 points 2 m apart after 1 h, 1,288 of 4 m after 4 h. */
 const MOST_POINTS = 2000;
 const FINEST_METRES = 2;
 
@@ -23,7 +21,7 @@ export type LivePlace = {
   speed: number;
   /** Seconds since that fix. */
   age: number;
-  /** What went silent when this is not where the car is now. */
+  /** What went silent, or null while this is where the car is. */
   lost: "car" | "gps" | null;
   /** Null while it drives. `atLeast` when nobody saw it come to its stop. */
   stopped: { seconds: number; atLeast: boolean } | null;
@@ -37,11 +35,7 @@ export type TrackPart = Outline & { from: number };
 
 type Stop = Fix & { atLeast: boolean; movingSince?: number };
 
-/**
- * The ground the car has driven on: a point is kept where none was, so that laps driven again and
- * again add nothing. Once there are too many, they are thinned to twice as far apart. A line starts
- * and ends on the ground it leaves and joins, so that a lap closes.
- */
+/** A line starts and ends on the ground it leaves and joins, so that a lap closes. */
 export class Ground {
   readonly outline: Outline = { lat: [], lon: [], starts: [] };
   readonly #metres: number;
@@ -53,7 +47,7 @@ export class Ground {
     this.#metres = metres;
   }
 
-  /** Another ground when this one had to be thinned. */
+  /** Returns another ground when this one had to be thinned. */
   with(point: Point): Ground {
     this.#add(point);
     const { lat, lon, starts } = this.outline;
@@ -95,10 +89,7 @@ export class Ground {
   }
 }
 
-/**
- * Where the car is in one recording, whether it moves, and the ground it has covered. Times are
- * seconds on the car's clock. What it did out of range is said to be unknown, never guessed.
- */
+/** Times are seconds on the car's clock. */
 export class Whereabouts {
   #ground = new Ground();
   #last: Fix | null = null;

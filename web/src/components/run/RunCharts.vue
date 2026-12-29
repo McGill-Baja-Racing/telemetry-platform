@@ -6,10 +6,6 @@ import RunChart from "./RunChart.vue";
 import { type Highlight, momentsOf, type Samples } from "./run.ts";
 import { removeSignals, setChart, type View } from "./views.ts";
 
-/**
- * A chart for each group of the shown signals, with the highlighted moments shaded. The default
- * slot goes above the charts.
- */
 const { groups, samples, view, highlight, moment } = defineProps<{
   runId: string;
   groups: Map<string, Signal[]>;
@@ -30,7 +26,6 @@ const marks = computed(() => {
 const picked = computed(() => pickedOf(allOf(groups), view.signals));
 const charts = computed(() => {
   const values = samples?.values;
-  // Their titles hold the place until the samples come.
   if (!values) return chartsOf(picked.value, {});
   return chartsOf(
     picked.value.filter(({ name }) => name in values),

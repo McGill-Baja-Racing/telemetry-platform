@@ -1,4 +1,3 @@
-/** The value that `share` of `values` are under, such as 0.5 for the median, or null for none. */
 export function quantile(values: number[], share: number) {
   if (values.length === 0) return null;
   const sorted = values.toSorted((a, b) => a - b);

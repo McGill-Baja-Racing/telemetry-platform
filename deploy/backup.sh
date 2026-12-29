@@ -1,6 +1,5 @@
 #!/bin/sh
-# Saves the database to deploy/backups and keeps two weeks of them. The backup service runs it with
-# --if-due, which does nothing while the last backup is less than a day old.
+# With --if-due, does nothing while the last backup is less than a day old.
 set -eu
 [ "${1-}" = --if-due ] && [ -n "$(find /backups -name '*.dump' -mmin -1440)" ] && exit 0
 file=/backups/$(date +%Y-%m-%d_%H%M%S).dump

@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * A line of small values that wraps, such as when a run started and how long it is. One wider than
- * the line is cut. `crit` marks a value that is wrong.
- */
 const { items } = defineProps<{
   items: { label: string; value: string; unit?: string; crit?: boolean }[];
 }>();

@@ -3,10 +3,6 @@ import { computed, ref } from "vue";
 import { useMyTeam } from "../../composables/useMyTeam.ts";
 import UiButton from "../ui/UiButton.vue";
 
-/**
- * Gives its slot the `items` of this browser's team, and folds the other teams' behind a button.
- * `keep` shows an item whatever its team. Attributes go on the button, to place it.
- */
 defineOptions({ inheritAttrs: false });
 const { items, teamOf, keep = () => false } = defineProps<{
   items: T[];

@@ -2,11 +2,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/*
- * Tailwind's default colours and type sizes are removed: only these tokens exist. These are the
- * dark theme, [data-theme="light"] below swaps them. `static` keeps unused ones, which charts and
- * team colours read as var(--color-…).
- */
+/* `static` keeps unused tokens: charts and team colours read them as var(--color-…). */
 @theme static {
   --color-*: initial;
   --color-transparent: transparent;
@@ -55,7 +51,6 @@
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
 
-  /* Text sizes, from axis labels (2xs) up to large figures (4xl). */
   --text-*: initial;
   --text-2xs: 11px;
   --text-2xs--line-height: 1.2;
@@ -83,7 +78,6 @@
   --font-weight-semibold: 620;
   --font-weight-bold: 680;
 
-  /* Nested corners stay concentric: a sm item inside an xl menu with 6 px of padding. */
   --radius-*: initial;
   --radius-xs: 3px;
   --radius-sm: 6px;
@@ -92,10 +86,7 @@
   --radius-xl: 12px;
   --radius-2xl: 14px;
 
-  /*
-   * Tailwind copies a shadow's value into its class, so a theme can't override --shadow-*:
-   * each colour picks its theme here with light-dark(light, dark).
-   */
+  /* Tailwind copies a shadow's value into its class, so themes pick with light-dark(). */
   --shadow-screen:
     0 0 0 1px light-dark(rgb(14 15 19 / 0.07), rgb(0 0 0 / 0.55)),
     0 1px 3px light-dark(rgb(14 15 19 / 0.05), transparent),
@@ -107,7 +98,6 @@
 
   --container-page: 81rem;
 
-  /* Motion: short and fast at the start. Live values, charts and menu highlights never animate. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --default-transition-timing-function: var(--ease-out);
   --animate-pop-in: pop-in 160ms var(--ease-out);
@@ -176,7 +166,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* On body, not html: the html size is the rem that every spacing class is a multiple of. */
+  /* Not on html: its font size is the rem that every spacing class is a multiple of. */
   body {
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);

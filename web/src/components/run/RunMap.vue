@@ -6,14 +6,13 @@ import type { Gate } from "./laps.ts";
 import { type Lap, lapAt, type Point, type Track } from "./run.ts";
 import TrackMap from "./TrackMap.vue";
 
-/** A run's map with the car at `cursor` seconds, and how far into the run or the lap `at` is. */
 const { track, laps, gates, range, cursor, at, lapsRead } = defineProps<{
   track: Track;
   laps: Lap[];
   gates: Gate[];
   range: Range | null;
   cursor: number;
-  /** The moment pointed at, in seconds. */
+  /** In seconds. */
   at: number | null;
   lapsRead: boolean;
 }>();

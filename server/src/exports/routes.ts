@@ -1,7 +1,9 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { db, sql } from "../db/index.ts";
+import { deleteRow, insertRow, updateRow } from "../db/rows.ts";
 import { exportFormats, recordings, signals } from "../db/schema.ts";
 import { calculate, checkSize, resolveNames } from "../formulas/calculate.ts";
 import { HOLD_MS, type Series } from "../formulas/evaluate.ts";
@@ -21,7 +23,6 @@ import {
 
 const TIMES = ["time", "utc"];
 
-/** The columns of a file and when it has a row, saved as a format or not. */
 type Sheet = Pick<typeof exportFormats.$inferInsert, "name" | "columns" | "rows">;
 
 function signalsOf(format: Pick<Sheet, "columns" | "rows">) {
@@ -76,7 +77,6 @@ function wholeOrOne<T extends z.ZodType<Asked>>(schema: T) {
 }
 
 const asked = { runs: runIds(100), ...span };
-/** `format` is every reading as logged, a saved format's id, or a sheet as JSON. */
 const csvQuery = wholeOrOne(
   z.object({
     ...asked,
@@ -102,16 +102,25 @@ function readSamples(id: number, canIds: number[] | null, fromMs: number, toMs: 
 type Run = ExportRun & { id: number; endMs: number };
 type Part = { from: number; to?: number };
 
-/** The runs asked for, in the order they were driven, or undefined when one does not exist. */
-async function readRuns(ids: number[]): Promise<Run[] | undefined> {
-  const found = await db
-    .select()
-    .from(recordings)
-    .where(inArray(recordings.id, ids))
-    .orderBy(asc(recordings.startedAt));
-  if (found.length < ids.length) return undefined;
-  return found.map((run) => ({ ...run, ...timesOf(run) }));
-}
+type Checked = { out: { query: Asked } };
+
+/** Goes after the query's check. */
+const withRuns = createMiddleware<{ Variables: { runs: Run[] } }, string, Checked>(
+  async (c, next) => {
+    const { runs } = c.req.valid("query");
+    const found = await db
+      .select()
+      .from(recordings)
+      .where(inArray(recordings.id, runs))
+      .orderBy(asc(recordings.startedAt));
+    if (found.length < runs.length) return c.json(notFound, 404);
+    c.set(
+      "runs",
+      found.map((run) => ({ ...run, ...timesOf(run) })),
+    );
+    await next();
+  },
+);
 
 function timesRead(run: Run, { from, to }: Part) {
   const span = msRange(run, from, to);
@@ -251,41 +260,28 @@ export const exportRoutes = new Hono()
       .orderBy(asc(exportFormats.team), asc(exportFormats.name));
     return c.json(rows);
   })
-  .post("/formats", formatJson, async (c) => {
-    const [saved] = await db.insert(exportFormats).values(c.req.valid("json")).returning();
-    return c.json(saved, 201);
-  })
+  .post("/formats", formatJson, async (c) =>
+    c.json(await insertRow(exportFormats, c.req.valid("json")), 201),
+  )
   .put("/formats/:id", idParam, formatJson, async (c) => {
-    const [saved] = await db
-      .update(exportFormats)
-      .set(c.req.valid("json"))
-      .where(eq(exportFormats.id, c.req.valid("param").id))
-      .returning();
+    const saved = await updateRow(exportFormats, c.req.valid("param").id, c.req.valid("json"));
     return saved ? c.json(saved) : c.json(noFormat, 404);
   })
   .delete("/formats/:id", idParam, async (c) => {
-    const [deleted] = await db
-      .delete(exportFormats)
-      .where(eq(exportFormats.id, c.req.valid("param").id))
-      .returning({ id: exportFormats.id });
+    const deleted = await deleteRow(exportFormats, c.req.valid("param").id);
     return deleted ? c.body(null, 204) : c.json(noFormat, 404);
   })
-  /** How many readings the runs have, of one signal or of them all: the rows of some exports. */
-  .get("/readings", validated("query", readingsQuery), async (c) => {
-    const { runs: ids, signal, ...part } = c.req.valid("query");
-    const runs = await readRuns(ids);
-    if (!runs) return c.json(notFound, 404);
+  .get("/readings", validated("query", readingsQuery), withRuns, async (c) => {
+    const { signal, ...part } = c.req.valid("query");
     const names = signal === undefined ? undefined : await resolveNames([signal]);
     if (names?.error) return c.json({ error: names.error }, 400);
     let count = 0;
-    for (const run of runs) count += await countReadings(run, names, part);
+    for (const run of c.var.runs) count += await countReadings(run, names, part);
     return c.json({ count });
   })
-  /** An error midway aborts the download, rather than leave a file that looks complete. */
-  .get("/csv", validated("query", csvQuery), async (c) => {
-    const { runs: ids, format: chosen, decimal, ...part } = c.req.valid("query");
-    const runs = await readRuns(ids);
-    if (!runs) return c.json(notFound, 404);
+  .get("/csv", validated("query", csvQuery), withRuns, async (c) => {
+    const { format: chosen, decimal, ...part } = c.req.valid("query");
+    const { runs } = c.var;
 
     let body: AsyncGenerator<string>;
     let name = "Raw log";

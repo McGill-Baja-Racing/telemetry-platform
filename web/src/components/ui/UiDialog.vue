@@ -10,11 +10,7 @@ import {
 } from "reka-ui";
 import UiIconButton from "./UiIconButton.vue";
 
-/**
- * A window over the page for a task that needs room, such as writing a formula. The default slot is
- * its content. Escape or the close button closes it; a click beside it does not, or what was typed
- * would be lost.
- */
+/** A click beside it does not close it, or what was typed would be lost. */
 const { title } = defineProps<{ title: string }>();
 const open = defineModel<boolean>("open", { required: true });
 </script>

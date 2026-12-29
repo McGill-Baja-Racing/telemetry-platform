@@ -20,7 +20,7 @@ const teamShares = async (signals: string[]) => {
 test("a team's view changes for the others once shared, and yours never does", async () => {
   name.value = "Powertrain";
   view.value.signals = ["engine_rpm"];
-  expect(isChanged.value).toBe(false); // The server has no views: nothing to share with.
+  expect(isChanged.value).toBe(false);
 
   server.value = { teams: [] };
   expect(isChanged.value).toBe(true);

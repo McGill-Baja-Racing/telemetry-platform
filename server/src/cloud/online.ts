@@ -7,7 +7,6 @@ export type Cloud = {
 /** Something is wrong with what was exchanged, not with the connection: the rest can go on. */
 export class Refused extends Error {}
 
-/** Signs in to the online server. Send the result as the `cookie` header of what follows. */
 export async function signIn(cloud: Cloud) {
   const response = await request(cloud, "/api/session", {
     method: "POST",
@@ -20,19 +19,17 @@ export async function signIn(cloud: Cloud) {
     .join("; ");
 }
 
-/**
- * Asks the online server for `path`. Throws `Refused`, with what it said, on any answer but a
- * success or 304.
- */
+const TIMEOUT_MS = 60_000;
+
 export async function request(cloud: Cloud, path: string, init: RequestInit) {
-  const response = await fetch(new URL(path, cloud.url), init);
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const response = await fetch(new URL(path, cloud.url), { signal, ...init });
   if (response.ok || response.status === 304) return response;
   throw new Refused(`${cloud.url} answered ${response.status}: ${await response.text()}`);
 }
 
 const seen = new Map<string, { etag: string; content: unknown }>();
 
-/** The JSON at `path`, which the online server does not send again while nothing in it changes. */
 export async function readUnlessSame<T>(cloud: Cloud, cookie: string, path: string) {
   const last = seen.get(path);
   const headers = { cookie, "if-none-match": last?.etag ?? "" };

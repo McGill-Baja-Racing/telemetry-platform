@@ -3,7 +3,6 @@ import { RECORD_BYTES } from "./log-format.ts";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 /** A start waits up to 3 s for the GPS time that names the log. */
-/** A start waits up to 3 s for the GPS time that names the log. */
 const COMMAND_TIMEOUT_MS = 10_000;
 
 const logsSchema = z.array(z.object({ name: z.string(), size_bytes: z.number() }));
@@ -56,10 +55,7 @@ export type SignalInfo = { name: string; node: string; units: string };
 
 export type MasterStatus = z.infer<typeof statusSchema>;
 
-/**
- * `timestampMs` is on the car's clock, as in the log, `stale` says it is over 500 ms old, and
- * `sequence` counts its samples since live started.
- */
+/** Car clock, as in logs. `stale`: over 500 ms old. `sequence`: samples since live began. */
 export type LiveSample = {
   canId: number;
   value: number;
@@ -68,7 +64,6 @@ export type LiveSample = {
   stale: boolean;
 };
 
-/** `status` is the HTTP status of the car's answer, `message` what it said. */
 export class MasterError extends Error {
   readonly status: number;
 
@@ -81,7 +76,6 @@ export class MasterError extends Error {
 
 const command = () => ({ method: "POST", signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS) });
 
-/** The API is defined in ESP32DataLogger, `master-node/src/web/web_server.c`. */
 export class Master {
   readonly url: string;
 
@@ -115,7 +109,7 @@ export class Master {
     return (await response.text()).split("\n").filter((line) => line !== "");
   }
 
-  /** Without a name, the log is named after the GPS time, or numbered without a fix. */
+  /** Without a name, the car uses the GPS time, or a number without a fix. */
   startLogging(name?: string): Promise<MasterStatus> {
     const query = name ? `?${new URLSearchParams({ name })}` : "";
     return this.read(statusSchema, `/api/logging/start${query}`, command());
@@ -130,7 +124,7 @@ export class Master {
     await this.request(`/api/logs/rename?${query}`, command());
   }
 
-  /** The token of the only viewer the master takes, until `stopLive` or 10 s without `readLive`. */
+  /** The car takes one viewer, and drops it after 10 s without `readLive`. */
   async startLive(): Promise<string> {
     return (await this.read(leaseSchema, "/api/live/start", { method: "POST" })).token;
   }
@@ -148,10 +142,6 @@ export class Master {
     await this.request(`/api/live/stop?token=${token}`, { method: "POST" });
   }
 
-  /**
-   * `bin` is the file as recorded, `utc` its companion with the GPS time of each sample. The master
-   * answers 404 for a `.utc` that does not exist, and 400 when its firmware predates `utc`.
-   */
   async download(
     name: string,
     format: "bin" | "utc",

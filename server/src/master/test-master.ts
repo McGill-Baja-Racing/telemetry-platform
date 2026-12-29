@@ -12,7 +12,7 @@ const masterClock = () => Math.floor(performance.now() - bootedAt);
 
 type FakeSignal = { id: number; name: string; node: string; units: string; hz: number };
 
-/** The signals of `live_data.c`, with the rates the car really sends them at. */
+/** From `live_data.c`, with the rates the car really sends at. */
 const signals: FakeSignal[] = [
   { id: 0x0b1, name: "front_brake_pressure", node: "brake_node_1", units: "psi", hz: 100 },
   { id: 0x0b2, name: "rear_brake_pressure", node: "brake_node_1", units: "psi", hz: 100 },
@@ -36,7 +36,6 @@ const signals: FakeSignal[] = [
   { id: 0x703, name: "engine_rpm_aim", node: "aim_evo4s", units: "rpm", hz: 20 },
 ];
 
-/** [middle, swing] of each signal's made-up values, as the integers the car sends. */
 const shapes: Record<string, [middle: number, swing: number]> = {
   psi: [350, 340],
   mg: [0, 900],
@@ -68,9 +67,8 @@ function speedBetween([from, to]: ReturnType<typeof placeAt>[]) {
 }
 
 /**
- * A car for tests: the answers of `web_server.c`, one request at a time as its single task gives
- * them, even to a client that has left. A recording started here leaves a log in `logs`, on the
- * same clock as its live samples; one that was `running` from the start leaves an empty file.
+ * Like the car's single task, answers one request at a time, even after its client left. A
+ * recording that was `running` from the start leaves an empty log.
  */
 export class FakeMaster {
   logger: "idle" | "running" | "stopping" = "idle";
@@ -79,7 +77,8 @@ export class FakeMaster {
   gpsWaitMs = 0;
   bytesPerSecond = Number.POSITIVE_INFINITY;
   missingBytes = 0;
-  /** Nodes that stopped sending, and when on the car's clock. */
+  unreadable = "";
+  /** When each node stopped sending, on the car's clock. */
   silent = new Map<string, number>();
   hasOtherViewer = false;
   lapSeconds = 40;
@@ -296,6 +295,7 @@ export class FakeMaster {
     const bytes = this.logs.get(file);
     if (!bytes) return fail(response, 404, "Log file not found");
     response.writeHead(200, { "content-type": "application/octet-stream" });
+    if (file === this.unreadable) return response.destroy();
     const sent = bytes.subarray(0, bytes.length - this.missingBytes);
     for (let at = 0; at < sent.length && !response.destroyed; at += CHUNK_BYTES) {
       response.write(sent.subarray(at, at + CHUNK_BYTES));
@@ -324,7 +324,7 @@ export class FakeMaster {
     this.#lease.expiresAt = performance.now() + LEASE_MS;
     const samples = signals.flatMap((signal) => {
       const { count, at } = this.#times(signal, now);
-      // Those from before live started were not kept for it.
+      // The car counts only from the start of live.
       const sequence = count - this.#times(signal, this.#lease?.startedMs ?? 0).count;
       if (sequence <= 0) return [];
       const timestamp_ms = at(count - 1);

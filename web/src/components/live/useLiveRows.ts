@@ -5,13 +5,11 @@ import { client } from "../../api.ts";
 import type { Outline } from "../run/run.ts";
 import { grownTrack, keptRows } from "./rows.ts";
 
-/**
- * The car's values as they come, `rate` rows a second. It stops while the tab is hidden: the car
- * then has nothing to send. Pausing freezes what is shown, and rows keep coming.
- */
+const STALLED_SECONDS = 5;
+
 export function useLiveRows(rate: () => string) {
   const visibility = useDocumentVisibility();
-  const { data, error } = useEventSource(
+  const { data, error, eventSource, open } = useEventSource(
     () =>
       visibility.value === "visible"
         ? client.api.live.stream.$path({ query: { rate: rate() } })
@@ -29,7 +27,7 @@ export function useLiveRows(rate: () => string) {
   const track = shallowRef<Outline>({ lat: [], lon: [], starts: [] });
   const placedAt = shallowRef(new Date());
   const now = useNow({ scheduler: (update) => useIntervalFn(update, 1000) });
-  // Several rows can come before the page draws: a watcher that waits for it would miss some.
+  // Sync: several rows can come before the page draws, and none may be missed.
   watch(
     data,
     (row) => {
@@ -42,6 +40,15 @@ export function useLiveRows(rate: () => string) {
     { flush: "sync" },
   );
 
+  const silentSeconds = computed(
+    () => Math.max(now.value.getTime() - placedAt.value.getTime(), 0) / 1000,
+  );
+  // A dead Wi-Fi link closes nothing. A stream that is closed opens again by itself.
+  useIntervalFn(() => {
+    const isClosed = eventSource.value?.readyState === EventSource.CLOSED;
+    if (silentSeconds.value > STALLED_SECONDS && !isClosed) open();
+  }, STALLED_SECONDS * 1000);
+
   return {
     rows: computed(() => frozen.value ?? rows.value),
     paused: computed({
@@ -52,9 +59,7 @@ export function useLiveRows(rate: () => string) {
     }),
     place,
     track,
-    silentSeconds: computed(
-      () => Math.max(now.value.getTime() - placedAt.value.getTime(), 0) / 1000,
-    ),
+    silentSeconds,
     lost: computed(() => error.value !== null),
   };
 }

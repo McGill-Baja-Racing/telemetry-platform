@@ -53,15 +53,15 @@ pnpm dev                              # http://localhost:6173
 
 On the car's Wi-Fi, `pnpm dev` talks to the real car. Remove `MASTER_URL` from `server/.env` to prevent it.
 
-| Command                            | What it does                                                      |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| `pnpm check`                       | lint, format, unused code, missing docs and types, as the CI does |
-| `pnpm fix`                         | repairs the format                                                |
-| `pnpm test`                        | every test, in a database of their own                            |
-| `pnpm dupes`                       | finds copied code                                                 |
-| `pnpm bench 20`                    | times the import and the charts of a run of 20 million samples    |
-| `pnpm --filter server db:generate` | turns a change of `db/schema.ts` into a migration                 |
-| `pnpm --filter server db:studio`   | browses the database                                              |
+| Command                            | What it does                                                   |
+| ---------------------------------- | -------------------------------------------------------------- |
+| `pnpm check`                       | lint, format, unused or copied code and types, as the CI does  |
+| `pnpm fix`                         | repairs the format                                             |
+| `pnpm test`                        | every test, in a database of their own                         |
+| `pnpm dupes`                       | finds copied code                                              |
+| `pnpm bench 20`                    | times the import and the charts of a run of 20 million samples |
+| `pnpm --filter server db:generate` | turns a change of `db/schema.ts` into a migration              |
+| `pnpm --filter server db:studio`   | browses the database                                           |
 
 ### Where things go
 

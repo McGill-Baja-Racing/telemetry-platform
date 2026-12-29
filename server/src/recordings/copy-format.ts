@@ -1,7 +1,6 @@
 /**
- * Samples as PostgreSQL's binary `COPY` reads and writes them, which takes a third of the time of
- * its text format. A row is `(time, recording_id, can_id, value)`: how many columns it has, then the
- * size of each one and its value.
+ * PostgreSQL's binary `COPY`, 3 times faster than its text. A row is its number of columns, then
+ * the size of each one and its value.
  */
 
 /** PostgreSQL counts microseconds from 2000-01-01. */
@@ -42,7 +41,6 @@ export function readRow(rows: Buffer, offset: number): SampleRow {
   };
 }
 
-/** The rows in what a `COPY` sends, many at a time, wherever its chunks are cut. */
 export async function* wholeRows(copied: AsyncIterable<Buffer>) {
   let waiting: Buffer[] = [];
   let size = 0;

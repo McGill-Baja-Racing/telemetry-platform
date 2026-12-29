@@ -12,14 +12,12 @@ import {
 } from "@lucide/vue";
 import type { Component } from "vue";
 
-/** `phone` puts the entry in the phone's tab bar too. */
 export type NavItem = {
   label: string;
   to: string;
   icon: Component;
   color?: string;
   phone?: boolean;
-  /** Pages reached from this one, on which it stays selected. */
   also?: string[];
 };
 
@@ -40,7 +38,6 @@ export const teamNav: NavItem[] = [
   { label: "Chassis", to: "/teams/chassis", icon: Wrench, color: "chassis" },
 ];
 
-/** The team named `label`, such as "Powertrain". */
 export function teamNamed(label: string | undefined) {
   return teamNav.find((each) => each.label === label);
 }

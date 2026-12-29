@@ -5,10 +5,6 @@ import type { ChartSeries, ChartSettings } from "../chart/types.ts";
 import RunChartOptions from "./RunChartOptions.vue";
 import RunSpectrum from "./RunSpectrum.vue";
 
-/**
- * A chart of the run with its options, over time or as the frequencies of its signals `names` in
- * the range shown of the run `runId`.
- */
 defineProps<{
   runId: string;
   names: string[];

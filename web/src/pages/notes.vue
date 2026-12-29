@@ -18,7 +18,6 @@ import { useQueryParam } from "../composables/useQueryParam.ts";
 import { momentFormat } from "../format.ts";
 import { teamOptions } from "../navigation.ts";
 
-/** Every run's notes, searched or narrowed to a team. */
 const ALL = "all";
 const search = useQueryParam("q");
 const team = useQueryParam("team", ALL);
@@ -52,7 +51,7 @@ function runLine(run: Note["run"]) {
       />
     </div>
 
-    <UiLoading v-if="error || !notes" what="the notes" :error @retry="refetch()" />
+    <UiLoading v-if="!notes" what="the notes" :error @retry="refetch()" />
     <p v-else-if="notes.length === 0" class="text-faint">
       {{ filtered ? "No note matches" : "No notes yet" }}{{ isNarrowed ? ` for ${car?.name}` : "" }}
       <AllCarsButton />

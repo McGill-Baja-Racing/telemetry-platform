@@ -100,7 +100,6 @@ function straightOf(path: Place[]): Point {
   return { lat: best.middle.lat, lon: best.middle.lon };
 }
 
-/** Where to start the laps of a run, or null when it is not made of laps. */
 export function findStartLine(track: Track): Point | null {
   const driving = track.speed.flatMap((speed, fix) => (speed >= DRIVING_SPEED ? [fix] : []));
   if (driving.length === 0) return null;
@@ -139,7 +138,6 @@ async function startLineOf(track: Track) {
   });
 }
 
-/** The laps of a run from the start line found for it, less those that are not one round. */
 export async function findCircuitLaps(track: Track) {
   const line = await startLineOf(track);
   if (!line) return { lines: [], gate: null, sectors: [], laps: [] };

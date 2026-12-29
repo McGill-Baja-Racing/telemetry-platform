@@ -8,10 +8,6 @@ import UiIssue from "../ui/UiIssue.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import UiValue from "../ui/UiValue.vue";
 
-/**
- * One of the two sides compared: the pickers of its run and lap, who drove and when, the time of the
- * lap or of the run, and why it has no lap. Without a `number`, the whole run is compared.
- */
 const { id, runs, run, laps, number, time, problem } = defineProps<{
   id?: string;
   runs: (Option & { group?: string })[];

@@ -7,7 +7,6 @@ import UiProgress from "../ui/UiProgress.vue";
 import UiStatus from "../ui/UiStatus.vue";
 import type { LogImport } from "./logImport.ts";
 
-/** Where the import of a log file stands, under the title of Runs. */
 const { state } = defineProps<{ state: LogImport }>();
 const emit = defineEmits<{ cancel: []; dismiss: [] }>();
 </script>

@@ -9,10 +9,8 @@ import { liveRoutesOf, relayOf } from "./routes.ts";
 /** Longer than the 6 s of silence that make a car lost. */
 export const patience = { timeout: 12_000, interval: 50 };
 
-/** Rows with values: the empty ones only keep the time going. */
 export const filled = (rows: LiveRow[]) => rows.filter((row) => Object.keys(row.values).length > 0);
 
-/** A fake car and a server that reads it, over real connections, until the end of the test. */
 export async function connectCar({ onTestFinished }: TestContext, setUp: Partial<FakeMaster> = {}) {
   const master = Object.assign(new FakeMaster(), setUp);
   const masterUrl = await master.listen();

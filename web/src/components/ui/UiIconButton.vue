@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** A button that shows only an icon. `label` is what screen readers and the tooltip say. */
 const { label, size = "md" } = defineProps<{ label: string; size?: "md" | "sm" }>();
 </script>
 

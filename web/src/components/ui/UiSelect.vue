@@ -14,7 +14,7 @@ import {
   PopoverRoot,
   PopoverTrigger,
 } from "reka-ui";
-import { computed, inject, ref, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from "vue";
 import { matches } from "../../search.ts";
 import { fieldId } from "./field.ts";
 import { groupRows, ROWS_AT_ONCE } from "./table.ts";
@@ -22,10 +22,7 @@ import type { Option } from "./types.ts";
 import UiMore from "./UiMore.vue";
 import UiPickerButton from "./UiPickerButton.vue";
 
-/**
- * Picks one value from a list, searchable when long. Give a `label` when no UiFormRow names it. A
- * class goes on the button: Reka's root renders no element.
- */
+/** Attributes go on the button: Reka's root renders no element. */
 defineOptions({ inheritAttrs: false });
 const {
   options,
@@ -48,7 +45,10 @@ const touch = useMediaQuery("(pointer: coarse)");
 
 const open = ref(false);
 const search = ref("");
-const drawn = ref(ROWS_AT_ONCE);
+/** The rows drawn are the ones around this one: 5,000 runs at once froze the page for 9 s. */
+const start = ref(0);
+const above = ref(0);
+const below = ref(ROWS_AT_ONCE);
 const index = computed(() => options.findIndex((option) => option.value === model.value));
 const picked = computed(() => options[index.value]);
 const found = computed(() =>
@@ -57,14 +57,33 @@ const found = computed(() =>
   ),
 );
 const groups = computed(() =>
-  groupRows(found.value.slice(0, drawn.value), undefined, ({ group }) => group ?? ""),
+  groupRows(
+    found.value.slice(Math.max(start.value - above.value, 0), start.value + below.value),
+    undefined,
+    ({ group }) => group ?? "",
+  ),
 );
 
+function drawAround(row: number) {
+  start.value = Math.max(row, 0);
+  above.value = ROWS_AT_ONCE;
+  below.value = ROWS_AT_ONCE;
+}
+watch(search, () => drawAround(0));
 watch(open, () => {
   search.value = "";
-  drawn.value = index.value + ROWS_AT_ONCE;
+  drawAround(index.value);
 });
+
 const listbox = useTemplateRef("listbox");
+const content = useTemplateRef("content");
+watch(above, async () => {
+  const list: HTMLElement | undefined = content.value?.$el;
+  if (!list) return;
+  const fromEnd = list.scrollHeight - list.scrollTop;
+  await nextTick();
+  list.scrollTop = list.scrollHeight - fromEnd;
+});
 </script>
 
 <template>
@@ -103,7 +122,11 @@ const listbox = useTemplateRef("listbox");
               class="h-10 w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-faint pointer-coarse:h-12 pointer-coarse:text-lg"
             />
           </div>
-          <ListboxContent class="min-h-0 flex-1 overflow-y-auto p-1.5 outline-none">
+          <ListboxContent
+            ref="content"
+            class="min-h-0 flex-1 overflow-y-auto p-1.5 outline-none"
+            :style="{ overflowAnchor: 'none' }"
+          >
             <div class="relative">
               <p v-if="found.length === 0" class="px-2.5 py-2 text-faint">Nothing matches “{{ search }}”</p>
               <ListboxGroup v-for="part in groups" :key="`${part.name} ${part.rows[0].value}`">
@@ -122,7 +145,8 @@ const listbox = useTemplateRef("listbox");
                   <span class="size-3.5 flex-none"><ListboxItemIndicator><Check class="size-3.5" /></ListboxItemIndicator></span>
                 </ListboxItem>
               </ListboxGroup>
-              <UiMore v-model="drawn" :total="found.length" />
+              <UiMore v-model="above" :total="start" class="top-0" />
+              <UiMore v-model="below" :total="found.length - start" />
             </div>
           </ListboxContent>
         </ListboxRoot>

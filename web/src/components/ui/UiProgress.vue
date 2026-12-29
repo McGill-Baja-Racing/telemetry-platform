@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A progress bar. `value` goes from 0 to 1. */
+/** `value` goes from 0 to 1. */
 const { value, label } = defineProps<{ value: number; label?: string }>();
 </script>
 

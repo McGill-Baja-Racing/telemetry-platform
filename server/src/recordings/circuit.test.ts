@@ -7,7 +7,6 @@ const { east, north, toPoint } = planeAt(PADDOCK);
 
 type Spot = [x: number, y: number];
 
-/** `metres` driven at 36 km/h along `route`, at 5 Hz, with fixes that drift by 2 m. */
 function drive(route: (driven: number) => Spot, metres: number) {
   const track = emptyTrack();
   for (let i = 0; i * 2 <= metres; i++) {

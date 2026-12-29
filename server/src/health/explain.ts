@@ -1,8 +1,4 @@
-/**
- * What each health code means for someone who is not from electronics. Causes come from the
- * firmware's comments, and what to check from them and from its `docs/HARDWARE.md`: add nothing
- * that they do not say.
- */
+/** Causes and checks come from the firmware's comments and HARDWARE.md: add nothing else. */
 import type { Code } from "./decode.ts";
 
 export type Tone = "warn" | "crit";
@@ -153,7 +149,6 @@ export const EXPLANATIONS: Record<ProblemCode, Explanation> = {
   },
 };
 
-/** The IMU's driver says what to check when it does not answer. */
 export const SENSOR_CHECKS: Record<string, string> = {
   mpu_node_3: "Check 3V3, ground, SDA, SCL, CS held high and the pull-ups.",
 };

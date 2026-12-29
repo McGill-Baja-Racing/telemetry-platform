@@ -144,7 +144,7 @@ test("everything saved on one server reaches the other, once", async () => {
   };
   await exchange();
   connection.restore();
-  // The sign-in, then nothing new to read: a phone's connection must not carry it all each time.
+  // The sign-in, then nothing new to read.
   expect(answers).toEqual([204, 304]);
   await expectSame();
   expect(await savedOn(online)).toEqual(before);
@@ -160,7 +160,6 @@ test("a cut before or after the online server's work leaves no duplicate", async
   };
   await expect(exchange()).rejects.toThrow();
   expect(await textsOf(online)).toEqual([]);
-  // The other one waits for its run.
   expect(laptop.waitingChanges()).toBe(1);
 
   connection.current = async (answer, bindings) => {
@@ -208,7 +207,6 @@ test("a note changed on both servers is kept twice, a driver is the last one typ
   await edit(laptop, here, "Changed at the track");
   await setDriver(laptop, run.here, "Remy");
 
-  // Cut once the laptop has decided: it must not keep the other note a second time.
   connection.current = async (answer, bindings) =>
     isSending(bindings) ? new Response("Cut", { status: 502 }) : answer();
   await expect(exchange()).rejects.toThrow("502");

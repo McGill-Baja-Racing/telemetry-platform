@@ -7,10 +7,6 @@ import UiPage from "../ui/UiPage.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import type { TeamDay } from "./teamDay.ts";
 
-/**
- * The frame of a team's page: the day it shows, what the car did not record that day, then the
- * team's figures and tables in the slot. A run opened from here shows this team's charts.
- */
 const { team, day, sensor, lines = [] } = defineProps<{
   team: string;
   day: TeamDay;

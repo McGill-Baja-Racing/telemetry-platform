@@ -1,7 +1,3 @@
-/**
- * Each value as the mean of the values within `seconds / 2` of it, for a calmer line. Nulls stay
- * null and are left out of the means, so a silence longer than `seconds` is never bridged.
- */
 export function smooth(time: number[], values: (number | null)[], seconds: number) {
   const half = seconds / 2;
   const smoothed: (number | null)[] = values.map(() => null);

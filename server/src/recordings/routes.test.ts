@@ -11,7 +11,6 @@ const GPS_SPEED = 1792;
 const GPS_LATITUDE = 1793;
 const GPS_LONGITUDE = 1794;
 
-/** The GPS track is a 50 m circle around this point, driven anticlockwise once every 20 s. */
 const CENTRE = { lat: 45.5, lon: -73.6 };
 const RADIUS_M = 50;
 const METRES_PER_DEGREE = 111_195;
@@ -41,10 +40,6 @@ function fixAt(ms: number, degrees: number): Logged[] {
 const record = (samples: Logged[]) =>
   addRecording({ startMs: START_MS, durationMs: 100_000, samples });
 
-/**
- * 100 s of engine RPM at 100 Hz, steady at 3000 except a spike then a dip 130 ms apart, and GPS
- * at 5 Hz that drops out between 60 and 80 s.
- */
 beforeAll(async () => {
   const samples: Logged[] = [];
   for (let ms = 0; ms <= 100_000; ms += 10) {
@@ -144,10 +139,29 @@ test("lists the signals a recording has", async () => {
   expect(signals).toContainEqual({ name: "gps_latitude", node: "master_gps", units: "°" });
 });
 
-test("returns the GPS track in degrees with the distance driven", async () => {
-  const { time, lat, lon, distance } = await parseResponse(
+async function track() {
+  const packed = await parseResponse(
     client.api.recordings[":id"].track.$get({ param: { id: String(recordingId) } }),
   );
+  const unpack = ({ per, steps }: { per: number; steps: number[] }) => {
+    let sum = 0;
+    return steps.map((step) => {
+      sum += step;
+      return sum / per;
+    });
+  };
+  const { time, lat, lon, speed, distance } = packed;
+  return {
+    time: unpack(time),
+    lat: unpack(lat),
+    lon: unpack(lon),
+    speed: unpack(speed),
+    distance: unpack(distance),
+  };
+}
+
+test("returns the GPS track in degrees with the distance driven", async () => {
+  const { time, lat, lon, distance } = await track();
   expect(time).toHaveLength(402);
   expect([lat[0], lon[0]]).toEqual([
     expect.closeTo(onCircle(0).lat, 6),
@@ -202,11 +216,9 @@ test("splits laps at the sector lines, in the order the car meets them", async (
 });
 
 test("gives the speed along the track, and the top one in the runs list", async () => {
-  const track = await parseResponse(
-    client.api.recordings[":id"].track.$get({ param: { id: String(recordingId) } }),
-  );
-  expect(track.speed).toHaveLength(track.time.length);
-  expect(new Set(track.speed)).toEqual(new Set([20]));
+  const { speed, time } = await track();
+  expect(speed).toHaveLength(time.length);
+  expect(new Set(speed)).toEqual(new Set([20]));
 
   const runs = await parseResponse(client.api.recordings.$get());
   expect(runs.find((run) => run.id === recordingId)?.topSpeed).toBe(20);

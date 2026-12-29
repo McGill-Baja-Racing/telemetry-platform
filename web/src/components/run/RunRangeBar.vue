@@ -1,40 +1,15 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "@lucide/vue";
-import { useQuery } from "@tanstack/vue-query";
 import { computed } from "vue";
 import { formatClock, formatLap, formatValue } from "../../format.ts";
 import { usePageChartView } from "../chart/useChartView.ts";
-import type { Note } from "../notes/notes.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
-import { readSamples } from "./queries.ts";
-import RunOverview from "./RunOverview.vue";
 import { type Lap, lapOf, sectorOf } from "./run.ts";
 
-/**
- * What the charts show, ways to zoom, to step from lap to lap and back to the whole lap or run, and
- * the whole run strip.
- */
-const { runId, signal, laps, duration, notes } = defineProps<{
-  runId: string;
-  signal?: string;
-  laps: Lap[];
-  duration: number;
-  notes: Note[];
-}>();
-const emit = defineEmits<{ note: [note: Note] }>();
+const { laps } = defineProps<{ laps: Lap[] }>();
 
 const view = usePageChartView();
-const { data: samples } = useQuery({
-  queryKey: ["overview", computed(() => runId), computed(() => signal)],
-  queryFn: () => readSamples({ id: runId }, [signal ?? ""], 500, null),
-  enabled: computed(() => signal !== undefined),
-});
-const overview = computed(() => {
-  const data = samples.value;
-  const values = data?.values[signal ?? ""];
-  return data && values ? { time: data.time, values } : undefined;
-});
 const range = view.view;
 const inLap = computed(() => (range.value ? lapOf(laps, range.value) : undefined));
 const narrowest = computed(() => {
@@ -53,7 +28,6 @@ const label = computed(() => {
   return `Lap ${index + 1} of ${laps.length}, ${whole ? formatLap(lap.end - lap.start) : times}`;
 });
 
-/** The laps that the arrows go to. */
 const beside = computed((): { previous?: Lap; next?: Lap } => {
   if (!range.value) return { previous: laps.at(-1), next: laps[0] };
   if (inLap.value) {
@@ -101,15 +75,6 @@ const modifier = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
         </UiIconButton>
       </div>
     </div>
-    <RunOverview
-      v-if="overview"
-      :time="overview.time"
-      :values="overview.values"
-      :duration
-      :laps
-      :notes
-      @note="emit('note', $event)"
-    />
-    <div v-else-if="signal" class="h-10 rounded-md bg-sunk" />
+    <slot />
   </div>
 </template>
