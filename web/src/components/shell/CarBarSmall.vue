@@ -35,10 +35,8 @@ const {
         <CarNumber size="sm" :idle="state === 'offline'">{{ number }}</CarNumber>
         <span class="grid min-w-0 flex-1 leading-tight">
           <CarStateLabel :state class="text-sm" />
-          <span class="truncate text-xs text-faint">
-            <UiStatus v-if="alert" tone="crit">{{ alert }}</UiStatus>
-            <template v-else>{{ detail }}</template>
-          </span>
+          <UiStatus v-if="alert" tone="crit" class="min-w-0 text-xs"><span class="truncate">{{ alert }}</span></UiStatus>
+          <span v-else class="truncate text-xs text-faint">{{ detail }}</span>
         </span>
         <ChevronRight v-if="to && !(onMark && isMarkable(state))" class="text-faint" />
       </component>

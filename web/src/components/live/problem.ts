@@ -19,7 +19,9 @@ export function problemOf(line: string): { tone: Tone; title: string; effect?: s
 }
 
 export function alertOf(lines: string[]) {
-  const [first, ...others] = lines.map(read).filter(({ tone }) => tone === "crit");
-  if (!first) return undefined;
-  return `${first.title}: ${first.words}${others.length ? `, +${others.length} more` : ""}`;
+  const [first, ...others] = lines
+    .map(read)
+    .filter(({ tone }) => tone === "crit")
+    .flatMap(({ title, words = "" }) => words.split("; ").map((word) => `${title}: ${word}`));
+  return others.length ? `${first}, +${others.length} more` : first;
 }

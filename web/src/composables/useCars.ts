@@ -19,8 +19,12 @@ function carOn<T extends { since: string }>(cars: T[], day: string) {
 type Run = { startedAt: string } | { startedAt: string; gpsTime: boolean; importedAt: string };
 
 /** Without GPS time a run starts in 1970, so its import dates it. */
+export function dateOf(run: Run) {
+  return "gpsTime" in run && !run.gpsTime ? run.importedAt : run.startedAt;
+}
+
 export function carOf<T extends { since: string }>(cars: T[], run: Run) {
-  return carOn(cars, localDay("gpsTime" in run && !run.gpsTime ? run.importedAt : run.startedAt));
+  return carOn(cars, localDay(dateOf(run)));
 }
 
 export const useCars = createSharedComposable(() => {

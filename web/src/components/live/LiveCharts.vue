@@ -99,7 +99,7 @@ onKeyStroke(" ", (event) => {
     </template>
     <template #actions>
       <LiveControls v-model:history="history" v-model:rate="rate" v-model:paused="paused" :groups class="max-lg:hidden" />
-      <UiButton class="lg:hidden" :disabled="state !== 'recording'" @click="stop.mutate()">
+      <UiButton variant="primary" class="lg:hidden" :disabled="state !== 'recording'" @click="stop.mutate()">
         <Square />{{ state === "stopping" ? "Stopping" : "Stop recording" }}
       </UiButton>
     </template>
