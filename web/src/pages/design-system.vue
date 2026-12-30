@@ -78,7 +78,7 @@ const states: { state: CarState; detail?: string }[] = [
   { state: "recording", detail: "Endurance loop, second stint, 5:03" },
   { state: "starting" },
   { state: "idle", detail: "Last run: evening-test" },
-  { state: "reconnecting", detail: "No data for 0:06, still recording" },
+  { state: "reconnecting", detail: "Last heard 0:06 ago, was recording" },
   { state: "offline", detail: "Last seen at 17:12" },
   { state: "connected", detail: "Logs are collected automatically" },
 ];

@@ -26,4 +26,6 @@ test("the car bar says what stops data, and not a mere warning", () => {
   expect(alertOf([silent, "error: master: SD card write failed"])).toBe(
     "Engine node: not responding, +1 more",
   );
+  const several = "error: master: CAN sends failed; off the CAN bus; GPS has no fix";
+  expect(alertOf([several, silent])).toBe("Logger: CAN sends failed, +3 more");
 });

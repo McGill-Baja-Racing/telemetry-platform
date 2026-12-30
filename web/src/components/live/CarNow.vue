@@ -10,7 +10,7 @@ import UiSection from "../ui/UiSection.vue";
 import { useLiveSignals } from "./liveSignals.ts";
 import { problemOf } from "./problem.ts";
 
-const { car } = useCar();
+const { car, state } = useCar();
 const { data: signals } = useLiveSignals();
 
 const states: Record<string, { tone: Tone; word: string }> = {
@@ -25,7 +25,8 @@ const states: Record<string, { tone: Tone; word: string }> = {
 /** The master reports the nodes by number, such as 5 for `engine_node_5`. */
 const nodes = computed(() => {
   const status = car.value?.status;
-  if (status?.logger !== "running") return [];
+  // Firmware 3.0 only watches the nodes while it records.
+  if (!status || Object.values(status.nodes).includes("off")) return [];
   const sent = chartableSignals(signals.value ?? []);
   const known = (signals.value ?? []).map(({ node }) => node);
   const row = (node: string, reported: string) => ({
@@ -37,6 +38,15 @@ const nodes = computed(() => {
     row(known.find((name) => name.endsWith(`_node_${id}`)) ?? `Node ${id}`, reported),
   );
   return [...byNumber, row("aim_evo4s", status.aim)];
+});
+
+/** Without those that the nodes below already tell. */
+const problems = computed(() => {
+  const silent = nodes.value.filter(({ tone }) => tone === "crit").map(({ name }) => name);
+  return (car.value?.problems ?? []).filter((line) => {
+    const { title, effect } = problemOf(line);
+    return effect !== "Not responding" || !silent.includes(title);
+  });
 });
 
 const counters = computed(() => {
@@ -53,10 +63,13 @@ const counters = computed(() => {
 </script>
 
 <template>
-  <UiSection v-if="nodes.length || car?.problems.length" title="Right now">
+  <UiSection
+    v-if="state !== 'offline' && (nodes.length || problems.length)"
+    :title="state === 'reconnecting' ? 'When last heard' : 'Right now'"
+  >
     <div class="grid grid-cols-1 gap-8">
-      <ul v-if="car?.problems.length" class="grid grid-cols-1">
-        <li v-for="line in car.problems" :key="line" class="border-t border-line">
+      <ul v-if="problems.length" class="grid grid-cols-1">
+        <li v-for="line in problems" :key="line" class="border-t border-line">
           <UiIssue v-bind="problemOf(line)" />
         </li>
       </ul>

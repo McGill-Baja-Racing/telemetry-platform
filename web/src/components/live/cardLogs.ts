@@ -26,10 +26,9 @@ export function useCardLogs() {
     refetchInterval: 10_000,
     enabled: hasCar,
   });
-  const lastLog = computed(() => logs.value?.find((log) => log.name === car.value?.status?.file));
   const lastRun = computed(() => {
-    const id = lastLog.value?.runId;
+    const id = logs.value?.find((log) => log.name === car.value?.status?.file)?.runId;
     return id === undefined ? undefined : `/runs/${id}`;
   });
-  return { logs, error, refetch, lastLog, lastRun };
+  return { logs, error, refetch, lastRun };
 }

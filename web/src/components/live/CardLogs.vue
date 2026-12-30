@@ -2,8 +2,10 @@
 import { Pencil } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { formatValue } from "../../format.ts";
-import { nameStyle } from "../run/run.ts";
+import { dateOf } from "../../composables/useCars.ts";
+import { formatClock, formatValue } from "../../format.ts";
+import { useRecordings } from "../run/queries.ts";
+import { durationOf, nameStyle } from "../run/run.ts";
 import type { Column } from "../ui/types.ts";
 import UiButton from "../ui/UiButton.vue";
 import UiIconButton from "../ui/UiIconButton.vue";
@@ -14,14 +16,29 @@ import { logStates, useCardLogs } from "./cardLogs.ts";
 import { logTitle } from "./logName.ts";
 import RenameLog from "./RenameLog.vue";
 
-const { logs, error, refetch } = useCardLogs();
+const { short } = defineProps<{ short?: boolean }>();
+const { logs: onCard, error, refetch } = useCardLogs();
+const { data: runs } = useRecordings();
 
 const columns: Column[] = [
-  { key: "name", label: "Log", fill: true },
-  { key: "size", label: "Size", align: "right", optional: true },
+  { key: "name", label: "Name", fill: true },
+  { key: "duration", label: "Duration", align: "right" },
+  { key: "size", label: "Size", align: "right", optional: "wide" },
   { key: "state", label: "State" },
   { key: "rename", label: "" },
 ];
+
+/** Newest first: a log on its way comes before the runs, and one that gave no run after them. */
+const logs = computed(() => {
+  const byId = new Map(runs.value?.map((run) => [run.id, run]));
+  return onCard.value
+    ?.map((log) => {
+      const run = byId.get(log.runId ?? 0);
+      const date = run ? Date.parse(dateOf(run)) : 0;
+      return { ...log, run, date: log.state === "waiting" ? Number.POSITIVE_INFINITY : date };
+    })
+    .toSorted((a, b) => b.date - a.date);
+});
 
 const FIRST = 5;
 const all = ref(false);
@@ -39,6 +56,7 @@ const renaming = ref<string>();
           {{ logTitle(row.name) }}
         </component>
       </template>
+      <template #cell-duration="{ row }">{{ row.run && formatClock(durationOf(row.run), false) }}</template>
       <template #cell-size="{ row }">{{ formatValue(row.sizeBytes / 1e6, 1) }} MB</template>
       <template #cell-state="{ row }">
         <span v-if="row.state === 'collected'" class="text-muted">{{ logStates.collected.word }}</span>
@@ -50,7 +68,7 @@ const renaming = ref<string>();
         </UiIconButton>
       </template>
     </UiTable>
-    <UiButton v-if="logs.length > FIRST && !all" variant="quiet" size="sm" class="-ml-2.5 justify-self-start" @click="all = true">
+    <UiButton v-if="logs.length > FIRST && !all && !short" variant="quiet" size="sm" class="-ml-2.5 justify-self-start" @click="all = true">
       Show all {{ logs.length }}
     </UiButton>
   </template>

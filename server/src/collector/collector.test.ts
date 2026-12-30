@@ -8,7 +8,7 @@ import { Master } from "../master/client.ts";
 import { RECORD_BYTES } from "../master/log-format.ts";
 import { record } from "../master/test-logs.ts";
 import { deleteRecordings } from "../recordings/test-recordings.ts";
-import { cardLogs, sync } from "./collector.ts";
+import { cardLogs, status, sync } from "./collector.ts";
 
 const RENAMED = "collector_test_renamed.bin";
 const runs = () => db.select().from(recordings).where(eq(recordings.name, RENAMED));
@@ -72,8 +72,11 @@ test("collects the other logs when the car cannot read one of them", async (cont
   for (const name of ["a_damaged.bin", RENAMED]) {
     master.logs.set(name, Buffer.concat([record(0x0b1, 1, 1), record(0x0b1, 2, 3)]));
   }
+  const before = status.finished;
   await sync(new Master(masterUrl));
+  expect(status.finished).toBe(before + 1);
   await sync(new Master(masterUrl));
+  expect(status.finished).toBe(before + 3);
   expect(await cardLogs()).toContainEqual(
     expect.objectContaining({ name: RENAMED, state: "collected" }),
   );

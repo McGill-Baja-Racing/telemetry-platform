@@ -43,8 +43,8 @@ const situation = computed(() => {
       return recordingSeconds === null ? name : `${name}, ${formatClock(recordingSeconds, false)}`;
     case "reconnecting":
       return silence === null
-        ? "Still recording"
-        : `No data for ${formatClock(silence, false)}, still recording`;
+        ? undefined
+        : `Last heard ${formatClock(silence, false)} ago, was recording`;
     case "offline":
       return silence === null
         ? undefined

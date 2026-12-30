@@ -23,10 +23,17 @@ type Task = { log: string; step: "downloading" | "importing"; progress: number }
 type CollectorStatus = {
   master: "online" | "offline";
   current: Task | null;
+  /** Collected or failed: a page that polls can miss a short `current`, not this count. */
+  finished: number;
   lastError: { message: string; at: Date } | null;
 };
 
-export const status: CollectorStatus = { master: "offline", current: null, lastError: null };
+export const status: CollectorStatus = {
+  master: "offline",
+  current: null,
+  finished: 0,
+  lastError: null,
+};
 
 const RETRY_MS = 10 * 60_000;
 const failedLogs = new Map<string, number>();
@@ -152,6 +159,7 @@ async function collect(master: Master, log: MasterLog, signals: Map<number, Sign
     });
   } finally {
     status.current = null;
+    status.finished++;
     await rm(path, { force: true });
   }
 }

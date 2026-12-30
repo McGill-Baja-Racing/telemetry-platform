@@ -172,7 +172,6 @@ export class FakeMaster {
 
   #nodeState(id: string) {
     if (id === "6") return "disabled";
-    if (this.logger !== "running") return "off";
     return this.#offline().some((node) => node.endsWith(`_${id}`)) ? "offline" : "active";
   }
 
