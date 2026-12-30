@@ -6,20 +6,17 @@ import UiMenu from "../ui/UiMenu.vue";
 import UiTextField from "../ui/UiTextField.vue";
 import type { SheetColumn } from "./formats.ts";
 
-/** With `several` runs, the first column of `lines` is their names, not one of `columns`. */
-const { lines, fixed, several } = defineProps<{
-  lines: string[][];
-  fixed?: boolean;
-  several?: boolean;
-}>();
+/** `lines` can start with columns that are not in `columns`: the run, the lap and its time. */
+const { lines, fixed } = defineProps<{ lines: string[][]; fixed?: boolean }>();
 const columns = defineModel<SheetColumn[]>("columns", { required: true });
 
 const rows = computed(() => lines.slice(1));
 const headings = computed(() => {
-  return (lines[0] ?? []).map((label, i) => {
+  const [first = []] = lines;
+  return first.map((label, i) => {
     const cells = rows.value.map((row) => row[i]).filter(Boolean);
-    const numbers = cells.every((cell) => Number.isFinite(Number(cell.replace(",", "."))));
-    const column = several ? i - 1 : i;
+    const numbers = cells.every((cell) => Number.isFinite(Number(cell.replace(",", ".").replace(":", ""))));
+    const column = i - (first.length - columns.value.length);
     return {
       label,
       numbers: cells.length > 0 && numbers,

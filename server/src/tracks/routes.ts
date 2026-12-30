@@ -36,23 +36,25 @@ export function readTracks() {
     .orderBy(trackLines.createdAt, trackLines.id);
 }
 
+/** For each run, a moment inside each skipped lap, in seconds from the start of the run. */
+export async function readSkipped() {
+  const moments = await db
+    .select({
+      run: skippedLaps.recordingId,
+      at: sql<number>`extract(epoch from ${skippedLaps.at} - ${recordings.startedAt})::float8`,
+    })
+    .from(skippedLaps)
+    .innerJoin(recordings, eq(recordings.id, skippedLaps.recordingId));
+  const skipped: Record<string, number[]> = {};
+  for (const { run, at } of moments) {
+    skipped[run] ??= [];
+    skipped[run].push(at);
+  }
+  return skipped;
+}
+
 export const trackRoutes = new Hono()
-  .get("/", async (c) => {
-    const tracks = await readTracks();
-    const moments = await db
-      .select({
-        run: skippedLaps.recordingId,
-        at: sql<number>`extract(epoch from ${skippedLaps.at} - ${recordings.startedAt})::float8`,
-      })
-      .from(skippedLaps)
-      .innerJoin(recordings, eq(recordings.id, skippedLaps.recordingId));
-    const skipped: Record<string, number[]> = {};
-    for (const { run, at } of moments) {
-      skipped[run] ??= [];
-      skipped[run].push(at);
-    }
-    return c.json({ tracks, skipped });
-  })
+  .get("/", async (c) => c.json({ tracks: await readTracks(), skipped: await readSkipped() }))
   .post("/", linesBody, async (c) => c.json(await insertRow(trackLines, c.req.valid("json")), 201))
   .put("/:id", idParam, linesBody, async (c) => {
     const saved = await updateRow(trackLines, c.req.valid("param").id, c.req.valid("json"));

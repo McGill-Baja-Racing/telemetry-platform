@@ -9,7 +9,7 @@ import UiIconButton from "../ui/UiIconButton.vue";
 import UiTable from "../ui/UiTable.vue";
 import UiTag from "../ui/UiTag.vue";
 import type { Gate } from "./laps.ts";
-import { bestSectors, type Lap, lapGap, type Point, sectorGaps, sectorsOf, stoppedTime, type Track } from "./run.ts";
+import { bestSectors, type Lap, lapGap, type Point, sectorGaps, stoppedTime, type Track } from "./run.ts";
 import TrackMap from "./TrackMap.vue";
 
 const { runId, laps, best, track, gates } = defineProps<{
@@ -50,7 +50,7 @@ function timesOf(lap: Lap) {
     best: lap === best,
     gap: other && lapGap(lap, other),
   };
-  const sectors = sectorsOf(lap).map((range, i) => {
+  const sectors = lap.sectors.map((range, i) => {
     if (!range) return null;
     const text = formatValue(range[1] - range[0], 1);
     // As shown: GPS is no more precise than that, so equal times are all the best.

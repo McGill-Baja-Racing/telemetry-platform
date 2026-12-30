@@ -13,7 +13,9 @@ export type Sheet = Pick<Draft, "id" | "name" | "columns" | "rows"> & {
   raw?: boolean;
 };
 
-export const hasSignal = ({ columns }: Sheet) => columns.some(({ signal }) => !times[signal]);
+/** Lap and sector times are worth a file without any signal. */
+export const hasData = ({ columns, rows }: Sheet) =>
+  "per" in rows || columns.some(({ signal }) => !times[signal]);
 
 export function builtInSheets(recorded: Recorded[], charted: string[]) {
   const signals = recorded.filter(isReadable);
@@ -32,8 +34,16 @@ export function builtInSheets(recorded: Recorded[], charted: string[]) {
     columns: [newColumn("time"), newColumn("utc"), ...columnsOf(signals)],
     rows,
   };
+  const figures = [newColumn("gps_speed", "km/h", "mean")];
+  const lap: Sheet = { key: "lap", name: "Lap times", columns: figures, rows: { per: "lap" } };
+  const sector: Sheet = {
+    key: "sector",
+    name: "Sector times",
+    columns: figures,
+    rows: { per: "sector" },
+  };
   const raw: Sheet = { ...every, key: rawLog.id, name: rawLog.name, raw: true };
-  return { charts, every, raw };
+  return { charts, every, lap, sector, raw };
 }
 
 const EDITED = "edited";
@@ -45,12 +55,12 @@ export function useSheet(recorded: MaybeRefOrGetter<Recorded[] | undefined>) {
   const sheets = computed((): Sheet[] => {
     const signals = toValue(recorded);
     if (!signals || formats.isPending.value) return [];
-    const { charts, every, raw } = builtInSheets(signals, view.value.signals);
+    const { raw, ...others } = builtInSheets(signals, view.value.signals);
     const saved = (formats.data.value ?? []).map((format) => ({
       ...format,
       key: String(format.id),
     }));
-    return [charts, every, ...saved, raw];
+    return [...Object.values(others), ...saved, raw];
   });
 
   const key = useLocalStorage("export-sheet", "charts");

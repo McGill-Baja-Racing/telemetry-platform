@@ -40,10 +40,14 @@ export function columnLabel(signal: string) {
   return times[signal]?.label ?? signalLabel(signal);
 }
 
-export function newColumn(signal: string, unit?: string) {
-  const heading =
-    times[signal]?.heading ?? (unit ? `${signalLabel(signal)} (${unit})` : signalLabel(signal));
-  return { signal, heading };
+/** What a row per lap or sector can say of a signal over it. */
+export const stats = ["mean", "max", "min"] as const;
+export type Stat = (typeof stats)[number];
+
+export function newColumn(signal: string, unit?: string, stat?: Stat): SheetColumn {
+  const label = stat ? `${signalLabel(signal)} ${stat}` : signalLabel(signal);
+  const heading = times[signal]?.heading ?? (unit ? `${label} (${unit})` : label);
+  return { signal, heading, stat };
 }
 
 export function csvFields(line: string, decimal: "." | "," = ".") {

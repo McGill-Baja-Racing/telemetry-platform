@@ -7,6 +7,7 @@ import {
   hasDriven,
   isForgettable,
   isOnTrack,
+  type Lap,
   lapAt,
   lapGap,
   lapOf,
@@ -27,8 +28,8 @@ import {
 
 test("finds the lap of a moment and the fastest lap", () => {
   const laps = [
-    { start: 5, end: 25, distance: 300, splits: [] },
-    { start: 25, end: 43, distance: 300, splits: [] },
+    { start: 5, end: 25, distance: 300, sectors: [] },
+    { start: 25, end: 43, distance: 300, sectors: [] },
   ];
   expect(lapAt(laps, 25)).toBe(1);
   expect(lapAt(laps, 4)).toBe(-1);
@@ -56,8 +57,8 @@ test("finds the moments a signal is above or below a value", () => {
 
 test("finds the lap a range lies in, to the millisecond", () => {
   const laps = [
-    { start: 5.0004, end: 25.1236, distance: 300, splits: [] },
-    { start: 25.1236, end: 43, distance: 300, splits: [] },
+    { start: 5.0004, end: 25.1236, distance: 300, sectors: [] },
+    { start: 25.1236, end: 43, distance: 300, sectors: [] },
   ];
   expect(lapOf(laps, [5, 25.124])).toEqual({ index: 0, lap: laps[0], whole: true });
   expect(lapOf(laps, [30, 40])).toEqual({ index: 1, lap: laps[1], whole: false });
@@ -79,7 +80,7 @@ test("describes a run, with its distance and laps once they are known", () => {
     { label: "Started", value: "No GPS time" },
     { label: "Duration", value: "12:41" },
   ]);
-  const laps = [{ start: 5, end: 94.5, distance: 900, splits: [] }];
+  const laps = [{ start: 5, end: 94.5, distance: 900, sectors: [] }];
   expect(runFacts(run, 4321, laps).slice(2)).toEqual([
     { label: "Distance", value: "4.3", unit: "km" },
     { label: "Laps", value: "1, best 1:29.5" },
@@ -103,7 +104,7 @@ test("says a run nobody named by its date alone in a picker, when GPS gave one",
 });
 
 test("names a part of a run by its lap when it is a whole one", () => {
-  const laps = [{ start: 5, end: 25, distance: 300, splits: [] }];
+  const laps = [{ start: 5, end: 25, distance: 300, sectors: [] }];
   expect(partLabel(laps, [5, 25])).toBe("Lap 1");
   expect(partLabel(laps, [6, 25])).toBe("0:06 to 0:25");
   expect(partLabel([], [1780.4, 1983])).toBe("29:40 to 33:03");
@@ -117,18 +118,25 @@ test("draws no track for a car that stayed in place, or without two fixes", () =
   expect(hasDriven({ lat: [], lon: [] })).toBe(false);
 });
 
+const lapWith = (start: number, end: number, ...sectors: Lap["sectors"]) => ({
+  start,
+  end,
+  distance: 300,
+  sectors,
+});
+
 test("compares the sectors of two laps in the tenths shown", () => {
-  const other = { start: 0, end: 30, distance: 300, splits: [9.94, 20] };
-  const lap = { start: 30, end: 59.7, distance: 300, splits: [39.86, 50.2] };
+  const lap = lapWith(30, 59.7, [30, 39.86], [39.86, 50.2], [50.2, 59.7]);
+  const other = lapWith(0, 30, [0, 9.94], [9.94, 20], [20, 30]);
   expect(sectorGaps(lap, other)).toEqual([0, 0.2, -0.5]);
-  expect(sectorGaps(lap, { ...other, splits: [null, 20] })).toEqual([null, null, -0.5]);
+  expect(sectorGaps(lap, lapWith(0, 30, null, null, [20, 30]))).toEqual([null, null, -0.5]);
 });
 
 test("times each sector, but not the ones around a line the car missed", () => {
   const laps = [
-    { start: 0, end: 30, distance: 300, splits: [9, 19] },
-    { start: 30, end: 58, distance: 300, splits: [40, 48] },
-    { start: 58, end: 80, distance: 250, splits: [66, null] },
+    lapWith(0, 30, [0, 9], [9, 19], [19, 30]),
+    lapWith(30, 58, [30, 40], [40, 48], [48, 58]),
+    lapWith(58, 80, [58, 66], null, null),
   ];
   expect(laps.map(sectorTimes)).toEqual([
     [9, 10, 11],
@@ -136,7 +144,7 @@ test("times each sector, but not the ones around a line the car missed", () => {
     [8, null, null],
   ]);
   expect(bestSectors(laps)).toEqual([8, 8, 10]);
-  expect(sectorTimes({ ...laps[0], splits: [] })).toEqual([]);
+  expect(sectorTimes(lapWith(0, 30))).toEqual([]);
   expect(bestSectors([])).toEqual([]);
   expect(bestSectors([{ ...laps[0], skipped: true }, laps[1]])).toEqual([10, 8, 10]);
   expect(sectorOf(laps[1], [40.0004, 48])).toBe(2);
@@ -154,7 +162,7 @@ const track = {
 };
 
 test("puts lines at equal distances over a lap, and counts its stops", () => {
-  const lap = { start: 0, end: 40, distance: 200, splits: [] };
+  const lap = { start: 0, end: 40, distance: 200, sectors: [] };
   expect(equalSectors(track, lap, 4)).toEqual(
     [5, 10, 16].map((fix) => ({ lat: 45.5, lon: track.lon[fix] })),
   );

@@ -7,9 +7,9 @@ import UiButton from "../ui/UiButton.vue";
 import UiCheckbox from "../ui/UiCheckbox.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import UiTextField from "../ui/UiTextField.vue";
-import { columnLabel, newColumn, type SheetColumn, times } from "./formats.ts";
+import { columnLabel, newColumn, type SheetColumn, type Stat, stats, times } from "./formats.ts";
 import SaveFormat from "./SaveFormat.vue";
-import { hasSignal, type Sheet } from "./sheet.ts";
+import { hasData, type Sheet } from "./sheet.ts";
 
 const { sheet, options, signals } = defineProps<{
   sheet: Sheet;
@@ -20,10 +20,11 @@ const picked = defineModel<string>("picked", { required: true });
 const emit = defineEmits<{ columns: [columns: SheetColumn[]] }>();
 
 const units = computed(() => new Map(signals.map(({ name, units }) => [name, units])));
+const perLap = computed(() => "per" in sheet.rows);
 /** A saved format can ask for signals that this run does not have. */
 const names = computed(() => [
   ...new Set([
-    ...Object.keys(times),
+    ...(perLap.value ? [] : Object.keys(times)),
     ...units.value.keys(),
     ...sheet.columns.map(({ signal }) => signal),
   ]),
@@ -35,15 +36,16 @@ const found = computed(() =>
     .filter(({ name, label }) => matches(`${label} ${name}`, query.value.trim())),
 );
 
-const isTicked = (name: string) => sheet.columns.some(({ signal }) => signal === name);
-function tick(name: string, on: boolean) {
-  const others = sheet.columns.filter(({ signal }) => signal !== name);
-  const column = newColumn(name, units.value.get(name));
+const isTicked = (name: string, figure?: Stat) =>
+  sheet.columns.some(({ signal, stat }) => signal === name && stat === figure);
+function tick(name: string, on: boolean, figure?: Stat) {
+  const others = sheet.columns.filter(({ signal, stat }) => signal !== name || stat !== figure);
+  const column = newColumn(name, units.value.get(name), figure);
   if (!on) emit("columns", others);
   else emit("columns", times[name] ? [column, ...others] : [...others, column]);
 }
 
-const savable = computed(() => !sheet.raw && hasSignal(sheet));
+const savable = computed(() => !sheet.raw && hasData(sheet));
 const saving = ref<{ id?: number }>();
 function show(format: string) {
   picked.value = format;
@@ -57,8 +59,24 @@ function show(format: string) {
     <UiTextField v-model="query" type="search" label="Find a signal" placeholder="Find a signal"><Search /></UiTextField>
     <ul class="-mx-2 min-h-0 flex-1 overflow-y-auto">
       <li v-for="{ name, label, unit } in found" :key="name">
+        <div v-if="perLap" class="flex min-h-8 items-center gap-0.5 px-2 py-1 pointer-coarse:min-h-11 pointer-coarse:py-0">
+          <span class="min-w-0 flex-1 wrap-anywhere">{{ label }}</span>
+          <button
+            v-for="stat in stats"
+            :key="stat"
+            type="button"
+            :aria-label="`${label} ${stat}`"
+            :aria-pressed="isTicked(name, stat)"
+            class="h-6 cursor-pointer rounded-sm px-1.5 text-xs font-medium capitalize transition-colors pointer-coarse:h-11 pointer-coarse:min-w-11"
+            :class="isTicked(name, stat) ? 'bg-ink text-on-ink' : 'text-faint hover:bg-hover hover:text-fg'"
+            @click="tick(name, !isTicked(name, stat), stat)"
+          >
+            {{ stat }}
+          </button>
+        </div>
         <!-- biome-ignore lint/a11y/noLabelWithoutControl: it wraps the box, which has its own name -->
         <label
+          v-else
           class="flex min-h-8 items-center gap-2.5 rounded-sm px-2 py-1 pointer-coarse:min-h-11"
           :class="sheet.raw ? 'opacity-40' : 'cursor-pointer hover:bg-hover'"
         >

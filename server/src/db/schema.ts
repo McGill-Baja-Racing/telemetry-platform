@@ -75,8 +75,11 @@ export const exportFormats = pgTable("export_formats", {
   id: rowId(),
   name: text().notNull(),
   team: text().notNull(),
-  columns: jsonb().$type<{ signal: string; heading: string }[]>().notNull(),
-  rows: jsonb().$type<{ hz: number } | { signal: string }>().notNull(),
+  /** `stat` is for a row per lap or sector, where none means the mean. */
+  columns: jsonb()
+    .$type<{ signal: string; heading: string; stat?: "mean" | "max" | "min" }[]>()
+    .notNull(),
+  rows: jsonb().$type<{ hz: number } | { signal: string } | { per: "lap" | "sector" }>().notNull(),
 });
 
 export const formulas = pgTable("formulas", {

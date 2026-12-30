@@ -5,9 +5,10 @@ import { z } from "zod";
 import { db, sql } from "../db/index.ts";
 import { deleteRow, insertRow, updateRow } from "../db/rows.ts";
 import { exportFormats, recordings, signals } from "../db/schema.ts";
-import { calculate, checkSize, resolveNames } from "../formulas/calculate.ts";
+import { calculate, checkSize, type Names, resolveNames } from "../formulas/calculate.ts";
 import { HOLD_MS, type Series } from "../formulas/evaluate.ts";
 import { msRange, notFound, samplesBetween, timesOf } from "../recordings/lookup.ts";
+import { readStats } from "../recordings/stats.ts";
 import { divisorOf, unitsOf } from "../recordings/units.ts";
 import { idParam, inOrder, runIds, span, urlId, validated } from "../requests.ts";
 import {
@@ -20,31 +21,43 @@ import {
   type Sample,
   wideRows,
 } from "./csv.ts";
+import { clockTime, type Per, readLapRows, shownTime } from "./laps.ts";
 
 const TIMES = ["time", "utc"];
 
 type Sheet = Pick<typeof exportFormats.$inferInsert, "name" | "columns" | "rows">;
 
 function signalsOf(format: Pick<Sheet, "columns" | "rows">) {
-  const names = format.columns
-    .map((column) => column.signal)
-    .filter((name) => !TIMES.includes(name));
-  return "signal" in format.rows ? [...names, format.rows.signal] : names;
+  const names = format.columns.map((column) => column.signal);
+  if ("per" in format.rows) return names;
+  const signals = names.filter((name) => !TIMES.includes(name));
+  return "signal" in format.rows ? [...signals, format.rows.signal] : signals;
 }
+
+const per = z.enum(["lap", "sector"]);
 
 const sheet = z
   .object({
     name: z.string().trim().min(1).max(60),
     columns: z
-      .array(z.object({ signal: z.string().min(1), heading: z.string().trim().min(1).max(80) }))
-      .min(1)
+      .array(
+        z.object({
+          signal: z.string().min(1),
+          heading: z.string().trim().min(1).max(80),
+          stat: z.enum(["mean", "max", "min"]).optional(),
+        }),
+      )
       .max(100),
     rows: z.union([
       z.object({ hz: z.number().int().min(1).max(1000) }),
       z.object({ signal: z.string().min(1) }),
+      z.object({ per }),
     ]),
   })
-  .refine((format) => signalsOf(format).length > 0, { message: "Add a signal" });
+  .refine(
+    (format) => "per" in format.rows || (format.columns.length > 0 && signalsOf(format).length > 0),
+    { message: "Add a signal" },
+  );
 
 const formatBody = sheet
   .safeExtend({ team: z.string().trim().min(1).max(40) })
@@ -82,9 +95,12 @@ const csvQuery = wholeOrOne(
     ...asked,
     format: z.union([z.literal("all"), urlId, sheetText]),
     decimal: z.enum([".", ","]).default("."),
+    times: z.enum(["seconds", "clock"]).default("seconds"),
   }),
 );
-const readingsQuery = wholeOrOne(z.object({ ...asked, signal: z.string().min(1).optional() }));
+const readingsQuery = wholeOrOne(
+  z.object({ ...asked, signal: z.string().min(1).optional(), per: per.optional() }),
+);
 
 const noFormat = { error: "No such format" };
 const CURSOR_ROWS = 10_000;
@@ -101,6 +117,7 @@ function readSamples(id: number, canIds: number[] | null, fromMs: number, toMs: 
 
 type Run = ExportRun & { id: number; endMs: number };
 type Part = { from: number; to?: number };
+type Written = Part & { decimal: Decimal; times: "seconds" | "clock" };
 
 type Checked = { out: { query: Asked } };
 
@@ -142,8 +159,6 @@ async function* allSignalsCsv(runs: Run[], part: Part, decimal: Decimal) {
     yield* longRows(readSamples(run.id, null, fromMs, toMs), run, info, withRun, decimal);
   }
 }
-
-type Names = Awaited<ReturnType<typeof resolveNames>>;
 
 /** Calculated samples are merged in as signal `-index - 1`, already in physical units. */
 async function* withCalculated(batches: AsyncIterable<Sample[]> | Sample[][], outputs: Series[]) {
@@ -191,7 +206,48 @@ async function countReadings(run: Run, names: Names | undefined, part: Part) {
   return count;
 }
 
-async function* formatCsv(runs: Run[], format: Sheet, names: Names, part: Part, decimal: Decimal) {
+function lapHeadings(per: Per, unit: string) {
+  return per === "lap"
+    ? ["Lap", `Lap time${unit}`, "Left out"]
+    : ["Lap", "Sector", `Sector time${unit}`, "Left out"];
+}
+
+function timeCell(range: [number, number] | null, per: Per, { decimal, times }: Written) {
+  if (!range) return null;
+  const seconds = shownTime(range, per);
+  return times === "clock" ? clockTime(seconds).replace(".", decimal) : seconds;
+}
+
+async function* lapsCsv(
+  runs: Run[],
+  columns: Sheet["columns"],
+  per: Per,
+  names: Names,
+  written: Written,
+) {
+  const { decimal } = written;
+  const withRun = runs.length > 1;
+  const headings = lapHeadings(per, written.times === "clock" ? "" : " (s)");
+  headings.push(...columns.map(({ heading }) => heading));
+  yield csvLine(withRun ? ["Run", ...headings] : headings, decimal);
+  for (const run of runs) {
+    for (const { place, leftOut, range } of await readLapRows(run, per, written)) {
+      // One query per row: TimescaleDB takes 60 times longer over times that come from a join.
+      const stats = range && (await readStats(run.id, names, msRange(run, ...range)));
+      const figures = columns.map(({ signal, stat = "mean" }) => {
+        const value = stats?.[signal]?.[stat] ?? null;
+        return stat === "mean" && value !== null ? Number(value.toPrecision(6)) : value;
+      });
+      const cells = [...place, timeCell(range, per, written), leftOut ? "yes" : "", ...figures];
+      yield csvLine(withRun ? [run.name, ...cells] : cells, decimal);
+    }
+  }
+}
+
+async function* formatCsv(runs: Run[], format: Sheet, names: Names, written: Written) {
+  if ("per" in format.rows)
+    return yield* lapsCsv(runs, format.columns, format.rows.per, names, written);
+  const { decimal, ...part } = written;
   const withRun = runs.length > 1;
   const headings = format.columns.map((column) => column.heading);
   yield csvLine(withRun ? ["Run", ...headings] : headings, decimal);
@@ -272,15 +328,19 @@ export const exportRoutes = new Hono()
     return deleted ? c.body(null, 204) : c.json(noFormat, 404);
   })
   .get("/readings", validated("query", readingsQuery), withRuns, async (c) => {
-    const { signal, ...part } = c.req.valid("query");
+    const { signal, per, ...part } = c.req.valid("query");
     const names = signal === undefined ? undefined : await resolveNames([signal]);
     if (names?.error) return c.json({ error: names.error }, 400);
     let count = 0;
-    for (const run of c.var.runs) count += await countReadings(run, names, part);
+    for (const run of c.var.runs) {
+      count += per
+        ? (await readLapRows(run, per, part)).length
+        : await countReadings(run, names, part);
+    }
     return c.json({ count });
   })
   .get("/csv", validated("query", csvQuery), withRuns, async (c) => {
-    const { format: chosen, decimal, ...part } = c.req.valid("query");
+    const { format: chosen, decimal, times, ...part } = c.req.valid("query");
     const { runs } = c.var;
 
     let body: AsyncGenerator<string>;
@@ -296,7 +356,7 @@ export const exportRoutes = new Hono()
         const { span, fromMs } = timesRead(run, part);
         await checkSize(run.id, names.calculated, names.canIds, fromMs, span.toMs);
       }
-      body = formatCsv(runs, format, names, part, decimal);
+      body = formatCsv(runs, format, names, { ...part, decimal, times });
       name = format.name;
     }
 

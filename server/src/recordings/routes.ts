@@ -7,10 +7,10 @@ import { calculatedFrom, resolveNames } from "../formulas/calculate.ts";
 import { CAN_ID_SPEED } from "../master/log-format.ts";
 import { id, idParam, inOrder, linePoints, logName, span, validated } from "../requests.ts";
 import { readArchived, saveArchived } from "./archive.ts";
-import { findCircuitLaps } from "./circuit.ts";
+import { findRunLaps } from "./circuit.ts";
 import { dated, msRange, notFound, withTimes } from "./lookup.ts";
 import { readSeries } from "./series.ts";
-import { findLaps, packTrack, readTrack } from "./track.ts";
+import { packTrack, readTrack } from "./track.ts";
 import { unitsOf } from "./units.ts";
 
 const range = {
@@ -134,9 +134,6 @@ export const recordingRoutes = new Hono()
     return c.json(packTrack(await readTrack(c.req.valid("param").id, c.var.times.startMs)));
   })
   .get("/:id/laps", idParam, withTimes, validated("query", lapsQuery), async (c) => {
-    const { id } = c.req.valid("param");
-    const { lines } = c.req.valid("query");
-    const track = await readTrack(id, c.var.times.startMs);
-    const asked = lines.length > 0 ? findLaps(track, lines) : null;
-    return c.json(asked?.gate ? { ...asked, lines } : await findCircuitLaps(track));
+    const track = await readTrack(c.req.valid("param").id, c.var.times.startMs);
+    return c.json(await findRunLaps(track, c.req.valid("query").lines));
   });

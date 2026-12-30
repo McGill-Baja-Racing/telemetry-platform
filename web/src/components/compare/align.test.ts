@@ -5,7 +5,7 @@ function steadyLap(start: number, seconds: number, metres: number, value: (t: nu
   const fixes = Array.from({ length: seconds + 1 }, (_, i) => i);
   const time = Array.from({ length: seconds * 10 + 1 }, (_, i) => start + i / 10);
   return {
-    lap: { start, end: start + seconds, distance: metres, splits: [] },
+    lap: { start, end: start + seconds, distance: metres, sectors: [] },
     track: {
       time: fixes.map((t) => start + t),
       distance: fixes.map((t) => 500 + (t * metres) / seconds),

@@ -138,10 +138,16 @@ async function startLineOf(track: Track) {
   });
 }
 
-export async function findCircuitLaps(track: Track) {
+async function findCircuitLaps(track: Track) {
   const line = await startLineOf(track);
   if (!line) return { lines: [], gate: null, sectors: [], laps: [] };
   const found = findLaps(track, [line]);
   const length = median(found.laps.map((lap) => lap.distance));
   return { ...found, lines: [line], laps: found.laps.filter(isRound(length)) };
+}
+
+/** `lines` are those the team placed. Without one on the track, the start line is found. */
+export async function findRunLaps(track: Track, lines: Point[]) {
+  const asked = lines.length > 0 ? findLaps(track, lines) : null;
+  return asked?.gate ? { ...asked, lines } : findCircuitLaps(track);
 }
