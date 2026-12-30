@@ -14,9 +14,9 @@ export function useCollector() {
   });
   const queryClient = useQueryClient();
   watch(
-    [() => collector.value?.current?.log, () => collector.value?.toFetch],
-    ([, toFetch = 0], [finished, before = 0]) => {
-      if (!finished && toFetch >= before) return;
+    [() => collector.value?.finished, () => collector.value?.toFetch],
+    ([finished, toFetch = 0], [finishedBefore = finished, toFetchBefore = 0]) => {
+      if (finished === finishedBefore && toFetch >= toFetchBefore) return;
       queryClient.invalidateQueries({ queryKey: ["recordings"] });
       queryClient.invalidateQueries({ queryKey: ["card"] });
     },
