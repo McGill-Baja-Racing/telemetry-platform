@@ -35,7 +35,6 @@ type Problem = {
   tone: Tone;
   title: string;
   effect: string;
-  cause: string;
   check?: string;
   signals: string[];
   /** The most times a node counted; 0 for what only a status shows. */
@@ -179,11 +178,11 @@ function toProblem(tally: Tally, run: Times): Problem {
     ...explanation,
     ...(noReadings && { tone: "crit", title: "Sensor gives no readings" }),
     ...(sensor && SENSOR_CHECKS[NODES[node]] && { check: SENSOR_CHECKS[NODES[node]] }),
-    ...(sensor && error && { cause: `${explanation.cause} (${ERRORS[error]})` }),
+    ...(sensor && error && { effect: `${explanation.effect} (${ERRORS[error]})` }),
     ...(before &&
       !LASTING.includes(code) && {
         title: `${explanation.title} before the run`,
-        effect: "It did not happen again during the run.",
+        effect: "It did not happen again during the run",
       }),
     nodes: [NODES[node]],
     code,
@@ -203,7 +202,7 @@ function extreme(pick: (...values: number[]) => number, a: number | null, b: num
 function merged(problems: Problem[]) {
   const rows = new Map<string, Problem>();
   for (const problem of problems) {
-    const key = `${problem.code} ${problem.title} ${problem.cause} ${problem.check}`;
+    const key = `${problem.code} ${problem.title} ${problem.effect} ${problem.check}`;
     const row = rows.get(key);
     if (!row) rows.set(key, { ...problem });
     else {
@@ -238,12 +237,11 @@ function restartsOf(node: number, frames: Frame[], run: Times): Problem[] {
   const later = diagnostics.filter((frame) => frame.resets > before);
   const during = Math.max(rebooted, ...later.map((frame) => frame.resets - before), 0);
 
-  const restarted = (count: number, reason: number, title: string, effect: string) => ({
+  const restarted = (count: number, reason: number, title: string) => ({
     nodes: [NODES[node]],
     code: "restarted" as const,
     tone: "warn" as const,
     title,
-    effect,
     ...(RESETS[reason] ?? RESETS[0]),
     signals: [],
     count,
@@ -260,14 +258,14 @@ function restartsOf(node: number, frames: Frame[], run: Times): Problem[] {
       : later.map((frame) => frame.ms);
     const reason = last ? decodeEvent(last.word).subject : (later.at(-1)?.resetReason ?? 0);
     problems.push({
-      ...restarted(during, reason, "Restarted during the run", "Nothing sent while restarting."),
+      ...restarted(during, reason, "Restarted during the run"),
       from: (Math.min(...times) - run.startMs) / 1000,
       to: (Math.max(...times, last?.lastMs ?? 0) - run.startMs) / 1000,
     });
   }
   if (before > 0) {
     problems.push({
-      ...restarted(before, diagnostics[0].resetReason, "Restarted before the run", ""),
+      ...restarted(before, diagnostics[0].resetReason, "Restarted before the run"),
       from: null,
       to: null,
     });

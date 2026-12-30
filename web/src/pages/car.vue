@@ -53,7 +53,7 @@ const nodes = computed(() =>
     return {
       name: nodeLabel(node),
       ...NODE_STATES[state],
-      detail: lasting ? `${count}${count === 10 ? " or more" : ""} runs in a row` : undefined,
+      detail: lasting ? `${count}${count === 10 ? "+" : ""} runs in a row` : undefined,
     };
   }),
 );

@@ -197,9 +197,11 @@ const speed = [
       </div>
       <div class="divide-y divide-line">
         <UiIssue
-          title="Engine node is waiting"
-          effect="No engine speed in this run since 14:41"
-          cause="Usually the spark sensor wire"
+          title="Stopped responding"
+          often="2 times"
+          where="Engine node"
+          effect="No engine speed since 14:41"
+          check="Check the spark sensor wire"
         >
           <UiButton size="sm">Diagnostics</UiButton>
         </UiIssue>

@@ -23,20 +23,24 @@ const works = (read?: { usual: number | null } | null) => Boolean(read?.usual);
 
 /** A share of the time driven: a shock that moves less puts its sensor in doubt. */
 const DOUBTFUL = 0.25;
+const SHOCKS = ["front_lin_pot_1", "front_lin_pot_2", "rear_lin_pot_1", "rear_lin_pot_2"];
+const either = new Intl.ListFormat("en", { type: "disjunction" });
 const warning = computed(() => {
-  const doubtful = (day.data?.shocks ?? []).filter(
-    (read) => !works(read) || read.moving < DOUBTFUL,
-  );
-  if (!doubtful.length) return;
+  if (!day.data) return;
+  const working = day.data.shocks.filter(works);
+  const silent = SHOCKS.filter((name) => !working.some(({ shock }) => shock === name)).map(signalLabel);
+  if (!day.data.hits.length) silent.push("the IMU");
+  const still = working.filter(({ moving }) => moving < DOUBTFUL);
+  if (!silent.length && !still.length) return;
   return {
-    title: `Check the wiring of ${countOf(doubtful.length, "shock sensor")}`,
-    effect: doubtful
-      .map((read) =>
-        works(read)
-          ? `${signalLabel(read.shock)} moved in only ${formatPercent(read.moving)} of the time driven`
-          : `${signalLabel(read.shock)} has no signal`,
-      )
-      .join(". "),
+    title: `Check ${countOf(silent.length + still.length, "sensor")}`,
+    effect: [
+      ...(silent.length ? [`No signal from ${either.format(silent)}`] : []),
+      ...still.map(
+        ({ shock, moving }) =>
+          `${signalLabel(shock)} moved in only ${formatPercent(moving)} of the time driven`,
+      ),
+    ].join(". "),
   };
 });
 
@@ -96,20 +100,10 @@ const hits = (["x", "y", "z"] as const).map(
     value: (row) => row[axis],
   }),
 );
-
-const SHOCKS = ["front_lin_pot_1", "front_lin_pot_2", "rear_lin_pot_1", "rear_lin_pot_2"];
-const lines = computed(() => {
-  if (!day.data) return [];
-  const read: string[] = day.data.shocks.map(({ shock }) => shock);
-  const missing = SHOCKS.filter((shock) => !read.includes(shock)).map(signalLabel);
-  if (!day.data.hits.length) missing.push("acceleration");
-  const list = new Intl.ListFormat("en", { type: "disjunction" }).format(missing);
-  return missing.length ? [`No data from ${list}`] : [];
-});
 </script>
 
 <template>
-  <TeamPage team="Suspension" sensor="shock position or acceleration" :day :lines>
+  <TeamPage team="Suspension" sensor="shock position or acceleration" :day>
     <template v-if="day.data">
       <UiIssue v-if="warning" v-bind="warning" />
       <UiFigures v-if="figures.length" :items="figures" />
