@@ -3,7 +3,7 @@ import { onClickOutside, useResizeObserver } from "@vueuse/core";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
-import { useTheme } from "../../composables/useTheme.ts";
+import { useDarkTheme } from "../../composables/useDarkTheme.ts";
 import { formatClock, formatValue } from "../../format.ts";
 import ChartLegend from "./ChartLegend.vue";
 import { MAX_SPAN_SECONDS, withGaps } from "./gaps.ts";
@@ -58,7 +58,7 @@ const emit = defineEmits<{
 
 const frame = useTemplateRef("frame");
 const plot = useTemplateRef("plot");
-const theme = useTheme();
+const isDark = useDarkTheme();
 const view = axis === "frequency" ? null : useChartView();
 const cursor = ref<{ index: number; left: number; top: number } | null>(null);
 let chart: uPlot | null = null;
@@ -196,7 +196,7 @@ function draw() {
 onMounted(draw);
 onBeforeUnmount(() => chart?.destroy());
 // Post flush: the theme must be on the page before the chart reads its colours.
-watch(() => theme.state.value, draw, { flush: "post" });
+watch(isDark, draw, { flush: "post" });
 watch([() => yRange, () => reference], draw);
 watch([() => marks, () => moment], () => chart?.redraw(false));
 watch(
