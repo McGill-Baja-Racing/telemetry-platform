@@ -5,16 +5,14 @@ import { RouterLink } from "vue-router";
 import { useMyTeam } from "../../composables/useMyTeam.ts";
 import { useNavigation } from "../../composables/useNavigation.ts";
 import { canSignOut, signOut } from "../../composables/useSession.ts";
-import { themes, useTheme } from "../../composables/useTheme.ts";
 import { teamOptions } from "../../navigation.ts";
 import UiIconButton from "../ui/UiIconButton.vue";
-import UiSegmented from "../ui/UiSegmented.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import AppWordmark from "./AppWordmark.vue";
 import CarPill from "./CarPill.vue";
+import ThemeButton from "./ThemeButton.vue";
 
 const { main, teams, isActive } = useNavigation();
-const { store: theme } = useTheme();
 const myTeam = useMyTeam();
 const groups = computed(() => [
   { title: "", items: main.value },
@@ -24,7 +22,10 @@ const groups = computed(() => [
 
 <template>
   <aside aria-label="Main navigation" class="flex w-59 flex-none flex-col gap-0.5 overflow-y-auto py-4 pr-2.5 pl-3.5">
-    <RouterLink to="/" class="px-2 pt-1.5 pb-4.5"><AppWordmark /></RouterLink>
+    <div class="flex items-center justify-between pt-1.5 pb-4.5 pl-2">
+      <RouterLink to="/"><AppWordmark /></RouterLink>
+      <ThemeButton />
+    </div>
 
     <div class="mb-2.5 grid"><CarPill /></div>
 
@@ -45,10 +46,7 @@ const groups = computed(() => [
       </RouterLink>
     </template>
 
-    <UiSelect v-model="myTeam" label="My team" placeholder="Pick one" :options="teamOptions" class="mt-auto mb-2.5" />
-    <div class="flex items-center justify-between">
-      <UiSegmented v-model="theme" :options="themes" label="Theme" />
-      <UiIconButton v-if="canSignOut" label="Sign out" @click="signOut"><LogOut /></UiIconButton>
-    </div>
+    <UiSelect v-model="myTeam" label="My team" placeholder="Pick one" :options="teamOptions" class="mt-auto" />
+    <UiIconButton v-if="canSignOut" label="Sign out" class="mt-2.5 self-end" @click="signOut"><LogOut /></UiIconButton>
   </aside>
 </template>
