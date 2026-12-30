@@ -40,6 +40,7 @@ import UiSelect from "../../components/ui/UiSelect.vue";
 import UiStatus from "../../components/ui/UiStatus.vue";
 import UiTabs from "../../components/ui/UiTabs.vue";
 import { useQueryParam } from "../../composables/useQueryParam.ts";
+import { mainNav, teamNav } from "../../navigation.ts";
 import { allOf, chartableSignals, pickedOf } from "../../signals.ts";
 
 const route = useRoute("/runs/[id]");
@@ -51,8 +52,9 @@ const { data: run, error: runError, refetch: readRun } = loaded.run;
 const { data: track, error: trackError, refetch: readTrack } = loaded.track;
 const { error: lapsError, refetch: readLaps } = loaded.lapQuery;
 
-const from = history.state.back;
-const back = { label: "Runs", to: /^\/runs(\?|$)/.test(from) ? from : "/runs" };
+const from = router.resolve(history.state.back ?? "/runs");
+const page = [...mainNav, ...teamNav].find(({ to }) => to === from.path);
+const back = page ? { label: page.label, to: from.fullPath } : { label: "Runs", to: "/runs" };
 
 const { mutate: sendArchived, isPending: archiving, error: archiveError } = useArchive();
 const archiveFailure = useFailure(archiveError);
