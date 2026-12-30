@@ -12,6 +12,8 @@ export type Rows = { stepMs: number } | { canId: number };
 /** With a comma, Excel parts the fields with ";". */
 export type Decimal = "." | ",";
 
+type Value = string | number | null;
+
 function csvOf(decimal: Decimal) {
   const separator = decimal === "," ? ";" : ",";
   const field = (typed: string) => {
@@ -21,16 +23,19 @@ function csvOf(decimal: Decimal) {
       ? `"${text.replaceAll('"', '""')}"`
       : text;
   };
+  const number = (text: string) => (decimal === "," ? text.replace(".", ",") : text);
+  const written = (value: Value) =>
+    typeof value === "number" ? number(String(value)) : field(value ?? "");
   return {
     separator,
     field,
-    number: (text: string) => (decimal === "," ? text.replace(".", ",") : text),
-    line: (fields: string[]) => `${fields.map(field).join(separator)}\r\n`,
+    number,
+    line: (values: Value[]) => `${values.map(written).join(separator)}\r\n`,
   };
 }
 
-export function csvLine(fields: string[], decimal: Decimal) {
-  return csvOf(decimal).line(fields);
+export function csvLine(values: Value[], decimal: Decimal) {
+  return csvOf(decimal).line(values);
 }
 
 function times(run: ExportRun, number: (text: string) => string) {

@@ -46,7 +46,7 @@ function partOf({ loaded, lap }: ReturnType<typeof useSide>, whole: boolean): La
   const start = moved ? movedAt(track) : 0;
   const before = track.distance[track.time.indexOf(start)] ?? 0;
   const distance = moved ? (loaded.distance.value ?? 0) - before : 0;
-  return { start, end: durationOf(run), distance, splits: [] };
+  return { start, end: durationOf(run), distance, sectors: [] };
 }
 
 type Shown = {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Download } from "@lucide/vue";
+import { useLocalStorage } from "@vueuse/core";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -12,7 +13,7 @@ import {
 import { partKey, partsOf, rowsAt, runsText } from "../components/export/parts.ts";
 import SheetColumns from "../components/export/SheetColumns.vue";
 import SheetTable from "../components/export/SheetTable.vue";
-import { hasSignal, useSheet } from "../components/export/sheet.ts";
+import { hasData, useSheet } from "../components/export/sheet.ts";
 import { logTitle } from "../components/live/logName.ts";
 import {
   listParam,
@@ -60,15 +61,18 @@ const rowOptions = computed(() => {
   if (!sheet.value) return [];
   if (sheet.value.raw) return [{ label: "Every reading", value: RAW }];
   const { columns, rows } = sheet.value;
-  const names = columns.map(({ signal }) => signal).filter((signal) => !times[signal]);
+  const names = "per" in rows ? [] : columns.map(({ signal }) => signal);
   if ("signal" in rows) names.push(rows.signal);
+  const readings = new Set(names.filter((name) => !times[name]));
   return [
     ...[1, 10, 20, 50, 100, 200].map((hz) => ({
       label: `${hz} a second`,
       value: String(hz),
       aside: formatValue(rowsAt(hz, part.value), 0),
     })),
-    ...[...new Set(names)].map((name) => ({
+    { label: "Each lap", value: "lap" },
+    { label: "Each sector", value: "sector" },
+    ...[...readings].map((name) => ({
       label: `Each ${columnLabel(name)} reading`,
       value: name,
     })),
@@ -77,11 +81,19 @@ const rowOptions = computed(() => {
 const pickedRows = computed({
   get: () => {
     if (!sheet.value || sheet.value.raw) return RAW;
-    return "hz" in sheet.value.rows ? String(sheet.value.rows.hz) : sheet.value.rows.signal;
+    return String(Object.values(sheet.value.rows)[0]);
   },
   set: (value) => {
-    if (value !== RAW)
-      edit({ rows: /^\d+$/.test(value) ? { hz: Number(value) } : { signal: value } });
+    if (!sheet.value || value === RAW) return;
+    const { columns, rows } = sheet.value;
+    if (value === "lap" || value === "sector") {
+      picked.value = value;
+      // From laps to sectors, the figures ticked stay.
+      if ("per" in rows && columns !== sheet.value.columns) edit({ columns });
+      return;
+    }
+    if ("per" in rows) picked.value = "charts";
+    edit({ rows: /^\d+$/.test(value) ? { hz: Number(value) } : { signal: value } });
   },
 });
 
@@ -90,6 +102,11 @@ const decimals = [
   { label: "1.5", value: "." as const },
   { label: "1,5", value: "," as const },
 ];
+const lapTimes = useLocalStorage<"seconds" | "clock">("export-times", "seconds");
+const lapTimeOptions = computed(() => [
+  { label: `71${decimal.value}8`, value: "seconds" as const },
+  { label: `1:11${decimal.value}8`, value: "clock" as const },
+]);
 
 const asked = computed(() => ({
   runs: part.value.runs.map(({ id }) => id).join(","),
@@ -98,9 +115,9 @@ const asked = computed(() => ({
 const href = computed(() => {
   if (!asked.value.runs || !sheet.value) return undefined;
   const { raw, name, columns, rows } = sheet.value;
-  if (!raw && !hasSignal(sheet.value)) return undefined;
+  if (!raw && !hasData(sheet.value)) return undefined;
   const format = raw ? "all" : JSON.stringify({ name, columns, rows });
-  return csvPath({ ...asked.value, format });
+  return csvPath({ ...asked.value, format, times: lapTimes.value });
 });
 const preview = useCsvPreview(href, decimal);
 
@@ -108,7 +125,7 @@ const counted = computed(() => {
   if (!href.value || !sheet.value) return undefined;
   if (sheet.value.raw) return asked.value;
   const { rows } = sheet.value;
-  return "signal" in rows ? { ...asked.value, signal: rows.signal } : undefined;
+  return "hz" in rows ? undefined : { ...asked.value, ...rows };
 });
 const readings = useReadings(counted);
 const rowCount = computed(() => {
@@ -134,8 +151,9 @@ const facts = computed(() => {
 const lines = computed(() => preview.data.value?.lines ?? []);
 const more = computed(() => (rowCount.value ?? 0) - (lines.value.length - 1));
 const noRows = computed(() => {
-  const rows = sheet.value?.rows;
-  const what = rows && "signal" in rows ? `${columnLabel(rows.signal)} readings` : "readings";
+  const rows = sheet.value?.rows ?? {};
+  if ("per" in rows) return `No laps${rows.per === "sector" ? " with sectors" : ""}, so no rows`;
+  const what = "signal" in rows ? `${columnLabel(rows.signal)} readings` : "readings";
   return `No ${what}, so no rows`;
 });
 
@@ -184,7 +202,11 @@ const back = computed(() => {
           <UiPickerButton label="Columns" class="flex-1 lg:hidden" @click="choosing = true">
             <span class="flex-1 truncate text-left">{{ options.find(({ value }) => value === picked)?.label }}</span>
           </UiPickerButton>
-          <span class="text-muted max-sm:sr-only">Decimal mark</span>
+          <template v-if="'per' in sheet.rows">
+            <span class="text-muted max-sm:sr-only lg:max-xl:sr-only">Times</span>
+            <UiSegmented v-model="lapTimes" label="Times" :options="lapTimeOptions" />
+          </template>
+          <span class="text-muted max-sm:sr-only lg:max-xl:sr-only">Decimal mark</span>
           <UiSegmented v-model="decimal" label="Decimal mark" :options="decimals" />
         </div>
       </div>
@@ -205,10 +227,9 @@ const back = computed(() => {
               :lines
               :columns="sheet.columns"
               :fixed="sheet.raw"
-              :several="part.runs.length > 1"
               @update:columns="edit({ columns: $event })"
             />
-            <p v-if="lines.length === 1" class="sticky left-0 px-4.5 py-4 text-faint sm:px-10">{{ noRows }}</p>
+            <p v-if="lines.length === 1" class="sticky left-0 w-fit px-4.5 py-4 text-faint sm:px-10">{{ noRows }}</p>
             <p v-else-if="more > 0" class="num sticky left-0 w-fit px-4.5 py-4 text-faint sm:px-10">
               {{ formatValue(more, 0) }} more rows
             </p>

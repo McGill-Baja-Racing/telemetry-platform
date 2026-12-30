@@ -3,39 +3,21 @@ import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { addRecording, deleteRecordings, type Logged } from "./test-recordings.ts";
+import {
+  addRecording,
+  CENTRE,
+  deleteRecordings,
+  fixAt,
+  type Logged,
+  onCircle,
+  RADIUS_M,
+} from "./test-recordings.ts";
 
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 const ENGINE_RPM = 187;
-const GPS_SPEED = 1792;
-const GPS_LATITUDE = 1793;
-const GPS_LONGITUDE = 1794;
-
-const CENTRE = { lat: 45.5, lon: -73.6 };
-const RADIUS_M = 50;
-const METRES_PER_DEGREE = 111_195;
-
-function onCircle(degrees: number) {
-  const angle = (degrees * Math.PI) / 180;
-  return {
-    lat: CENTRE.lat + (RADIUS_M * Math.sin(angle)) / METRES_PER_DEGREE,
-    lon:
-      CENTRE.lon +
-      (RADIUS_M * Math.cos(angle)) / (METRES_PER_DEGREE * Math.cos((CENTRE.lat * Math.PI) / 180)),
-  };
-}
 
 let recordingId: number;
 let laterId: number;
-
-function fixAt(ms: number, degrees: number): Logged[] {
-  const { lat, lon } = onCircle(degrees);
-  return [
-    { ms, canId: GPS_SPEED, value: 20 },
-    { ms, canId: GPS_LATITUDE, value: Math.round(lat * 1e7) },
-    { ms, canId: GPS_LONGITUDE, value: Math.round(lon * 1e7) },
-  ];
-}
 
 const record = (samples: Logged[]) =>
   addRecording({ startMs: START_MS, durationMs: 100_000, samples });
@@ -185,8 +167,8 @@ test("counts laps from a start line on the track", async () => {
   expect(gate).toHaveLength(2);
   const distance = expect.closeTo(314, -1);
   expect(found.slice(0, 2)).toEqual([
-    { start: expect.closeTo(5, 1), end: expect.closeTo(25, 1), distance, splits: [] },
-    { start: expect.closeTo(25, 1), end: expect.closeTo(45, 1), distance, splits: [] },
+    { start: expect.closeTo(5, 1), end: expect.closeTo(25, 1), distance, sectors: [] },
+    { start: expect.closeTo(25, 1), end: expect.closeTo(45, 1), distance, sectors: [] },
   ]);
 });
 
@@ -212,7 +194,11 @@ test("splits laps at the sector lines, in the order the car meets them", async (
     { line: 3, distance: expect.closeTo(78.5, -1), gate: expect.any(Array) },
     { line: 1, distance: expect.closeTo(235.6, -1), gate: expect.any(Array) },
   ]);
-  expect(found[0].splits).toEqual([expect.closeTo(10, 1), expect.closeTo(20, 1)]);
+  expect(found[0].sectors).toEqual([
+    [found[0].start, expect.closeTo(10, 1)],
+    [expect.closeTo(10, 1), expect.closeTo(20, 1)],
+    [expect.closeTo(20, 1), found[0].end],
+  ]);
 });
 
 test("gives the speed along the track, and the top one in the runs list", async () => {

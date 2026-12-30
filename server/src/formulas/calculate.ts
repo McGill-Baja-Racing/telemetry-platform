@@ -34,6 +34,8 @@ export async function resolveNames(names: string[]) {
   return { names, canIds, plain, calculated, error: error ?? unknown };
 }
 
+export type Names = Awaited<ReturnType<typeof resolveNames>>;
+
 export async function readCalculated() {
   return (await db.select().from(formulas).orderBy(formulas.id)).map(calculatedOf);
 }

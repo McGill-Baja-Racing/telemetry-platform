@@ -1,9 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "../db/index.ts";
+import { CAN_ID_LATITUDE, CAN_ID_LONGITUDE, CAN_ID_SPEED } from "../master/log-format.ts";
 import { writeSeconds } from "./import.ts";
 
 /** `ms` is from the start of the run. */
 export type Logged = { ms: number; canId: number; value: number };
+
+export const CENTRE = { lat: 45.5, lon: -73.6 };
+export const RADIUS_M = 50;
+const METRES_PER_DEGREE = 111_195;
+
+export function onCircle(degrees: number) {
+  const angle = (degrees * Math.PI) / 180;
+  return {
+    lat: CENTRE.lat + (RADIUS_M * Math.sin(angle)) / METRES_PER_DEGREE,
+    lon:
+      CENTRE.lon +
+      (RADIUS_M * Math.cos(angle)) / (METRES_PER_DEGREE * Math.cos((CENTRE.lat * Math.PI) / 180)),
+  };
+}
+
+export function fixAt(ms: number, degrees: number, speed = 20): Logged[] {
+  const { lat, lon } = onCircle(degrees);
+  return [
+    { ms, canId: CAN_ID_SPEED, value: speed },
+    { ms, canId: CAN_ID_LATITUDE, value: Math.round(lat * 1e7) },
+    { ms, canId: CAN_ID_LONGITUDE, value: Math.round(lon * 1e7) },
+  ];
+}
 
 type TestRun = {
   name?: string;

@@ -14,7 +14,7 @@ import { logTitle } from "../live/logName.ts";
 
 type RunApi = (typeof client.api.recordings)[":id"];
 
-/** In seconds from the run's start, and metres. A split is null where the car left the track. */
+/** In seconds from the run's start, and metres. A sector is null where the car left the track. */
 export type Lap = InferResponseType<RunApi["laps"]["$get"], 200>["laps"][number] & {
   skipped?: boolean;
 };
@@ -110,7 +110,7 @@ export function lapOf(laps: Lap[], [from, to]: [number, number]) {
 
 /** 0 when the range is no sector of `lap`. */
 export function sectorOf(lap: Lap, range: Range) {
-  return sectorsOf(lap).findIndex((sector) => sector && sameRange(sector, range)) + 1;
+  return lap.sectors.findIndex((sector) => sector && sameRange(sector, range)) + 1;
 }
 
 export function partLabel(laps: Lap[], range: [number, number]) {
@@ -138,19 +138,9 @@ export function bestLap(laps: Lap[]) {
     );
 }
 
-/** Null for a sector where the car missed a line. */
-export function sectorsOf({ start, end, splits }: Lap) {
-  if (splits.length === 0) return [];
-  const edges = [start, ...splits, end];
-  return edges.slice(1).map((to, i): [number, number] | null => {
-    const from = edges[i];
-    return from === null || to === null ? null : [from, to];
-  });
-}
-
 /** In seconds. */
 export function sectorTimes(lap: Lap) {
-  return sectorsOf(lap).map((sector) => sector && sector[1] - sector[0]);
+  return lap.sectors.map((sector) => sector && sector[1] - sector[0]);
 }
 
 /** In seconds, between the times as shown; null without two times to compare. */
@@ -166,7 +156,7 @@ export function bestSectors(laps: Lap[]) {
   const times = laps.filter((lap) => !lap.skipped).map(sectorTimes);
   return laps
     .slice(0, 1)
-    .flatMap(sectorsOf)
+    .flatMap(({ sectors }) => sectors)
     .map((_, sector) => Math.min(...times.map((lap) => lap[sector] ?? Number.POSITIVE_INFINITY)));
 }
 

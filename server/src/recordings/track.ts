@@ -47,9 +47,18 @@ type Lap = {
   start: number;
   end: number;
   distance: number;
-  /** Null where the car left the track around a sector line. */
-  splits: (number | null)[];
+  /** Empty without a sector line, null for a sector where the car missed one of its lines. */
+  sectors: ([from: number, to: number] | null)[];
 };
+
+function sectorsBetween(start: number, splits: (number | null)[], end: number): Lap["sectors"] {
+  if (splits.length === 0) return [];
+  const edges = [start, ...splits, end];
+  return edges.slice(1).map((to, i) => {
+    const from = edges[i];
+    return from === null || to === null ? null : [from, to];
+  });
+}
 
 export async function readTrack(recordingId: number, startMs: number): Promise<Track> {
   const rows: number[][] = await sql`
@@ -196,7 +205,12 @@ export function findLaps(track: Track, [start, ...sectorLines]: Point[]) {
         .sort((a, b) => off(a) - off(b));
       return best && off(best) < (end.distance - from.distance) / 4 ? best.time : null;
     });
-    return { start: from.time, end: end.time, distance: end.distance - from.distance, splits };
+    return {
+      start: from.time,
+      end: end.time,
+      distance: end.distance - from.distance,
+      sectors: sectorsBetween(from.time, splits, end.time),
+    };
   });
 
   return {

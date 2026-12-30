@@ -11,7 +11,7 @@ const runOf = (id: number, startedAt: string, seconds: number, more = {}) => ({
   ...more,
 });
 const run = runOf(1, "2025-11-08T15:00:00.000Z", 100.5);
-const lapOf = (start: number, end: number) => ({ start, end, distance: 400, splits: [] });
+const lapOf = (start: number, end: number) => ({ start, end, distance: 400, sectors: [] });
 const laps = [lapOf(10, 40), lapOf(40, 65.25), lapOf(65.25, 99)];
 
 test("offers the whole run, its test day and its laps, the best one named", () => {

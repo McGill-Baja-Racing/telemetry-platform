@@ -3,12 +3,20 @@ import { testClient } from "hono/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "../app.ts";
 import { sql } from "../db/index.ts";
-import { addRecording, deleteRecordings } from "../recordings/test-recordings.ts";
+import {
+  addRecording,
+  deleteRecordings,
+  fixAt,
+  type Logged,
+  onCircle,
+} from "../recordings/test-recordings.ts";
 
 const ENGINE_RPM = 187;
 const ACCEL_Z = 181;
 const START_MS = Date.parse("2026-11-09T15:00:00.000Z");
 let runIds: number[];
+let lapRun: number;
+let lineId: number;
 
 beforeAll(async () => {
   const samples = Array.from({ length: 21 }, (_, i) => ({
@@ -26,10 +34,31 @@ beforeAll(async () => {
       samples: [...samples, landing],
     }),
   ];
+
+  const driven: Logged[] = [{ ms: 26_000, canId: ACCEL_Z, value: 4100 }];
+  for (let ms = 0; ms <= 60_000; ms += 200) {
+    const degrees = (ms / 20_000) * 360;
+    // Around the first sector line of the second lap, the GPS sees nothing.
+    if (degrees < 500 || degrees > 640) driven.push(...fixAt(ms, degrees, ms <= 25_000 ? 20 : 30));
+  }
+  lapRun = await addRecording({
+    name: "laps.bin",
+    startMs: START_MS,
+    durationMs: 60_000,
+    samples: driven,
+  });
+  const { tracks } = testClient(app).api;
+  const lines = [91, 211, 331].map(onCircle);
+  const line = await parseResponse(tracks.$post({ json: { lines } }));
+  if ("error" in line) throw new Error("not saved");
+  lineId = line.id;
+  const secondLap = { from: 25, to: 45, skipped: true };
+  await tracks.skipped[":id"].$put({ param: { id: String(lapRun) }, json: secondLap });
 });
 
 afterAll(async () => {
-  await deleteRecordings(runIds);
+  await deleteRecordings([...runIds, lapRun]);
+  await sql`delete from track_lines where id = ${lineId}`;
   await sql.end();
 });
 
@@ -152,4 +181,50 @@ test("counts the readings of a signal, or of all, in runs or a part of one", asy
     query: { runs: both, signal: "nope" },
   });
   expect(await unknown.json()).toEqual({ error: "Unknown signals: nope" });
+});
+
+test("exports a row per lap or sector, with figures of the signals over it", async () => {
+  const ask = async (per: string, more = {}, columns = figures) => {
+    const format = JSON.stringify({ name: `${per} times`, columns, rows: { per } });
+    const runs = [...runIds, lapRun].join(",");
+    const response = await testClient(app).api.exports.csv.$get({
+      query: { runs, format, ...more },
+    });
+    return (await response.text()).split("\r\n").slice(0, -1);
+  };
+  const figures = [
+    { signal: "gps_speed", heading: "GPS speed mean (km/h)", stat: "mean" },
+    { signal: "mpu_accel_z", heading: "Acceleration Z max (g)", stat: "max" },
+  ];
+  expect(await ask("lap")).toEqual([
+    "Run,Lap,Lap time (s),Left out,GPS speed mean (km/h),Acceleration Z max (g)",
+    "laps.bin,1,20,,20,",
+    "laps.bin,2,20,yes,29.8387,4.1",
+  ]);
+  expect(await ask("lap", { decimal: "," }, [])).toEqual([
+    "Run;Lap;Lap time (s);Left out",
+    "laps.bin;1;20;",
+    "laps.bin;2;20;yes",
+  ]);
+  expect(await ask("lap", { decimal: ",", times: "clock" }, [])).toEqual([
+    "Run;Lap;Lap time;Left out",
+    "laps.bin;1;0:20,0;",
+    "laps.bin;2;0:20,0;yes",
+  ]);
+  expect(await ask("sector")).toEqual([
+    "Run,Lap,Sector,Sector time (s),Left out,GPS speed mean (km/h),Acceleration Z max (g)",
+    "laps.bin,1,1,6.8,,20,",
+    "laps.bin,1,2,6.6,,20,",
+    "laps.bin,1,3,6.6,,20,",
+    "laps.bin,2,1,,yes,,",
+    "laps.bin,2,2,,yes,,",
+    "laps.bin,2,3,6.6,yes,30,",
+  ]);
+  const firstLap = { runs: String(lapRun), from: "5", to: "25.1" };
+  expect(await ask("lap", firstLap, [])).toEqual(["Lap,Lap time (s),Left out", "1,20,"]);
+
+  const count = (query: { runs: string; per: "lap" | "sector" }) =>
+    parseResponse(testClient(app).api.exports.readings.$get({ query }));
+  expect(await count({ ...firstLap, per: "sector" })).toEqual({ count: 3 });
+  expect(await count({ runs: runIds.join(","), per: "lap" })).toEqual({ count: 0 });
 });
