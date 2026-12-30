@@ -7,11 +7,11 @@ import UiPage from "../ui/UiPage.vue";
 import UiSelect from "../ui/UiSelect.vue";
 import type { TeamDay } from "./teamDay.ts";
 
-const { team, day, sensor, lines = [] } = defineProps<{
+const { team, day, sensor, source } = defineProps<{
   team: string;
   day: TeamDay;
   sensor?: string;
-  lines?: string[];
+  source?: string;
 }>();
 
 const { name: view } = useRunViews();
@@ -20,19 +20,19 @@ onBeforeRouteLeave(({ name }) => {
 });
 
 const empty = computed(() => day.runs.length > 0 && day.runs.length === day.without);
-const missing = computed(() => {
+const gaps = computed(() => {
   const { runs, without, daysSince } = day;
-  if (empty.value) return [`No ${sensor} on this day`];
+  if (empty.value) return "on this day";
+  const after = daysSince === 1 ? "test day" : `${daysSince} test days`;
   return [
-    ...(without ? [`No ${sensor} in ${without} of the ${runs.length} runs`] : []),
-    ...(daysSince && sensor
-      ? [
-          `No ${sensor} on the ${daysSince === 1 ? "test day" : `${daysSince} test days`} after this one`,
-        ]
-      : []),
-  ];
+    ...(without ? [`in ${without} of the ${runs.length} runs`] : []),
+    ...(daysSince ? [`on the ${after} after this one`] : []),
+  ].join(" or ");
 });
-const notes = computed(() => (empty.value ? missing.value : [...missing.value, ...lines]));
+const detail = computed(() => {
+  if (!gaps.value) return source;
+  return source ? `${source}, none ${gaps.value}` : `No ${sensor} ${gaps.value}`;
+});
 </script>
 
 <template>
@@ -45,11 +45,7 @@ const notes = computed(() => (empty.value ? missing.value : [...missing.value, .
         :options="day.days"
       />
     </template>
-    <template v-if="day.day && notes.length" #details>
-      <div class="flex flex-wrap gap-x-6 gap-y-1">
-        <p v-for="line in notes" :key="line" class="text-muted">{{ line }}</p>
-      </div>
-    </template>
+    <template v-if="day.day && detail" #details><p class="text-muted">{{ detail }}</p></template>
 
     <UiLoading v-if="!day.loaded && !empty" what="the day" :error="day.error" @retry="day.retry()" />
     <p v-else-if="!day.day" class="text-faint">No run with GPS time yet</p>

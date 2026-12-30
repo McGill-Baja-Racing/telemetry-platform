@@ -75,15 +75,15 @@ const starts: TeamColumn<Start>[] = [
   { key: "engine", label: "Engine (rpm)", value: (row) => row.engine },
 ];
 
-const lines = computed(() => {
+const source = computed(() => {
   const from = new Set(day.data?.gearing.runs.map((run) => run.engineFrom));
-  if (from.size !== 1) return [];
-  return [`Engine speed from the ${from.has("aim") ? "AiM dash" : "engine node"}`];
+  if (from.size !== 1) return;
+  return `Engine speed from the ${from.has("aim") ? "AiM dash" : "engine node"}`;
 });
 </script>
 
 <template>
-  <TeamPage team="Powertrain" sensor="engine speed" :day :lines>
+  <TeamPage team="Powertrain" sensor="engine speed" :day :source>
     <template v-if="day.data">
       <UiFigures :items="day.figures" />
       <TeamTable title="Engine to gearbox ratio by speed (km/h)" :day :columns="gearing" :rows="day.data.gearing.runs" />

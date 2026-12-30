@@ -105,7 +105,7 @@ test("reports what failed on each node, once however often", () => {
     signals: ["rear_brake_pressure"],
     count: 507,
     atLeast: true,
-    cause: "The node could not read the sensor. (ESP_ERR_TIMEOUT)",
+    effect: "Some readings are missing (ESP_ERR_TIMEOUT)",
     // The statuses show it before its first event.
     from: 2,
     to: 9,
@@ -116,7 +116,7 @@ test("reports what failed on each node, once however often", () => {
     nodes: ["engine_node_5"],
     count: 1,
     from: 40,
-    cause: "The firmware stopped responding and the watchdog forced a restart.",
+    effect: "The firmware stopped responding and the watchdog forced a restart",
   });
   expect(rows.has("CAN wiring errors")).toBe(true);
 });
